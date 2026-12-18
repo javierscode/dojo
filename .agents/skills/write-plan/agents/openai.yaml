@@ -1,0 +1,6 @@
+interface:
+  display_name: "Write Plan"
+  short_description: "Turn a brief into a plan of vertical-slice tasks"
+
+invocation:
+  allow_implicit_invocation: false

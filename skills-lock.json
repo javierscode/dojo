@@ -1,0 +1,89 @@
+{
+  "skills": {
+    "address-review": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "e05d0a97df5820cb1e0173f4ee8594c5a1ea778509da179c6fd52d9ee8a59aaa",
+      "skillPath": "skills/address-review/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "commit-work": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "2d898cf0c6cc17c059816378b194883030cc91ccb26256b1ba0e82e142921661",
+      "skillPath": "skills/commit-work/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "conventional-commits": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "88493773ab418588b07a20a3a25252beba94a1d4199664e3fc0498200b774fe1",
+      "skillPath": "skills/conventional-commits/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "define-scope": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "e21df837c280a267aff535901acaa5d67b87435dc6780d3d455bb94723492f7a",
+      "skillPath": "skills/define-scope/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "059b67b99aef2554ba1fb9b94c7b10ddcfd7b79e45ebda88b3bb98c357f5b52d",
+      "skillPath": "skills/domain-modeling/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "implement-plan": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "ddf285069c728e0ef7cd35e7ec918cf8ccd06416add548e34b94fb50aeb9fedc",
+      "skillPath": "skills/implement-plan/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "interviewing": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "20815851d2b3680e1a419e674aa80c23885d7e4ddd4ddc2d58cf96417b5446ae",
+      "skillPath": "skills/interviewing/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "open-pull-request": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "d3f811ed8f618cff18cd815b6e5cdfd0b7804783b79a05ed4d0857f993588bef",
+      "skillPath": "skills/open-pull-request/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "research": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "83b937dcd57f11738a472bbf14317806a6592b6cc287c060e8b0ba5b0e160f9e",
+      "skillPath": "skills/research/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "tdd": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "7ae791be67481bd0df738ceda4b9ec578e82525222d5369bb9faf246c2aca0e1",
+      "skillPath": "skills/tdd/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "ts-handbook": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "58979b7895fc31b3fa456d03415f82474d0ea66daa3a4c248b5bb2b2c3545f19",
+      "skillPath": "skills/ts-handbook/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
+    "write-plan": {
+      "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
+      "computedHash": "61850816954b237da07347780843a2f36b9a52251876b94c3760b1417eae2a8a",
+      "skillPath": "skills/write-plan/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

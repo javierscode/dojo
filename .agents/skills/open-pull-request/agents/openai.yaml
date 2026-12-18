@@ -1,0 +1,3 @@
+interface:
+  display_name: "Open Pull Request"
+  short_description: "Open the branch's PR with a reviewer-first body and before/after evidence"
