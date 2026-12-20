@@ -1,0 +1,40 @@
+import * as Api from "@dojo/api-schema";
+import { Effect, Schema } from "effect";
+import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
+import { createDojo } from "../../../application/use-cases/dojo/create-dojo.use-case";
+import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { toDojoDto } from "./list-dojos.controller";
+
+export const createDojoController = (
+  input: unknown,
+): Effect.Effect<
+  { status: number; body: unknown },
+  never,
+  ConnectionRepository | DojoRepository | SessionSupervisor
+> =>
+  decodeRequest(input).pipe(
+    Effect.flatMap(createDojo),
+    Effect.map((listed) => ({ status: 201, body: toDojoDto(listed) })),
+    Effect.catchTags({
+      SchemaError: () =>
+        Effect.succeed({
+          status: 400,
+          body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+        }),
+      NoConnectionException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: "NoConnection" } satisfies Api.NoConnectionErrorDto,
+        }),
+      InfrastructureException: (error) =>
+        Effect.logError("dojo.create failed", error.cause).pipe(
+          Effect.as({
+            status: 500,
+            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+          }),
+        ),
+    }),
+  );
+
+const decodeRequest = Schema.decodeUnknownEffect(Api.CreateDojoRequestDto);

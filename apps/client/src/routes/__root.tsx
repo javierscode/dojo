@@ -1,7 +1,12 @@
 import { TooltipProvider } from "@dojo/ui/components/tooltip";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect } from "react";
+import {
+  createRootRouteWithContext,
+  Outlet,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { SelectiveProvider } from "react-selective-context";
 import { type AppRuntime, RuntimeProvider } from "../application/contexts/app/runtime.context";
 import { LayoutContext } from "../application/contexts/layout/layout.context";
@@ -10,6 +15,7 @@ import {
   useSetSettingsPanel,
 } from "../application/contexts/settings/settings-panel.context";
 import { useConnection } from "../application/queries/connection/use-connection.query";
+import { useDojos } from "../application/queries/dojo/use-dojos.query";
 import { useAppEvents } from "../application/subscriptions/app/use-app-events.subscription";
 import { initialLayout } from "../domain/states/layout.state";
 import { initialSettingsPanel, open } from "../domain/states/settings-panel.state";
@@ -44,7 +50,22 @@ function RootLayout() {
 function AppFrame() {
   useAppEvents();
   useFirstRun();
+  useOpenNewestDojo();
   return <Outlet />;
+}
+
+// Only on launch: afterwards / is the launcher, which New Dojo opens.
+function useOpenNewestDojo() {
+  const { data: newest } = useDojos((dojos) => dojos[0]?.id ?? null);
+  const atLauncher = useRouterState({ select: (state) => state.location.pathname === "/" });
+  const navigate = useNavigate();
+  const decided = useRef(false);
+  useEffect(() => {
+    if (decided.current || newest === undefined) return;
+    decided.current = true;
+    if (newest !== null && atLauncher)
+      void navigate({ to: "/dojos/$dojoId/", params: { dojoId: newest }, replace: true });
+  }, [newest, atLauncher, navigate]);
 }
 
 // An unreadable connection.json opens the first run too: saving a key there replaces it.

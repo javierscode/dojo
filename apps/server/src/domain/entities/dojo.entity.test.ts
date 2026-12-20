@@ -1,0 +1,65 @@
+import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { describe, expect, it } from "@effect/vitest";
+import { DateTime, Option } from "effect";
+import { SessionId } from "../value-objects/session-id.vo";
+import { Dojo, LiveSession } from "./dojo.entity";
+
+describe("Dojo", () => {
+  describe("given a topic the learner typed", () => {
+    it("should create a Dojo with no live session yet", () => {
+      // Given
+      const input = {
+        id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+        topic: DojoTopic.make("Rust para firmware"),
+        createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+      };
+
+      // When
+      const dojo = Dojo.create(input);
+
+      // Then
+      expect(dojo).toEqual(
+        new Dojo({
+          id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+          topic: DojoTopic.make("Rust para firmware"),
+          liveSession: Option.none(),
+          createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+        }),
+      );
+    });
+  });
+
+  describe("given a session opened for it", () => {
+    it("should make it the live session, keeping the rest", () => {
+      // Given
+      const dojo = new Dojo({
+        id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+        topic: DojoTopic.make("Rust para firmware"),
+        liveSession: Option.none(),
+        createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+      });
+      const session = new LiveSession({
+        id: SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e"),
+        nativeId: Option.none(),
+      });
+
+      // When
+      const next = dojo.withLiveSession(session);
+
+      // Then
+      expect(next).toEqual(
+        new Dojo({
+          id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+          topic: DojoTopic.make("Rust para firmware"),
+          liveSession: Option.some(
+            new LiveSession({
+              id: SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e"),
+              nativeId: Option.none(),
+            }),
+          ),
+          createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+        }),
+      );
+    });
+  });
+});

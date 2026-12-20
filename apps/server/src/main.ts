@@ -7,6 +7,7 @@ import { createMainWindow } from "./infrastructure/electron/main-window";
 import { resolveUserDataPath } from "./infrastructure/electron/user-data-path";
 import { resolveClaudeExecutable } from "./infrastructure/repositories/provider/claude-executable";
 import { registerConnectionRoutes } from "./infrastructure/routes/connection.routes";
+import { registerDojoRoutes } from "./infrastructure/routes/dojo.routes";
 
 // userData must be set before ready, or Electron has already opened files under the default.
 const userData = resolveUserDataPath({
@@ -24,12 +25,15 @@ const runtime = ManagedRuntime.make(
       resourcesPath: process.resourcesPath,
       arch: process.arch,
     }),
+    // The fake answers without Claude, for smoke tests; a packaged app never reads it.
+    fakeProvider: !app.isPackaged && process.env["DOJO_FAKE_PROVIDER"] === "1",
   }),
 );
 
 void app.whenReady().then(() => {
   const registry = createElectronIpcRegistry(ipcMain);
   registerConnectionRoutes(registry, runtime);
+  registerDojoRoutes(registry, runtime);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(runtime)));
 
   createMainWindow();

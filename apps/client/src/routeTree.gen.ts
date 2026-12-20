@@ -10,33 +10,51 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DojosDojoIdRouteImport } from './routes/dojos.$dojoId'
+import { Route as DojosDojoIdIndexRouteImport } from './routes/dojos.$dojoId.index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DojosDojoIdRoute = DojosDojoIdRouteImport.update({
+  id: '/dojos/$dojoId',
+  path: '/dojos/$dojoId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DojosDojoIdIndexRoute = DojosDojoIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DojosDojoIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dojos/$dojoId': typeof DojosDojoIdRouteWithChildren
+  '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dojos/$dojoId': typeof DojosDojoIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dojos/$dojoId': typeof DojosDojoIdRouteWithChildren
+  '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/dojos/$dojoId' | '/dojos/$dojoId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/dojos/$dojoId'
+  id: '__root__' | '/' | '/dojos/$dojoId' | '/dojos/$dojoId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DojosDojoIdRoute: typeof DojosDojoIdRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +66,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dojos/$dojoId': {
+      id: '/dojos/$dojoId'
+      path: '/dojos/$dojoId'
+      fullPath: '/dojos/$dojoId'
+      preLoaderRoute: typeof DojosDojoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dojos/$dojoId/': {
+      id: '/dojos/$dojoId/'
+      path: '/'
+      fullPath: '/dojos/$dojoId/'
+      preLoaderRoute: typeof DojosDojoIdIndexRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
   }
 }
 
+interface DojosDojoIdRouteChildren {
+  DojosDojoIdIndexRoute: typeof DojosDojoIdIndexRoute
+}
+
+const DojosDojoIdRouteChildren: DojosDojoIdRouteChildren = {
+  DojosDojoIdIndexRoute: DojosDojoIdIndexRoute,
+}
+
+const DojosDojoIdRouteWithChildren = DojosDojoIdRoute._addFileChildren(
+  DojosDojoIdRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DojosDojoIdRoute: DojosDojoIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

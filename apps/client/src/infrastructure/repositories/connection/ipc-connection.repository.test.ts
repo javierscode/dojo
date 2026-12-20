@@ -152,6 +152,8 @@ function stubMain(main: MainState): Invoke {
         connection = { ...connection, inUse: method };
         return { status: 200, body: connection };
       }
+      default:
+        return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
     }
   };
 }
