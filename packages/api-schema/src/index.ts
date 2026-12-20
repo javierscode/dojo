@@ -1,4 +1,5 @@
 export * from "./dtos/app/settings-toggle-requested.dto";
+export * from "./dtos/connection/claude-code-login.dto";
 export * from "./dtos/connection/connection.dto";
 export * from "./dtos/connection/invalid-api-key-error.dto";
 export * from "./dtos/connection/no-api-key-error.dto";

@@ -5,7 +5,7 @@ import * as ElectronClientEventRepository from "./repositories/client-event/elec
 import * as FsConnectionRepository from "./repositories/connection/fs-connection.repository";
 import * as ClaudeProviderRepository from "./repositories/provider/claude-provider.repository";
 
-export const appLayer = (options: { userData: string }) =>
+export const appLayer = (options: { userData: string; claudeExecutable: string | undefined }) =>
   Layer.mergeAll(
     FsConnectionRepository.layer({
       path: join(options.userData, "connection.json"),
@@ -15,5 +15,5 @@ export const appLayer = (options: { userData: string }) =>
     ElectronClientEventRepository.layer(() =>
       BrowserWindow.getAllWindows().map((window) => window.webContents),
     ),
-    ClaudeProviderRepository.layer,
+    ClaudeProviderRepository.layer({ claudeExecutable: options.claudeExecutable }),
   );

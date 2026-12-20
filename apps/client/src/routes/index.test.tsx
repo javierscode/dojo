@@ -243,6 +243,91 @@ describe("LauncherPage", () => {
         continue: { disabled: true },
       });
     });
+
+    it("should find the Claude Code login and enable Continue, keeping the launcher locked", async () => {
+      // Given
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: true,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+
+      // Then
+      await within(panel).findByText(FOUND_LOGIN);
+      expect({
+        messages: panelMessages(panel),
+        continue: panelState(panel).continue,
+        launcher: launcherState().disabled,
+      }).toEqual({
+        messages: [FOUND_LOGIN],
+        continue: { disabled: false },
+        launcher: true,
+      });
+    });
+
+    it("should unlock the launcher on Continue with the Claude Code login", async () => {
+      // Given
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: true,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      await within(panel).findByText(FOUND_LOGIN);
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Continue" }));
+
+      // Then
+      expect({ regions: settingsRegions(), launcher: launcherState() }).toEqual({
+        regions: [],
+        launcher: { disabled: false, placeholder: "A topic, a skill or a question", chip: null },
+      });
+    });
+
+    it("should say how to sign in when there is no Claude Code login, keeping Continue disabled", async () => {
+      // Given
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: false,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+
+      // Then
+      await within(panel).findByRole("button", { name: "Check again" });
+      expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
+        messages: [NO_LOGIN],
+        continue: { disabled: true },
+      });
+    });
+
+    it("should find the Claude Code login on Check again once the learner signs in", async () => {
+      // Given
+      const { user, setClaudeCodeLogin } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: false,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      const checkAgain = await within(panel).findByRole("button", { name: "Check again" });
+      setClaudeCodeLogin(true);
+
+      // When
+      await user.click(checkAgain);
+
+      // Then
+      await within(panel).findByText(FOUND_LOGIN);
+      expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
+        messages: [FOUND_LOGIN],
+        continue: { disabled: false },
+      });
+    });
   });
 
   describe("given the Claude Code login in use", () => {
@@ -322,6 +407,52 @@ describe("LauncherPage", () => {
   });
 
   describe("given the API key in use", () => {
+    it("should switch to the Claude Code login once it is found", async () => {
+      // Given
+      const { user, emit } = await renderAt("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        claudeCodeLogin: true,
+      });
+      emit({ _tag: "SettingsToggleRequested" });
+      const panel = await screen.findByRole("region", { name: "Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+
+      // Then
+      await within(panel).findByText(SWITCHED_TO_LOGIN);
+      expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
+        radios: [
+          { name: "Claude Code login In use", checked: true },
+          { name: "API key", checked: false },
+        ],
+        messages: [FOUND_LOGIN, SWITCHED_TO_LOGIN],
+      });
+    });
+
+    it("should stay on the API key when there is no Claude Code login", async () => {
+      // Given
+      const { user, emit } = await renderAt("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        claudeCodeLogin: false,
+      });
+      emit({ _tag: "SettingsToggleRequested" });
+      const panel = await screen.findByRole("region", { name: "Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+
+      // Then
+      await within(panel).findByRole("button", { name: "Check again" });
+      expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
+        radios: [
+          { name: "Claude Code login", checked: true },
+          { name: "API key In use", checked: false },
+        ],
+        messages: [NO_LOGIN],
+      });
+    });
+
     it("should open the launcher with Settings closed", async () => {
       // Given
       await renderAt("/", { connection: { inUse: "api-key", hasApiKey: true } });
@@ -412,13 +543,17 @@ type FakeConnection = ConstructorParameters<typeof Connection>[0];
 
 async function renderAt(
   path: string,
-  options: { connection?: FakeConnection; workingApiKeys?: ReadonlyArray<string> } = {},
+  options: {
+    connection?: FakeConnection;
+    workingApiKeys?: ReadonlyArray<string>;
+    claudeCodeLogin?: boolean;
+  } = {},
 ) {
   const user = userEvent.setup();
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryServerEventRepository.layer),
   );
-  const { connection, workingApiKeys = [] } = options;
+  const { connection, workingApiKeys = [], claudeCodeLogin = false } = options;
   runtime.runSync(
     InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
       Effect.all([
@@ -426,6 +561,7 @@ async function renderAt(
           ? Effect.void
           : Ref.set(store.connection, new Connection(connection)),
         Ref.set(store.workingApiKeys, workingApiKeys),
+        Ref.set(store.claudeCodeLogin, claudeCodeLogin),
       ]),
     ),
   );
@@ -442,6 +578,12 @@ async function renderAt(
   return {
     user,
     emit: (event: unknown) => act(() => events.emit("app", event)),
+    setClaudeCodeLogin: (found: boolean) =>
+      runtime.runSync(
+        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+          Ref.set(store.claudeCodeLogin, found),
+        ),
+      ),
   };
 }
 
@@ -482,14 +624,29 @@ function panelState(panel: HTMLElement) {
 
 const SWITCHED_TO_API_KEY = "Switched to your API key. Your tutor uses it from its next turn.";
 
+const SWITCHED_TO_LOGIN =
+  "Switched to your Claude Code login. Your tutor uses it from its next turn.";
+
+const FOUND_LOGIN = "Found on this Mac";
+
+const NO_LOGIN =
+  "No Claude Code login on this Mac. Open Terminal, run claude and sign in, then check again.";
+
 const PANEL_MESSAGES = [
   "The key works. Saved encrypted on this Mac.",
   "The key didn't work. Check it and try again.",
+  FOUND_LOGIN,
+  NO_LOGIN,
   SWITCHED_TO_API_KEY,
+  SWITCHED_TO_LOGIN,
 ];
 
+// A message may set part of its text in code, so it is matched on its element's whole text.
 function panelMessages(panel: HTMLElement) {
-  return PANEL_MESSAGES.filter((message) => within(panel).queryByText(message) !== null);
+  return PANEL_MESSAGES.filter(
+    (message) =>
+      within(panel).queryAllByText((_, element) => element?.textContent === message).length > 0,
+  );
 }
 
 function settingsRegions() {

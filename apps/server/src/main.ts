@@ -5,6 +5,7 @@ import { appMenuTemplate } from "./infrastructure/electron/app-menu";
 import { createElectronIpcRegistry } from "./infrastructure/electron/electron-ipc-registry";
 import { createMainWindow } from "./infrastructure/electron/main-window";
 import { resolveUserDataPath } from "./infrastructure/electron/user-data-path";
+import { resolveClaudeExecutable } from "./infrastructure/repositories/provider/claude-executable";
 import { registerConnectionRoutes } from "./infrastructure/routes/connection.routes";
 
 // userData must be set before ready, or Electron has already opened files under the default.
@@ -15,7 +16,16 @@ const userData = resolveUserDataPath({
 });
 if (userData !== undefined) app.setPath("userData", userData);
 
-const runtime = ManagedRuntime.make(appLayer({ userData: app.getPath("userData") }));
+const runtime = ManagedRuntime.make(
+  appLayer({
+    userData: app.getPath("userData"),
+    claudeExecutable: resolveClaudeExecutable({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      arch: process.arch,
+    }),
+  }),
+);
 
 void app.whenReady().then(() => {
   const registry = createElectronIpcRegistry(ipcMain);

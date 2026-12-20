@@ -24,5 +24,23 @@ export const providerRepositoryConformance = (
         }).pipe(Effect.provide(layer)),
       );
     });
+
+    describe("given Claude Code login credentials", () => {
+      it.effect(
+        "should check them to found or no login",
+        () =>
+          Effect.gen(function* () {
+            // Given
+            const provider = yield* ProviderRepository;
+
+            // When
+            const check = yield* provider.checkConnection({ method: "claude-code" });
+
+            // Then
+            expect(["passed", "no-login"]).toContain(check);
+          }).pipe(Effect.provide(layer)),
+        30_000,
+      );
+    });
   });
 };

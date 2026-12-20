@@ -13,6 +13,7 @@ connectionRepositoryConformance((main: MainState) =>
       Effect.all([
         Ref.set(store.connection, main.connection),
         Ref.set(store.workingApiKeys, main.workingApiKeys),
+        Ref.set(store.claudeCodeLogin, main.claudeCodeLogin),
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),

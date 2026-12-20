@@ -7,6 +7,7 @@ import { CircleCheckIcon, KeyRoundIcon, TerminalIcon, XIcon } from "lucide-react
 import { useEffect, useId, useState } from "react";
 import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
 import { useApplyConnection } from "../../../application/mutations/connection/use-apply-connection.mutation";
+import { useCheckClaudeCodeLogin } from "../../../application/mutations/connection/use-check-claude-code-login.mutation";
 import { useConnection } from "../../../application/queries/connection/use-connection.query";
 import {
   canContinue,
@@ -20,6 +21,7 @@ import {
   type SettingsPanelMode,
 } from "../../../domain/states/settings-panel.state";
 import { ApiKeyCard } from "./ApiKeyCard";
+import { ClaudeCodeLoginCard } from "./ClaudeCodeLoginCard";
 import { ConnectionCard } from "./ConnectionCard";
 
 export type SettingsPanelProps = {
@@ -37,6 +39,7 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
   );
   const [check, setCheck] = useState(initialConnectionCheck);
   const applyConnection = useApplyConnection();
+  const checkClaudeCodeLogin = useCheckClaudeCodeLogin();
   const copy = COPY[mode];
   useCloseOnEscape();
 
@@ -52,8 +55,22 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
     }
   };
 
+  // Main applies the login unchecked, so it goes in use only once this check has found it.
+  const lookForClaudeCodeLogin = () =>
+    checkClaudeCodeLogin.mutate(undefined, {
+      onSuccess: (found) =>
+        found
+          ? applyConnection.mutate("claude-code", {
+              onSuccess: () => passed("claude-code"),
+              onError: failed("claude-code"),
+            })
+          : setCheck(checkFailed("claude-code", "no-login")),
+      onError: failed("claude-code"),
+    });
+
   const select = (method: Api.ConnectionMethod) => {
     setSelected(method);
+    if (method === "claude-code") return lookForClaudeCodeLogin();
     // A stored key is checked again before it goes back in use, so choosing the card is enough.
     if (method === "api-key" && connection?.hasApiKey === true && inUse !== "api-key") {
       applyConnection.mutate(method, { onSuccess: () => passed(method), onError: failed(method) });
@@ -104,7 +121,13 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             description="Use the account you signed in to Claude Code with on this Mac."
             inUse={mode === "settings" && inUse === "claude-code"}
             selected={selected === "claude-code"}
-          />
+          >
+            <ClaudeCodeLoginCard
+              check={check}
+              checking={checkClaudeCodeLogin.isPending || applyConnection.isPending}
+              onCheckAgain={lookForClaudeCodeLogin}
+            />
+          </ConnectionCard>
           <ConnectionCard
             method="api-key"
             icon={<KeyRoundIcon />}

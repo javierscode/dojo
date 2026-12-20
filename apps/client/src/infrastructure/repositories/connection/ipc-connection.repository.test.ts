@@ -77,6 +77,26 @@ describe("IpcConnectionRepository", () => {
     );
   });
 
+  describe("given main takes 20 s to look for the Claude Code login", () => {
+    it.effect("should wait for its answer, without retrying", () =>
+      Effect.gen(function* () {
+        // Given
+        let answer: (response: { status: number; body: unknown }) => void = () => {};
+        const invoke = countingInvoke(() => new Promise((resolve) => (answer = resolve)));
+        const connections = yield* ConnectionRepository.pipe(Effect.provide(layer(invoke)));
+
+        // When
+        const fiber = yield* Effect.forkChild(connections.checkClaudeCodeLogin);
+        yield* TestClock.adjust("20 seconds");
+        answer({ status: 200, body: { found: true } });
+        const found = yield* Fiber.join(fiber);
+
+        // Then
+        expect({ attempts: invoke.attempts(), found }).toEqual({ attempts: 1, found: true });
+      }),
+    );
+  });
+
   describe("given main finds the stored key no longer works", () => {
     it.effect("should fail to put the API key in use", () =>
       Effect.gen(function* () {
@@ -110,6 +130,11 @@ function stubMain(main: MainState): Invoke {
     switch (channel) {
       case "connection.get":
         return { status: 200, body: connection };
+      case "connection.checkClaudeCodeLogin":
+        return {
+          status: 200,
+          body: { found: main.claudeCodeLogin } satisfies Api.ClaudeCodeLoginDto,
+        };
       case "connection.saveApiKey": {
         const { key } = body as Api.SaveApiKeyRequestDto;
         if (!main.workingApiKeys.includes(key))

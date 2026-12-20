@@ -5,10 +5,11 @@ import type * as Layer from "effect/Layer";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 
-/** What main holds: its connection, and the keys Anthropic accepts. */
+/** What main holds: its connection, the keys Anthropic accepts, and this Mac's Claude Code login. */
 export type MainState = {
   connection: Connection;
   workingApiKeys: ReadonlyArray<string>;
+  claudeCodeLogin: boolean;
 };
 
 export const connectionRepositoryConformance = (
@@ -45,6 +46,50 @@ export const connectionRepositoryConformance = (
       );
     });
 
+    describe("given a Claude Code login on this Mac", () => {
+      it.effect("should find it, changing nothing", () =>
+        Effect.gen(function* () {
+          // Given
+          const connections = yield* ConnectionRepository;
+
+          // When
+          const found = yield* connections.checkClaudeCodeLogin;
+
+          // Then
+          expect({ found, after: yield* connections.get }).toEqual({
+            found: true,
+            after: new Connection({ inUse: "api-key", hasApiKey: true }),
+          });
+        }).pipe(
+          Effect.provide(
+            given(main({ inUse: "api-key", hasApiKey: true }, { claudeCodeLogin: true })),
+          ),
+        ),
+      );
+    });
+
+    describe("given no Claude Code login on this Mac", () => {
+      it.effect("should find none, changing nothing", () =>
+        Effect.gen(function* () {
+          // Given
+          const connections = yield* ConnectionRepository;
+
+          // When
+          const found = yield* connections.checkClaudeCodeLogin;
+
+          // Then
+          expect({ found, after: yield* connections.get }).toEqual({
+            found: false,
+            after: new Connection({ inUse: "api-key", hasApiKey: true }),
+          });
+        }).pipe(
+          Effect.provide(
+            given(main({ inUse: "api-key", hasApiKey: true }, { claudeCodeLogin: false })),
+          ),
+        ),
+      );
+    });
+
     describe("given a key Anthropic accepts", () => {
       it.effect("should save it and put it in use", () =>
         Effect.gen(function* () {
@@ -60,7 +105,11 @@ export const connectionRepositoryConformance = (
             after: new Connection({ inUse: "api-key", hasApiKey: true }),
           });
         }).pipe(
-          Effect.provide(given(main({ inUse: "claude-code", hasApiKey: false }, ["sk-ant-good"]))),
+          Effect.provide(
+            given(
+              main({ inUse: "claude-code", hasApiKey: false }, { workingApiKeys: ["sk-ant-good"] }),
+            ),
+          ),
         ),
       );
     });
@@ -82,7 +131,11 @@ export const connectionRepositoryConformance = (
             after: new Connection({ inUse: "claude-code", hasApiKey: false }),
           });
         }).pipe(
-          Effect.provide(given(main({ inUse: "claude-code", hasApiKey: false }, ["sk-ant-good"]))),
+          Effect.provide(
+            given(
+              main({ inUse: "claude-code", hasApiKey: false }, { workingApiKeys: ["sk-ant-good"] }),
+            ),
+          ),
         ),
       );
     });
@@ -127,7 +180,7 @@ export const connectionRepositoryConformance = (
 
 function main(
   connection: ConstructorParameters<typeof Connection>[0],
-  workingApiKeys: ReadonlyArray<string> = [],
+  { workingApiKeys = [], claudeCodeLogin = false }: Partial<Omit<MainState, "connection">> = {},
 ): MainState {
-  return { connection: new Connection(connection), workingApiKeys };
+  return { connection: new Connection(connection), workingApiKeys, claudeCodeLogin };
 }

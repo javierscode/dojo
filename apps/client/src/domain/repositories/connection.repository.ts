@@ -14,6 +14,8 @@ export class ConnectionRepository extends Context.Service<
   ConnectionRepository,
   {
     readonly get: Effect.Effect<Connection, InfrastructureException>;
+    /** Looks for a Claude Code login on this Mac, changing nothing; true when one is found. */
+    readonly checkClaudeCodeLogin: Effect.Effect<boolean, InfrastructureException>;
     /** Checks the key with Anthropic, then stores it and puts it in use. */
     readonly saveApiKey: (
       input: SaveApiKeyInput,

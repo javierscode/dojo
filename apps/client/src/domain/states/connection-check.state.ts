@@ -1,7 +1,7 @@
 import type { ConnectionMethod } from "@dojo/api-schema";
 import type { SettingsPanelMode } from "./settings-panel.state";
 
-export type ConnectionCheckFailure = "invalid-key" | "unreachable";
+export type ConnectionCheckFailure = "invalid-key" | "no-login" | "unreachable";
 
 export type ConnectionCheckState =
   | { status: "unchecked" }

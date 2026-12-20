@@ -1,6 +1,7 @@
 import type { ManagedRuntime } from "effect";
 import type { ConnectionRepository } from "../../domain/repositories/connection.repository";
 import type { ProviderRepository } from "../../domain/repositories/provider.repository";
+import { checkClaudeCodeLoginController } from "../controllers/connection/check-claude-code-login.controller";
 import { getConnectionController } from "../controllers/connection/get-connection.controller";
 import { saveApiKeyController } from "../controllers/connection/save-api-key.controller";
 import { useConnectionController } from "../controllers/connection/use-connection.controller";
@@ -11,6 +12,9 @@ export const registerConnectionRoutes = (
   runtime: ManagedRuntime.ManagedRuntime<ConnectionRepository | ProviderRepository, never>,
 ): void => {
   registry.register("connection.get", (body) => runtime.runPromise(getConnectionController(body)));
+  registry.register("connection.checkClaudeCodeLogin", (body) =>
+    runtime.runPromise(checkClaudeCodeLoginController(body)),
+  );
   registry.register("connection.saveApiKey", (body) =>
     runtime.runPromise(saveApiKeyController(body)),
   );

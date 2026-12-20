@@ -8,12 +8,13 @@ import { InvalidApiKeyException } from "../../../domain/exceptions/invalid-api-k
 import { NoApiKeyException } from "../../../domain/exceptions/no-api-key.exception";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 
-/** Main as the renderer sees it: the connection, and the keys Anthropic would accept. */
+/** Main as the renderer sees it: the connection, the keys Anthropic would accept, and whether this Mac has a Claude Code login. */
 export class InMemoryConnectionStore extends Context.Service<
   InMemoryConnectionStore,
   {
     readonly connection: Ref.Ref<Connection>;
     readonly workingApiKeys: Ref.Ref<ReadonlyArray<string>>;
+    readonly claudeCodeLogin: Ref.Ref<boolean>;
   }
 >()("client/infrastructure/repositories/connection/InMemoryConnectionStore") {}
 
@@ -23,6 +24,7 @@ const storeLayer = Layer.effect(
     return InMemoryConnectionStore.of({
       connection: yield* Ref.make(new Connection({ inUse: null, hasApiKey: false })),
       workingApiKeys: yield* Ref.make<ReadonlyArray<string>>([]),
+      claudeCodeLogin: yield* Ref.make(false),
     });
   }),
 );
@@ -35,6 +37,7 @@ export const layer = Layer.effect(
       Ref.set(store.connection, connection).pipe(Effect.as(connection));
     return ConnectionRepository.of({
       get: Ref.get(store.connection),
+      checkClaudeCodeLogin: Ref.get(store.claudeCodeLogin),
       saveApiKey: (input) =>
         Effect.gen(function* () {
           const working = yield* Ref.get(store.workingApiKeys);
@@ -58,6 +61,7 @@ export const layerFailing = Layer.succeed(
   ConnectionRepository,
   ConnectionRepository.of({
     get: Effect.fail(failure()),
+    checkClaudeCodeLogin: Effect.fail(failure()),
     saveApiKey: () => Effect.fail(failure()),
     apply: () => Effect.fail(failure()),
   }),

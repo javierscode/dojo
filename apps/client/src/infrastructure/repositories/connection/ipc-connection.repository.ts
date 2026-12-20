@@ -1,4 +1,5 @@
 import * as Api from "@dojo/api-schema";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
@@ -19,6 +20,14 @@ export const layer = (invoke: Invoke) =>
     ConnectionRepository,
     ConnectionRepository.of({
       get: send(invoke, "connection.get", {}).pipe(Effect.flatMap(toConnection)),
+      // The probe starts the Claude CLI, which can take main up to 20 s.
+      checkClaudeCodeLogin: send(invoke, "connection.checkClaudeCodeLogin", {}, "30 seconds").pipe(
+        Effect.flatMap((response) =>
+          response.status === 200
+            ? decode(Api.ClaudeCodeLoginDto, response.body).pipe(Effect.map((dto) => dto.found))
+            : Effect.fail(unexpected(response)),
+        ),
+      ),
       saveApiKey: (input) =>
         send(invoke, "connection.saveApiKey", {
           key: input.key,
@@ -63,13 +72,18 @@ const decode = <S extends Schema.Decoder<unknown>>(schema: S, body: unknown) =>
   );
 
 // Only a transport failure is retried: any answer below 500 would come back the same.
-const send = (invoke: Invoke, channel: Api.Channel, body: unknown) =>
+const send = (
+  invoke: Invoke,
+  channel: Api.Channel,
+  body: unknown,
+  timeout: Duration.Input = "10 seconds",
+) =>
   Effect.tryPromise({
     try: () => invoke(channel, body),
     catch: (cause) => new InfrastructureException({ cause }),
   }).pipe(
     Effect.timeoutOrElse({
-      duration: "10 seconds",
+      duration: timeout,
       orElse: () =>
         Effect.fail(new InfrastructureException({ cause: new Error(`${channel} timed out`) })),
     }),

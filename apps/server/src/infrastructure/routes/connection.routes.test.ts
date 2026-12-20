@@ -18,6 +18,19 @@ describe("connectionRoutes", () => {
       expect(response).toEqual({ status: 200, body: { inUse: null, hasApiKey: false } });
     });
 
+    it("should reach checkClaudeCodeLoginController on connection.checkClaudeCodeLogin", async () => {
+      // Given
+      const { registry, runtime } = registered();
+
+      // When
+      const response = await registry
+        .invoke("connection.checkClaudeCodeLogin", {})
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: { found: true } });
+    });
+
     it("should reach saveApiKeyController on connection.saveApiKey", async () => {
       // Given
       const { registry, runtime } = registered();
