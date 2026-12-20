@@ -147,6 +147,7 @@ interface ProviderSession {
   - `TurnEnded`, whose reason is `completed`, `interrupted` or `failed` with a kind (`auth`, `usage-limit`, `connection`, `crash`), a message, and a retry time when there is one.
 - **The Claude adapter** is `claude-provider.repository.ts`. It runs `query()` in streaming-input mode, so `send` feeds a queue, with these options:
   - `settingSources: []`;
+  - `strictMcpConfig: true`, so the login's claude.ai connectors stay out;
   - the allowed tools, and no `Bash`;
   - `includePartialMessages`;
   - `effort`;
@@ -154,7 +155,7 @@ interface ProviderSession {
   - the hooks;
   - the app's MCP server over HTTP, with the token in a header.
 
-  It maps `interrupt`, `setModel` and `setEffort` onto `interrupt()`, `setModel()` and `applyFlagSettings({ effortLevel })`. `FileWriteProgress` comes from the `Write` call's streamed input: an incremental reader pulls the `content` string out of the partial JSON.
+  It maps `interrupt`, `setModel` and `setEffort` onto `interrupt()`, `setModel()` and `applyFlagSettings({ effortLevel })`. `FileWriteProgress` comes from the `Write` call's streamed input: an incremental reader pulls the `content` string out of the partial JSON. A hook's deny reaches the agent as a `tool_result` with `is_error: true` and the content `PreToolUse:<tool> hook error: <reason>`. An interrupted turn ends with the user message `[Request interrupted by user]` and a `result` of subtype `error_during_execution`, with `is_error: true` and `terminal_reason: "aborted_streaming"`.
 - **The fake** is `in-memory-provider.repository.ts`, and it is a script. A test seeds the events each session will emit, and reads from its store what each session received.
 
 ### The MCP server
@@ -278,13 +279,13 @@ Libraries outside the handbook's stack, added with the learner:
 8. **Electron glue.** `apps/server/src/infrastructure/electron/` holds the code that only talks to Electron and is neither a route nor an adapter: the main window, the app menu, the `IpcRegistry` and the `userData` path.
 9. **Smoke tests.** Playwright files are `smoke/*.smoke.ts` at the root, outside both apps, so Vitest never picks them up.
 
-## To verify first
+## What the spike found
 
-A spike against the real SDK before building on it:
+`npm run record:claude` recorded short sessions on SDK 0.3.353 (CLI 2.1.353) with `claude-haiku-5-5`, into `apps/server/src/infrastructure/repositories/provider/fixtures/`. The adapter's tests replay them.
 
-- **`PostToolUse` output.** The exact hook output that returns contract issues to the agent within the same turn.
-- **Streamed `Write` input.** The granularity of the `Write` input under `includePartialMessages`, and whether the incremental `content` reader keeps up with it.
-- **Claude Code login.** Whether a Finder-launched app detects an existing Claude Code login with a probe session, reading `initializationResult().account` as T3 Code does, and whether the login still works with `settingSources: []`.
-  - **Answered (plan 02, SDK 0.3.353).** It does. The probe passes `settingSources: []`, `persistSession: false` and an `env` without `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, and its prompt never yields, so no turn starts. It answers in under a second, from `npm run dev` and from the packaged `Dojo.app` launched with a bare environment, once the CLI is unpacked from the asar and passed as `pathToClaudeCodeExecutable`.
-  - With a login, `account` carries the email and subscription and no `tokenSource`. With none, `tokenSource` is `"none"`. With a login and a key in the environment, `tokenSource` is `"claude.ai"` and `apiKeySource` names the key, so only `"none"` means no login, and the key has to be dropped from `env` for the session to use the login.
-  - Still open: a full turn on the login under `settingSources: []`, which plan 03's sessions run.
+- **`PostToolUse` output: `{ decision: "block", reason }`.** Both outputs return the issues within the same turn: in both recordings the agent wrote `notes.md` again, fixed, before the `result`. The adapter uses `decision: "block"`, the output Claude Code documents for feeding a reason back after a tool has run, rather than `hookSpecificOutput.additionalContext`. Neither output shows in the SDK's messages, whose `tool_result` still reads "File created successfully", so only the agent's next move shows the issues arrived.
+- **Streamed `Write` input: a median of 11 characters per `input_json_delta`.** In `write-file`, a 4,316-character file streamed in 388 deltas of 0 to 31 characters, the first one empty. The deltas split `file_path` as well as `content`, so the incremental reader has to hold the path until it closes before it reports progress.
+- **The Claude Code login with `settingSources: []`: it works.** Every recording ran full turns on the login, with `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` removed from `env`, and `system/init` reported `apiKeySource: "none"`.
+  - The login brings its claude.ai connectors along as MCP tools (`mcp__claude_ai_…`), whatever `tools` and `settingSources` say. `strictMcpConfig: true` keeps them out, and so does `settings: { disableClaudeAiConnectors: true }`. The adapter passes `strictMcpConfig: true`, which still admits the servers in `mcpServers`.
+  - The CLI resolves `cwd` through symlinks: a session opened in `/tmp/dojo-recording/dojo` reports `/private/tmp/dojo-recording/dojo`, and the agent writes under `/private/tmp`. The path policy resolves both sides before it compares them.
+  - The login probe (plan 02) reads `initializationResult().account` from a session whose prompt never yields. Only `tokenSource: "none"` means no login, and a key in `env` wins over the login, so the key is dropped. It works from the packaged `Dojo.app` once the CLI is unpacked from the asar and passed as `pathToClaudeCodeExecutable`.
