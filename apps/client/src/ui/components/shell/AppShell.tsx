@@ -5,7 +5,9 @@ import { cn } from "@dojo/ui/lib/utils";
 import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useLayout, useSetLayout } from "../../../application/contexts/layout/layout.context";
+import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
 import { toggleChat, toggleSidebar } from "../../../domain/states/layout.state";
+import { SettingsPanel } from "../settings/SettingsPanel";
 
 export type AppShellProps = {
   sidebar: ReactNode;
@@ -17,11 +19,13 @@ export type AppShellProps = {
 export function AppShell({ sidebar, title, children, chat }: AppShellProps) {
   const sidebarShown = useLayout((layout) => layout.sidebar === "shown");
   const chatShown = useLayout((layout) => layout.chat === "shown");
+  const settingsMode = useSettingsPanel((panel) => (panel.status === "open" ? panel.mode : null));
   const setLayout = useSetLayout();
   const hasChat = chat !== undefined;
+  const settingsOpen = settingsMode !== null;
   useSideShortcuts(hasChat);
 
-  const columns = `${sidebarShown ? "248px" : "0px"} minmax(0, 1fr) ${hasChat && chatShown ? "360px" : "0px"}`;
+  const columns = `${sidebarShown ? "248px" : "0px"} minmax(0, 1fr) ${settingsOpen ? "400px" : hasChat && chatShown ? "360px" : "0px"}`;
 
   return (
     <div
@@ -62,7 +66,7 @@ export function AppShell({ sidebar, title, children, chat }: AppShellProps) {
             )}
             {title}
           </div>
-          {hasChat && !chatShown ? (
+          {hasChat && !chatShown && !settingsOpen ? (
             <SideToggle
               label="Show chat"
               shortcut="⌥⌘B"
@@ -74,21 +78,31 @@ export function AppShell({ sidebar, title, children, chat }: AppShellProps) {
         <main className="overflow-auto">{children}</main>
       </div>
 
-      {hasChat ? (
-        <aside aria-label="Chat" aria-hidden={!chatShown} inert={!chatShown}>
-          <div className="flex h-full w-[360px] flex-col border-l bg-background">
-            <div className="flex h-[52px] shrink-0 items-center justify-end px-4 [-webkit-app-region:drag]">
-              <SideToggle
-                label="Hide chat"
-                shortcut="⌥⌘B"
-                icon={<PanelRightIcon />}
-                onClick={() => setLayout(toggleChat)}
-              />
+      {/* Settings takes the chat's place while open, and the chat stays mounted underneath. */}
+      <div>
+        {hasChat ? (
+          <aside
+            aria-label="Chat"
+            aria-hidden={!chatShown}
+            inert={!chatShown}
+            hidden={settingsOpen}
+            className="h-full"
+          >
+            <div className="flex h-full w-[360px] flex-col border-l bg-background">
+              <div className="flex h-[52px] shrink-0 items-center justify-end px-4 [-webkit-app-region:drag]">
+                <SideToggle
+                  label="Hide chat"
+                  shortcut="⌥⌘B"
+                  icon={<PanelRightIcon />}
+                  onClick={() => setLayout(toggleChat)}
+                />
+              </div>
+              <div className="min-h-0 flex-1">{chat}</div>
             </div>
-            <div className="min-h-0 flex-1">{chat}</div>
-          </div>
-        </aside>
-      ) : null}
+          </aside>
+        ) : null}
+        {settingsMode !== null ? <SettingsPanel mode={settingsMode} /> : null}
+      </div>
     </div>
   );
 }

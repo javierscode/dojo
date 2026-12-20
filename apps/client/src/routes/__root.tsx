@@ -1,11 +1,18 @@
 import { TooltipProvider } from "@dojo/ui/components/tooltip";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { SelectiveProvider } from "react-selective-context";
 import { type AppRuntime, RuntimeProvider } from "../application/contexts/app/runtime.context";
 import { LayoutContext } from "../application/contexts/layout/layout.context";
+import {
+  SettingsPanelContext,
+  useSetSettingsPanel,
+} from "../application/contexts/settings/settings-panel.context";
+import { useConnection } from "../application/queries/connection/use-connection.query";
+import { useAppEvents } from "../application/subscriptions/app/use-app-events.subscription";
 import { initialLayout } from "../domain/states/layout.state";
+import { initialSettingsPanel, open } from "../domain/states/settings-panel.state";
 import "../styles.css";
 
 // The entry passes the runtime and the query client in, so a page test can pass ones over fakes.
@@ -22,13 +29,30 @@ function RootLayout() {
     <RuntimeProvider value={runtime}>
       <QueryClientProvider client={queryClient}>
         <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
-          <TooltipProvider delay={450}>
-            <Outlet />
-          </TooltipProvider>
+          <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
+            <TooltipProvider delay={450}>
+              <AppFrame />
+            </TooltipProvider>
+          </SelectiveProvider>
         </SelectiveProvider>
       </QueryClientProvider>
     </RuntimeProvider>
   );
+}
+
+// The hooks that need the providers above run here, below them.
+function AppFrame() {
+  useAppEvents();
+  useFirstRun();
+  return <Outlet />;
+}
+
+function useFirstRun() {
+  const inUse = useConnection().data?.inUse;
+  const setSettingsPanel = useSetSettingsPanel();
+  useEffect(() => {
+    if (inUse === null) setSettingsPanel(open("first-run"));
+  }, [inUse, setSettingsPanel]);
 }
 
 function useSystemAppearance() {

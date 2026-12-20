@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, Menu } from "electron";
 import { ManagedRuntime } from "effect";
 import { appLayer } from "./infrastructure/app.layer";
+import { appMenuTemplate } from "./infrastructure/electron/app-menu";
 import { createElectronIpcRegistry } from "./infrastructure/electron/electron-ipc-registry";
 import { createMainWindow } from "./infrastructure/electron/main-window";
 import { resolveUserDataPath } from "./infrastructure/electron/user-data-path";
@@ -19,6 +20,7 @@ const runtime = ManagedRuntime.make(appLayer({ userData: app.getPath("userData")
 void app.whenReady().then(() => {
   const registry = createElectronIpcRegistry(ipcMain);
   registerConnectionRoutes(registry, runtime);
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(runtime)));
 
   createMainWindow();
   app.on("activate", () => {
