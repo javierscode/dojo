@@ -1,8 +1,12 @@
 import { Layer, ManagedRuntime } from "effect";
 import { describe, expect, it } from "vitest";
+import * as SessionSupervisor from "../../application/supervisors/session/session.supervisor";
 import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
+import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../repositories/transcript/in-memory-transcript.repository";
 import { registerConnectionRoutes } from "./connection.routes";
 
 describe("connectionRoutes", () => {
@@ -76,7 +80,17 @@ describe("connectionRoutes", () => {
 function registered() {
   const registry = createInMemoryIpcRegistry();
   const runtime = ManagedRuntime.make(
-    Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryProviderRepository.layer),
+    SessionSupervisor.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          InMemoryConnectionRepository.layer,
+          InMemoryProviderRepository.layer,
+          InMemoryDojoRepository.layer,
+          InMemoryTranscriptRepository.layer,
+          InMemoryClientEventRepository.layer,
+        ),
+      ),
+    ),
   );
   registerConnectionRoutes(registry, runtime);
   return { registry, runtime };

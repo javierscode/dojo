@@ -1,4 +1,5 @@
 import type { ManagedRuntime } from "effect";
+import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { ConnectionRepository } from "../../domain/repositories/connection.repository";
 import type { ProviderRepository } from "../../domain/repositories/provider.repository";
 import { checkClaudeCodeLoginController } from "../controllers/connection/check-claude-code-login.controller";
@@ -10,7 +11,10 @@ import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerConnectionRoutes = (
   registry: IpcRegistry,
-  runtime: ManagedRuntime.ManagedRuntime<ConnectionRepository | ProviderRepository, never>,
+  runtime: ManagedRuntime.ManagedRuntime<
+    ConnectionRepository | ProviderRepository | SessionSupervisor,
+    never
+  >,
 ): void => {
   registry.register("connection.get", (body) => runtime.runPromise(getConnectionController(body)));
   registry.register("connection.checkClaudeCodeLogin", (body) =>

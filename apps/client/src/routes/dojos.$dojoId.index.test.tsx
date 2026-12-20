@@ -731,6 +731,102 @@ describe("InterviewPage's failed turns", () => {
       await screen.findByText("Your tutor can't connect to Claude");
       expect(failureState().tryAgain).toEqual(false);
     });
+
+    it("should block the composer and offer Reconnect, with the Claude Code login in use", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "auth", null);
+
+      // Then
+      await screen.findByText("Your tutor can't connect to Claude");
+      expect(reconnectState()).toEqual({
+        detail: "The Claude Code login on this Mac has expired. Your answers are saved.",
+        reconnect: true,
+        composer: "false",
+        placeholder: "Reconnect to keep talking",
+      });
+    });
+
+    it("should say the key was rejected, with the API key in use", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+        connection: new Connection({ inUse: "api-key", hasApiKey: true }),
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "auth", null);
+
+      // Then
+      await screen.findByText("Your tutor can't connect to Claude");
+      expect(reconnectState()).toEqual({
+        detail: "The API key was rejected. Your answers are saved.",
+        reconnect: true,
+        composer: "false",
+        placeholder: "Reconnect to keep talking",
+      });
+    });
+  });
+
+  describe("given a turn that failed to authenticate", () => {
+    it("should open the panel on the problem on Reconnect, which Esc leaves open", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, AUTH_FAILED]],
+      });
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Reconnect" }));
+      await screen.findByRole("region", { name: "Reconnect Claude" });
+      await user.keyboard("{Escape}");
+
+      // Then
+      const panel = screen.getByRole("region", { name: "Reconnect Claude" });
+      expect({
+        description: hasText(
+          panel,
+          "Your tutor stopped mid-conversation. Fix the connection and it picks up where it left off.",
+        ),
+        problem: hasText(panel, "The login on this Mac has expired"),
+        steps: hasText(panel, "Open Terminal, run claude and sign in again, then check."),
+        checkAgain: within(panel).queryByRole("button", { name: "Check again" }) !== null,
+      }).toEqual({ description: true, problem: true, steps: true, checkAgain: true });
+    });
+
+    it("should close the panel once the check passes, and let the learner go on", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, AUTH_FAILED]],
+        claudeCodeLogin: true,
+      });
+      await user.click(await screen.findByRole("button", { name: "Reconnect" }));
+      const panel = await screen.findByRole("region", { name: "Reconnect Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Check again" }));
+
+      // Then
+      await screen.findByText("Reconnected with your Claude Code login");
+      expect({
+        panel: screen.queryByRole("region", { name: "Reconnect Claude" }) !== null,
+        reconnect: screen.queryByRole("button", { name: "Reconnect" }) !== null,
+        composer: composerState(),
+      }).toEqual({
+        panel: false,
+        reconnect: false,
+        composer: { editable: "true", placeholder: "Answer your tutor…" },
+      });
+    });
   });
 
   describe("given a turn that failed", () => {
@@ -773,6 +869,48 @@ describe("InterviewPage's failed turns", () => {
 });
 
 const SIX_PM = new Date(2026, 11, 20, 18, 0);
+
+const AUTH_FAILED = new Transcript({
+  seq: Seq.make(4),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Busco guías." },
+    { kind: "failure", failure: "auth", retryAt: null },
+  ],
+  queued: [],
+});
+
+// The auth failure's second line, whether it offers Reconnect, and what the composer says.
+function reconnectState() {
+  const { editable, placeholder } = composerState();
+  return {
+    detail:
+      [
+        "The Claude Code login on this Mac has expired. Your answers are saved.",
+        "The API key was rejected. Your answers are saved.",
+      ].find((text) => screen.queryByText(text) !== null) ?? null,
+    reconnect: screen.queryByRole("button", { name: "Reconnect" }) !== null,
+    composer: editable,
+    placeholder,
+  };
+}
+
+// Whether the composer takes text, and the placeholder it shows.
+function composerState() {
+  const composer = screen.getByRole("textbox", { name: "Message your tutor" });
+  return {
+    editable: composer.getAttribute("contenteditable"),
+    placeholder:
+      ["Reconnect to keep talking", "Answer your tutor…"].find(
+        (text) => screen.queryByText(text) !== null,
+      ) ?? null,
+  };
+}
+
+// Some element inside reads exactly this, even across inline code.
+function hasText(container: HTMLElement, text: string) {
+  return [...container.querySelectorAll("*")].some((element) => element.textContent === text);
+}
 
 const FAILED = new Transcript({
   seq: Seq.make(4),
@@ -896,6 +1034,8 @@ function renderAt(
     dojos: ReadonlyArray<Dojo>;
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
     models?: ReadonlyArray<Model>;
+    connection?: Connection;
+    claudeCodeLogin?: boolean;
   },
 ) {
   const runtime = ManagedRuntime.make(
@@ -910,8 +1050,12 @@ function renderAt(
     Effect.all([
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
         Effect.all([
-          Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+          Ref.set(
+            store.connection,
+            main.connection ?? new Connection({ inUse: "claude-code", hasApiKey: false }),
+          ),
           Ref.set(store.models, main.models ?? []),
+          Ref.set(store.claudeCodeLogin, main.claudeCodeLogin ?? false),
         ]),
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, main.dojos)),

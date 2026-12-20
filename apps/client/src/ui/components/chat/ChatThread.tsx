@@ -1,5 +1,8 @@
-import type { QueuedMessageId } from "@dojo/api-schema";
+import type { ConnectionMethod, QueuedMessageId } from "@dojo/api-schema";
+import { CircleCheckIcon } from "lucide-react";
+import { Fragment } from "react";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
+import { ConnectionMethodName } from "../shared/ConnectionMethodName";
 import { ActivityLine } from "./ActivityLine";
 import { FailureNotice } from "./FailureNotice";
 import { QueuedMessage } from "./QueuedMessage";
@@ -9,14 +12,28 @@ export type ChatThreadProps = {
   transcript: Transcript;
   onDeleteQueued: (id: QueuedMessageId) => void;
   onRetry: () => void;
+  /** The connection in use, which the auth failure and the reconnect name. */
+  inUse: ConnectionMethod | null;
+  /** Set once the learner reconnected after the auth failure at this index. */
+  reconnectedAt: number | null;
+  onReconnect: () => void;
 };
 
 /**
  * The conversation: the learner's messages as bubbles, the tutor's as plain text, its tools as
  * quiet lines, and its failed turns as notices; only the last one, on the learner's turn, offers
- * "Try again". Messages waiting for the tutor's turn to end follow it, below the spinner.
+ * "Try again", or "Reconnect" for an auth failure until the learner reconnected. Messages waiting
+ * for the tutor's turn to end follow it, below the spinner.
  */
-export function ChatThread({ transcript, onDeleteQueued, onRetry }: ChatThreadProps) {
+export function ChatThread({
+  transcript,
+  onDeleteQueued,
+  onRetry,
+  inUse,
+  reconnectedAt,
+  onReconnect,
+}: ChatThreadProps) {
+  const authFailureAt = transcript.authFailureAt;
   return (
     <div className="flex flex-col gap-5">
       <div role="log" aria-label="Conversation" className="flex flex-col gap-5 leading-relaxed">
@@ -26,17 +43,27 @@ export function ChatThread({ transcript, onDeleteQueued, onRetry }: ChatThreadPr
           item.kind === "activity" ? (
             <ActivityLine key={index} activity={item} />
           ) : item.kind === "failure" ? (
-            <FailureNotice
-              key={index}
-              failure={item}
-              onRetry={
-                index === transcript.items.length - 1 &&
-                transcript.turn === "learner" &&
-                item.failure !== "auth"
-                  ? onRetry
-                  : null
-              }
-            />
+            <Fragment key={index}>
+              <FailureNotice
+                failure={item}
+                onRetry={
+                  index === transcript.items.length - 1 &&
+                  transcript.turn === "learner" &&
+                  item.failure !== "auth"
+                    ? onRetry
+                    : null
+                }
+                reconnect={
+                  index === authFailureAt && index !== reconnectedAt ? { inUse, onReconnect } : null
+                }
+              />
+              {index === reconnectedAt && inUse !== null ? (
+                <p className="flex items-center gap-2 text-[12.5px] leading-snug text-muted-foreground">
+                  <CircleCheckIcon aria-hidden className="size-3.5 flex-none" />
+                  Reconnected with your <ConnectionMethodName method={inUse} />
+                </p>
+              ) : null}
+            </Fragment>
           ) : item.role === "learner" ? (
             <article
               key={index}

@@ -1,4 +1,5 @@
 import { Kbd } from "@dojo/ui/components/kbd";
+import { cn } from "@dojo/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
@@ -16,6 +17,8 @@ export type ComposerProps = {
   canSend: boolean;
   /** While the tutor works, the send button becomes Stop. */
   working: boolean;
+  /** Takes no text at all, such as while the connection is broken; the placeholder says why. */
+  disabled?: boolean;
   onSend: (message: Message) => void;
   onStop: () => void;
   /** Shown at the left of the footer, such as the model chip. */
@@ -28,6 +31,7 @@ export function Composer({
   placeholder,
   canSend,
   working,
+  disabled = false,
   onSend,
   onStop,
   chip,
@@ -55,16 +59,19 @@ export function Composer({
     },
     onUpdate: ({ editor }) => setEmpty(textOf(editor).trim() === ""),
   });
+  useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
   const send = () => {
     const text = textOf(editor);
-    if (!canSend || text.trim() === "") return;
+    if (!canSend || disabled || text.trim() === "") return;
     onSend([{ _tag: "Text", text }]);
     editor.commands.clearContent(true);
   };
   useStopShortcut(working, onStop);
 
   return (
-    <div className="rounded-xl border border-input bg-card shadow-sm">
+    <div
+      className={cn("rounded-xl border border-input bg-card shadow-sm", disabled && "opacity-60")}
+    >
       <div className="relative">
         {empty ? (
           <span
@@ -104,7 +111,7 @@ export function Composer({
                 <button
                   type="button"
                   aria-label="Send"
-                  disabled={!canSend || empty}
+                  disabled={!canSend || disabled || empty}
                   onClick={send}
                   className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-30"
                 />

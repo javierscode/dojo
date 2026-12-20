@@ -79,6 +79,14 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
   items: Schema.Array(TranscriptItem),
   queued: Schema.Array(QueuedMessage),
 }) {
+  /** The index of the auth failure that ends the conversation on the learner's turn, if any. */
+  get authFailureAt(): number | null {
+    const last = this.items.at(-1);
+    return this.turn === "learner" && last?.kind === "failure" && last.failure === "auth"
+      ? this.items.length - 1
+      : null;
+  }
+
   /** The transcript after `event`, or this one when it already holds it. */
   apply(event: TranscriptEvent): Transcript {
     if (event.seq <= this.seq) return this;

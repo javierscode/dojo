@@ -101,7 +101,8 @@ export function AppShell({ sidebar, title, children, chat }: AppShellProps) {
             </div>
           </aside>
         ) : null}
-        {settingsMode !== null ? <SettingsPanel mode={settingsMode} /> : null}
+        {/* Keyed by mode, so a reconnect opened over Settings starts with no check behind it. */}
+        {settingsMode !== null ? <SettingsPanel key={settingsMode} mode={settingsMode} /> : null}
       </div>
     </div>
   );

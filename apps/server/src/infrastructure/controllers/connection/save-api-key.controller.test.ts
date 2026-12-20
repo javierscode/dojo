@@ -1,9 +1,17 @@
+import { type DojoDto, DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Redacted, Ref } from "effect";
+import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { createDojoController } from "../dojo/create-dojo.controller";
+import { sendMessageController } from "../session/send-message.controller";
 import { saveApiKeyController } from "./save-api-key.controller";
 
 describe("saveApiKeyController", () => {
@@ -52,6 +60,52 @@ describe("saveApiKeyController", () => {
     );
   });
 
+  describe("given a Dojo on the Claude Code login, on the learner's turn", () => {
+    it.effect("should close its session and resume it with the new key on the next send", () =>
+      Effect.gen(function* () {
+        // Given
+        const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+        yield* Ref.set(
+          connections.connection,
+          new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+        );
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* provider.script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const created = yield* createDojoController({ topic: "Rust para firmware" });
+        const dojoId = DojoId.make((created.body as DojoDto).id);
+        yield* publishedOnce(3);
+
+        // When
+        yield* saveApiKeyController({ key: "sk-ant-good" });
+        const closedOnSave = (yield* provider.sessions).map((session) => session.closed);
+        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+
+        // Then
+        expect({
+          closedOnSave,
+          sessions: (yield* provider.sessions).map(({ spec, closed }) => ({
+            resume: spec.resume,
+            credentials: observeCredentials(spec.credentials),
+            closed,
+          })),
+        }).toEqual({
+          closedOnSave: [true],
+          sessions: [
+            { resume: Option.none(), credentials: { method: "claude-code" }, closed: true },
+            {
+              resume: Option.some("n1"),
+              credentials: { method: "api-key", apiKey: "sk-ant-good" },
+              closed: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a stored connection that cannot be read", () => {
     it.effect("should save the key over it and put it in use", () =>
       Effect.gen(function* () {
@@ -70,7 +124,7 @@ describe("saveApiKeyController", () => {
         });
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
+          withSupervisor(
             InMemoryConnectionRepository.layerUnreadable,
             InMemoryProviderRepository.layer,
           ),
@@ -137,7 +191,7 @@ describe("saveApiKeyController", () => {
         expect(yield* storedConnection()).toEqual({ inUse: Option.none(), apiKey: Option.none() });
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
+          withSupervisor(
             InMemoryConnectionRepository.layer,
             InMemoryProviderRepository.layerFailing,
           ),
@@ -148,8 +202,33 @@ describe("saveApiKeyController", () => {
 });
 
 function fakes() {
-  return Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryProviderRepository.layer);
+  return withSupervisor(InMemoryConnectionRepository.layer, InMemoryProviderRepository.layer);
 }
+
+// The controller tells the supervisor once the key is saved, so every test runs one.
+function withSupervisor<C, P>(connections: Layer.Layer<C>, provider: Layer.Layer<P>) {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        InMemoryDojoRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        provider,
+        connections,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+// The supervisor consumes the session on a fiber of its own, so the test lets it run.
+const publishedOnce = Effect.fn(function* (count: number) {
+  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if ((yield* Ref.get(store.published)).length >= count) break;
+    yield* Effect.yieldNow;
+  }
+  return yield* Ref.get(store.published);
+});
 
 // toEqual sees nothing inside a Redacted, so keys are compared in clear.
 const sideEffects = Effect.fn(function* () {

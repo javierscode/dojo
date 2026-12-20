@@ -96,6 +96,11 @@ export class SessionSupervisor extends Context.Service<
       model: ModelId,
       effort: Option.Option<Effort>,
     ) => Effect.Effect<void, InfrastructureException>;
+    /**
+     * Moves each live session to the connection now in use: at once on the learner's turn, or once
+     * the tutor's turn ends. Each opens again, by its native id, on its next turn.
+     */
+    readonly connectionChanged: Effect.Effect<void>;
   }
 >()("server/application/supervisors/session/SessionSupervisor") {}
 
@@ -119,6 +124,8 @@ interface Live {
   readonly queue: ReadonlyArray<{ readonly id: QueuedMessageId; readonly message: TutorMessage }>;
   // None once the session failed or ended, until a send or a retry opens it again.
   readonly open: Option.Option<Opened>;
+  // The connection changed while the tutor worked: the session closes once its turn ends.
+  readonly outdated: boolean;
 }
 
 const NUDGE: TutorMessage = { text: "Please continue where you left off." };
@@ -193,6 +200,7 @@ export const layer = Layer.effect(
         seq: entries.at(-1)?.seq ?? Seq.make(0),
         queue: [],
         open: Option.none(),
+        outdated: false,
       };
       return yield* Ref.modify(lives, (current) => {
         const raced = current.get(id);
@@ -265,9 +273,20 @@ export const layer = Layer.effect(
       );
     });
 
-    // Callers hold the Dojo's lock. A failed turn holds the queue: its session is gone, and the
-    // queue goes with the turn the learner starts next, by Try again or by writing. Its scope
-    // closes here, before the lock goes, so a send that comes next never finds the old CLI alive.
+    // Callers hold the Dojo's lock. Closing the scope from its own consumer is safe: the consumer
+    // is not interrupted, and stops reading once the closing event is handled.
+    const closeOpened = Effect.fn("SessionSupervisor.closeOpened")(function* (
+      id: DojoId,
+      opened: Opened,
+    ) {
+      yield* updateLive(id, (live) => ({ ...live, open: Option.none(), outdated: false }));
+      yield* Scope.close(opened.scope, Exit.void);
+    });
+
+    // Callers hold the Dojo's lock. Answers whether the session goes on reading events. A failed
+    // turn holds the queue: its session is gone, and the queue goes with the turn the learner
+    // starts next, by Try again or by writing. Its scope closes here, before the lock goes, so a
+    // send that comes next never finds the old CLI alive.
     const handle = Effect.fn("SessionSupervisor.handle")(function* (
       id: DojoId,
       opened: Opened,
@@ -278,14 +297,24 @@ export const layer = Layer.effect(
         yield* recordNativeId(id, live.sessionId, event.nativeId);
       for (const transcriptEvent of toTranscriptEvents(dojos.folder(id), event))
         yield* record(id, transcriptEvent);
-      if (event._tag !== "TurnEnded") return;
-      if (event.reason !== "failed") {
-        yield* beginTurn(id, NO_TURN);
-        return;
+      if (event._tag !== "TurnEnded") return true;
+      if (event.reason === "failed") {
+        yield* Effect.logWarning(`The tutor's turn failed (${event.kind}): ${event.message}`);
+        yield* closeOpened(id, opened);
+        return false;
       }
-      yield* Effect.logWarning(`The tutor's turn failed (${event.kind}): ${event.message}`);
-      yield* updateLive(id, (current) => ({ ...current, open: Option.none() }));
-      yield* Scope.close(opened.scope, Exit.void);
+      const { outdated, queue } = yield* liveOf(id);
+      if (!outdated) {
+        yield* beginTurn(id, NO_TURN);
+        return true;
+      }
+      // What the learner queued goes at once, on a session with the new connection.
+      if (queue.length === 0) yield* closeOpened(id, opened);
+      else {
+        yield* reopenLocked(id, yield* storedNativeId(id));
+        yield* beginTurn(id, NO_TURN);
+      }
+      return false;
     });
 
     // Events that end without a failed turn mean the CLI went away, which mid-turn is a crash.
@@ -310,13 +339,15 @@ export const layer = Layer.effect(
     const consume = (id: DojoId, opened: Opened) =>
       opened.session.events.pipe(
         Stream.takeUntil((event) => event._tag === "TurnEnded" && event.reason === "failed"),
-        Stream.runForEach((event) =>
+        Stream.runForEachWhile((event) =>
           liveOf(id).pipe(
             Effect.flatMap((live) =>
               handle(id, opened, event).pipe(Semaphore.withPermit(live.lock)),
             ),
             // One lost event must not stop the ones after it.
-            Effect.catchCause((cause) => Effect.logError("Recording a tutor event failed", cause)),
+            Effect.catchCause((cause) =>
+              Effect.logError("Recording a tutor event failed", cause).pipe(Effect.as(true)),
+            ),
           ),
         ),
         Effect.catchCause((cause) => Effect.logError("The tutor's session failed", cause)),
@@ -367,6 +398,7 @@ export const layer = Layer.effect(
           seq: Seq.make(0),
           queue: [],
           open: Option.some(opened),
+          outdated: false,
         };
         yield* Ref.update(lives, (current) => new Map(current).set(dojo.id, live));
         yield* Effect.forkIn(consume(dojo.id, opened), opened.scope);
@@ -376,19 +408,19 @@ export const layer = Layer.effect(
     // Callers hold the Dojo's lock, and start the turn that follows, so the held queue goes in
     // it. The transcript goes on where it was: it is the same conversation, whichever provider
     // session carries it.
-    const reopenLocked = Effect.fn("SessionSupervisor.reopenLocked")(function* (
+    // Typed by hand: it starts a consumer whose handler may reopen in turn.
+    const reopenLocked: (
       id: DojoId,
       resume: Option.Option<SessionNativeId>,
-    ) {
-      const { open } = yield* liveOf(id);
-      if (Option.isSome(open)) {
-        yield* updateLive(id, (live) => ({ ...live, open: Option.none() }));
-        yield* Scope.close(open.value.scope, Exit.void);
-      }
-      const opened = yield* openFor(yield* storedDojo(id), resume);
-      yield* updateLive(id, (live) => ({ ...live, open: Option.some(opened) }));
-      yield* Effect.forkIn(consume(id, opened), opened.scope);
-    });
+    ) => Effect.Effect<void, InfrastructureException> = Effect.fn("SessionSupervisor.reopenLocked")(
+      function* (id: DojoId, resume: Option.Option<SessionNativeId>) {
+        const { open } = yield* liveOf(id);
+        if (Option.isSome(open)) yield* closeOpened(id, open.value);
+        const opened = yield* openFor(yield* storedDojo(id), resume);
+        yield* updateLive(id, (live) => ({ ...live, open: Option.some(opened) }));
+        yield* Effect.forkIn(consume(id, opened), opened.scope);
+      },
+    );
 
     const storedNativeId = (id: DojoId) =>
       Effect.map(storedDojo(id), (dojo) =>
@@ -440,6 +472,31 @@ export const layer = Layer.effect(
         Semaphore.withPermit(lock),
       );
     });
+
+    // Callers hold the Dojo's lock. A session on the learner's turn closes now; one whose tutor
+    // works closes once its turn ends, so the turn is not cut.
+    const moveToNewConnection = Effect.fn("SessionSupervisor.moveToNewConnection")(function* (
+      id: DojoId,
+    ) {
+      const { open, turn } = yield* liveOf(id);
+      if (Option.isNone(open)) return;
+      if (turn === "tutor") yield* updateLive(id, (live) => ({ ...live, outdated: true }));
+      else yield* closeOpened(id, open.value);
+    });
+
+    const connectionChanged = Effect.flatMap(Ref.get(lives), (current) =>
+      Effect.forEach(
+        current,
+        ([id, live]) =>
+          moveToNewConnection(id).pipe(
+            Semaphore.withPermit(live.lock),
+            Effect.catchCause((cause) =>
+              Effect.logError("Moving a session to the new connection failed", cause),
+            ),
+          ),
+        { discard: true },
+      ),
+    ).pipe(Effect.withSpan("SessionSupervisor.connectionChanged"));
 
     const deleteQueued = Effect.fn("SessionSupervisor.deleteQueued")(function* (
       id: DojoId,
@@ -509,6 +566,7 @@ export const layer = Layer.effect(
       stop,
       retry,
       reopen,
+      connectionChanged,
       turn: (id) => Effect.map(Ref.get(lives), (current) => current.get(id)?.turn ?? "learner"),
       setModelAndEffort: (id, model, effort) =>
         Effect.flatMap(Ref.get(lives), (current) =>

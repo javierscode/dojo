@@ -1,10 +1,19 @@
-import { ApiKey } from "@dojo/api-schema";
+import { ApiKey, type DojoDto, DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Option, Redacted, Ref } from "effect";
+import { DateTime, Effect, Layer, Option, Redacted, Ref } from "effect";
+import { TestClock } from "effect/testing";
+import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
+import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { createDojoController } from "../dojo/create-dojo.controller";
+import { sendMessageController } from "../session/send-message.controller";
 import { useConnectionController } from "./use-connection.controller";
 
 describe("useConnectionController", () => {
@@ -170,6 +179,107 @@ describe("useConnectionController", () => {
     );
   });
 
+  describe("given a Dojo on the Claude Code login, on the learner's turn", () => {
+    it.effect("should close its session and resume it with the API key on the next send", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(3);
+
+        // When
+        yield* useConnectionController({ method: "api-key" });
+        const closedOnSwitch = yield* closedSessions();
+        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+
+        // Then
+        expect({ closedOnSwitch, sessions: yield* openedSessions() }).toEqual({
+          closedOnSwitch: [true],
+          sessions: [
+            { resume: Option.none(), credentials: { method: "claude-code" }, closed: true },
+            {
+              resume: Option.some("n1"),
+              credentials: { method: "api-key", apiKey: "sk-ant-good" },
+              closed: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo on the Claude Code login whose tutor is working", () => {
+    it.effect("should keep its session open until the turn ends, then resume it with the key", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* useConnectionController({ method: "api-key" });
+        const closedOnSwitch = yield* closedSessions();
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(3);
+        const closedAfterTurn = yield* settledClosedSessions([true]);
+        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+
+        // Then
+        expect({ closedOnSwitch, closedAfterTurn, sessions: yield* openedSessions() }).toEqual({
+          closedOnSwitch: [false],
+          closedAfterTurn: [true],
+          sessions: [
+            { resume: Option.none(), credentials: { method: "claude-code" }, closed: true },
+            {
+              resume: Option.some("n1"),
+              credentials: { method: "api-key", apiKey: "sk-ant-good" },
+              closed: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message queued while the tutor works", () => {
+    it.effect("should send it once the turn ends, on a session with the API key", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
+        yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* useConnectionController({ method: "api-key" });
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(6);
+
+        // Then
+        expect(
+          (yield* provider.sessions).map(({ spec, sends, closed }) => ({
+            resume: spec.resume,
+            credentials: observeCredentials(spec.credentials),
+            sends,
+            closed,
+          })),
+        ).toEqual([
+          {
+            resume: Option.none(),
+            credentials: { method: "claude-code" },
+            sends: [[KICKOFF]],
+            closed: true,
+          },
+          {
+            resume: Option.some("n1"),
+            credentials: { method: "api-key", apiKey: "sk-ant-good" },
+            sends: [[{ text: "Y en no_std?" }]],
+            closed: false,
+          },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given Anthropic cannot be reached", () => {
     it.effect("should fail to use the API key", () =>
       Effect.gen(function* () {
@@ -190,9 +300,16 @@ describe("useConnectionController", () => {
         expect(response).toEqual({ status: 500, body: { _tag: "InternalError" } });
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            InMemoryConnectionRepository.layer,
-            InMemoryProviderRepository.layerFailing,
+          SessionSupervisor.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                InMemoryDojoRepository.layer,
+                InMemoryTranscriptRepository.layer,
+                InMemoryProviderRepository.layerFailing,
+                InMemoryConnectionRepository.layer,
+                InMemoryClientEventRepository.layer,
+              ),
+            ),
           ),
         ),
       ),
@@ -201,15 +318,94 @@ describe("useConnectionController", () => {
 });
 
 function fakes() {
-  return Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryProviderRepository.layer);
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        InMemoryDojoRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
 }
 
 function unreadableFakes() {
-  return Layer.mergeAll(
-    InMemoryConnectionRepository.layerUnreadable,
-    InMemoryProviderRepository.layer,
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        InMemoryDojoRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layerUnreadable,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
   );
 }
+
+// Session n1, whose tutor is still writing its first reply, with a working key stored beside the
+// login in use.
+const dojoOnTheLoginWhoseTutorWorks = Effect.fn(function* () {
+  yield* TestClock.setTime(DateTime.makeUnsafe("2026-12-20T12:00:00Z").epochMilliseconds);
+  const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+  yield* Ref.set(
+    connections.connection,
+    new Connection({
+      inUse: Option.some("claude-code"),
+      apiKey: Option.some(Redacted.make(ApiKey.make("sk-ant-good"))),
+    }),
+  );
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* Ref.set(provider.answers["api-key"], "passed");
+  yield* provider.script(OPEN_TURN);
+  const response = yield* createDojoController({ topic: "Rust para firmware" });
+  yield* publishedOnce(2);
+  return DojoId.make((response.body as DojoDto).id);
+});
+
+const KICKOFF = {
+  text: "Today is 2026-12-20. This is the learner's first session, so there are no earlier lessons.\nThe learner wants to learn: Rust para firmware",
+};
+
+const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
+  { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+  { _tag: "TextDelta", text: "Hola" },
+];
+
+const openedSessions = Effect.fn(function* () {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  return (yield* provider.sessions).map(({ spec, closed }) => ({
+    resume: spec.resume,
+    credentials: observeCredentials(spec.credentials),
+    closed,
+  }));
+});
+
+const closedSessions = Effect.fn(function* () {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  return (yield* provider.sessions).map((session) => session.closed);
+});
+
+// The supervisor consumes the session on a fiber of its own, so the test lets it run.
+const settledClosedSessions = Effect.fn(function* (expected: ReadonlyArray<boolean>) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const closed = yield* closedSessions();
+    if (closed.join() === expected.join()) return closed;
+    yield* Effect.yieldNow;
+  }
+  return yield* closedSessions();
+});
+
+const publishedOnce = Effect.fn(function* (count: number) {
+  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if ((yield* Ref.get(store.published)).length >= count) break;
+    yield* Effect.yieldNow;
+  }
+  return yield* Ref.get(store.published);
+});
 
 // toEqual sees nothing inside a Redacted, so keys are compared in clear.
 const sideEffects = Effect.fn(function* () {
