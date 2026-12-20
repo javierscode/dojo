@@ -1,4 +1,4 @@
-import { ActivityStatus, QueuedMessageId, Seq, Turn } from "@dojo/api-schema";
+import { ActivityStatus, QueuedMessageId, Seq, Turn, TurnFailure } from "@dojo/api-schema";
 import { Schema } from "effect";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
 
@@ -22,6 +22,12 @@ export const QueuedMessageDeleted = Schema.TaggedStruct("QueuedMessageDeleted", 
   id: QueuedMessageId,
 });
 
+// The provider's own message goes to the log, not the transcript: the chat says it in plain words.
+export const TurnFailed = Schema.TaggedStruct("TurnFailed", {
+  failure: TurnFailure,
+  retryAt: Schema.Option(Schema.DateTimeUtc),
+});
+
 export const TranscriptEvent = Schema.Union([
   SessionStarted,
   LearnerMessage,
@@ -31,6 +37,7 @@ export const TranscriptEvent = Schema.Union([
   MessageQueued,
   QueuedMessageSent,
   QueuedMessageDeleted,
+  TurnFailed,
 ]);
 export type TranscriptEvent = typeof TranscriptEvent.Type;
 

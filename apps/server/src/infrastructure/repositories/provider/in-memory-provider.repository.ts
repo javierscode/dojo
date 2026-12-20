@@ -1,5 +1,15 @@
 import type { ConnectionMethod, Effort, ModelId } from "@dojo/api-schema";
-import { type Array, Context, Effect, Layer, type Option, Queue, Ref, Stream } from "effect";
+import {
+  type Array,
+  type Cause,
+  Context,
+  Effect,
+  Layer,
+  type Option,
+  Queue,
+  Ref,
+  Stream,
+} from "effect";
 import type { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import {
@@ -7,7 +17,6 @@ import {
   ProviderRepository,
   type SessionSpec,
   type TutorMessage,
-  TurnEnded,
 } from "../../../domain/repositories/provider.repository";
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
@@ -20,6 +29,8 @@ export type SessionChange =
 export interface InMemorySession {
   readonly spec: SessionSpec;
   readonly received: ReadonlyArray<TutorMessage>;
+  /** The messages of each send, in order: each send is one turn. */
+  readonly sends: ReadonlyArray<Array.NonEmptyReadonlyArray<TutorMessage>>;
   readonly changes: ReadonlyArray<SessionChange>;
   readonly interrupted: boolean;
   readonly closed: boolean;
@@ -38,6 +49,8 @@ export class InMemoryProviderStore extends Context.Service<
     readonly script: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
     /** Has the last session opened emit these events now. */
     readonly emit: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
+    /** Ends the last session's events once those it has are read, as a CLI that exits does. */
+    readonly end: Effect.Effect<void>;
   }
 >()("server/infrastructure/repositories/provider/InMemoryProviderStore") {}
 
@@ -45,7 +58,7 @@ interface StoreState {
   readonly scripts: ReadonlyArray<ReadonlyArray<ProviderEvent>>;
   readonly sessions: ReadonlyArray<InMemorySession>;
   // Each session's pending events, by the session's index.
-  readonly outlets: ReadonlyArray<Queue.Queue<ProviderEvent>>;
+  readonly outlets: ReadonlyArray<Queue.Queue<ProviderEvent, Cause.Done>>;
 }
 
 class InMemoryProviderState extends Context.Service<InMemoryProviderState, Ref.Ref<StoreState>>()(
@@ -76,6 +89,10 @@ const storeLayer = Layer.effect(
           const outlet = current.outlets.at(-1);
           return outlet === undefined ? Effect.void : Queue.offerAll(outlet, events);
         }),
+      end: Effect.flatMap(Ref.get(state), (current) => {
+        const outlet = current.outlets.at(-1);
+        return outlet === undefined ? Effect.void : Queue.end(outlet).pipe(Effect.asVoid);
+      }),
     });
   }),
 );
@@ -83,13 +100,14 @@ const storeLayer = Layer.effect(
 // The stream stays open after its script, as a live session does until its scope closes.
 const open = (state: Ref.Ref<StoreState>, spec: SessionSpec) =>
   Effect.gen(function* () {
-    const outlet = yield* Queue.unbounded<ProviderEvent>();
+    const outlet = yield* Queue.unbounded<ProviderEvent, Cause.Done>();
     const { index, script } = yield* Ref.modify(state, (current) => {
       const [next = [], ...rest] = current.scripts;
       const index = current.sessions.length;
       const session: InMemorySession = {
         spec,
         received: [],
+        sends: [],
         changes: [],
         interrupted: false,
         closed: false,
@@ -119,13 +137,17 @@ const open = (state: Ref.Ref<StoreState>, spec: SessionSpec) =>
       ),
       events: Stream.fromQueue(outlet),
       send: (messages: Array.NonEmptyReadonlyArray<TutorMessage>) =>
-        updateSession((session) => ({ ...session, received: [...session.received, ...messages] })),
+        updateSession((session) => ({
+          ...session,
+          received: [...session.received, ...messages],
+          sends: [...session.sends, messages],
+        })),
       setModel: (model: ModelId) => change({ _tag: "SetModel", model }),
       setEffort: (effort: Option.Option<Effort>) => change({ _tag: "SetEffort", effort }),
       // What the session had not emitted yet is cut, as an interrupted turn is.
       interrupt: Queue.clear(outlet).pipe(
         Effect.andThen(updateSession((session) => ({ ...session, interrupted: true }))),
-        Effect.andThen(Queue.offer(outlet, TurnEnded.make({ reason: "interrupted" }))),
+        Effect.andThen(Queue.offer(outlet, { _tag: "TurnEnded", reason: "interrupted" })),
         Effect.asVoid,
       ),
     };

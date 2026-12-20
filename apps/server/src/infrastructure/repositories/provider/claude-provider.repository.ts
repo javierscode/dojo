@@ -7,7 +7,9 @@ import {
   type Options,
   type Query,
   query,
+  type SDKAssistantMessageError,
   type SDKMessage,
+  type SDKResultMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic, { AuthenticationError } from "@anthropic-ai/sdk";
@@ -37,7 +39,7 @@ import {
   TextDelta,
   ToolActivity,
   type TutorMessage,
-  TurnEnded,
+  type TurnEnded,
 } from "../../../domain/repositories/provider.repository";
 import { decide, readTools } from "../../../domain/services/path-policy.service";
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
@@ -203,16 +205,47 @@ function userMessage(messages: Array.NonEmptyReadonlyArray<TutorMessage>): SDKUs
 const ToolInput = Schema.Record(Schema.String, Schema.Unknown);
 
 // Maps the main agent's SDK messages to provider events, remembering each tool call until its
-// result arrives. Subagents' messages carry a parent_tool_use_id and are left out.
+// result arrives, and the signs of why a turn may fail until the turn ends. Subagents' messages
+// carry a parent_tool_use_id and are left out.
 function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
   let sessionId: string | undefined;
   const calls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  let signs = noSigns();
+  // Set once a turn ended before its result, whose messages are dropped until that result.
+  let abandoned = false;
   return (message) => {
+    if (abandoned) {
+      if (message.type === "result") {
+        abandoned = false;
+        signs = noSigns();
+      }
+      return [];
+    }
     switch (message.type) {
       case "system": {
+        if (message.subtype === "api_retry") {
+          // The CLI would wait up to six hours for the limit to reset; the learner hears now.
+          if (message.usage_limit !== undefined) {
+            abandoned = true;
+            return [usageLimitReached(message.usage_limit.resets_at, signs)];
+          }
+          if (message.attempt >= message.max_retries) signs = { ...signs, retriesRanOut: true };
+          return [];
+        }
         if (message.subtype !== "init" || message.session_id === sessionId) return [];
         sessionId = message.session_id;
         return [SessionStarted.make({ nativeId: SessionNativeId.make(message.session_id) })];
+      }
+      case "rate_limit_event": {
+        const { status, resetsAt } = message.rate_limit_info;
+        signs = {
+          ...signs,
+          usageLimit:
+            status === "rejected"
+              ? Option.some(Option.map(Option.fromUndefinedOr(resetsAt), fromUnixSeconds))
+              : Option.none(),
+        };
+        return [];
       }
       case "stream_event": {
         const event = message.event;
@@ -222,6 +255,8 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
       }
       case "assistant": {
         if (message.parent_tool_use_id !== null) return [];
+        if (message.error !== undefined && authErrors.has(message.error))
+          signs = { ...signs, auth: true };
         return message.message.content.flatMap((block) => {
           if (block.type !== "tool_use") return [];
           const call = {
@@ -243,18 +278,71 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
           return [ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status })];
         });
       }
-      case "result":
-        return [TurnEnded.make({ reason: turnEndReason(message) })];
+      case "result": {
+        const ended = turnEnded(message, signs);
+        signs = noSigns();
+        return [ended];
+      }
       default:
         return [];
     }
   };
 }
 
-function turnEndReason(result: Extract<SDKMessage, { type: "result" }>): TurnEnded["reason"] {
-  if (result.subtype === "success" && !result.is_error) return "completed";
+const authErrors: ReadonlySet<SDKAssistantMessageError> = new Set([
+  "authentication_failed",
+  "oauth_org_not_allowed",
+]);
+
+/** What a turn showed before its result, to name why it failed. */
+interface FailureSigns {
+  readonly auth: boolean;
+  // Some once the usage limit rejected the turn, with when it resets if the CLI said.
+  readonly usageLimit: Option.Option<Option.Option<Date>>;
+  readonly retriesRanOut: boolean;
+}
+
+function noSigns(): FailureSigns {
+  return { auth: false, usageLimit: Option.none(), retriesRanOut: false };
+}
+
+function turnEnded(result: SDKResultMessage, signs: FailureSigns): TurnEnded {
+  if (result.subtype === "success" && !result.is_error)
+    return { _tag: "TurnEnded", reason: "completed" };
   const reason = result.terminal_reason;
-  return reason === "aborted_streaming" || reason === "aborted_tools" ? "interrupted" : "failed";
+  if (reason === "aborted_streaming" || reason === "aborted_tools")
+    return { _tag: "TurnEnded", reason: "interrupted" };
+  const failed = {
+    _tag: "TurnEnded",
+    reason: "failed",
+    message: result.subtype === "success" ? result.result : result.errors.join("\n"),
+    retryAt: Option.none<Date>(),
+  } as const;
+  if (signs.auth) return { ...failed, kind: "auth" };
+  if (Option.isSome(signs.usageLimit))
+    return { ...failed, kind: "usage-limit", retryAt: signs.usageLimit.value };
+  if (signs.retriesRanOut) return { ...failed, kind: "connection" };
+  return { ...failed, kind: "crash" };
+}
+
+function usageLimitReached(resetsAt: number | undefined, signs: FailureSigns): TurnEnded {
+  const retryAt = Option.orElse(Option.map(Option.fromUndefinedOr(resetsAt), fromUnixSeconds), () =>
+    Option.flatten(signs.usageLimit),
+  );
+  return {
+    _tag: "TurnEnded",
+    reason: "failed",
+    kind: "usage-limit",
+    message: Option.match(retryAt, {
+      onNone: () => "The usage limit was reached.",
+      onSome: (at) => `The usage limit was reached until ${at.toISOString()}.`,
+    }),
+    retryAt,
+  };
+}
+
+function fromUnixSeconds(seconds: number): Date {
+  return new Date(seconds * 1000);
 }
 
 const PathFields = Schema.Struct({

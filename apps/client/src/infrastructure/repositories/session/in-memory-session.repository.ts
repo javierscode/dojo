@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { MessageAlreadySentException } from "../../../domain/exceptions/message-already-sent.exception";
+import { NothingToRetryException } from "../../../domain/exceptions/nothing-to-retry.exception";
 import { TutorNotWorkingException } from "../../../domain/exceptions/tutor-not-working.exception";
 import {
   type SendMessageInput,
@@ -20,6 +21,8 @@ export class InMemorySessionStore extends Context.Service<
     readonly sent: Ref.Ref<ReadonlyArray<SendMessageInput>>;
     /** Each Dojo whose turn was stopped, once per stop. */
     readonly stops: Ref.Ref<ReadonlyArray<DojoId>>;
+    /** Each Dojo whose failed turn was retried, once per retry. */
+    readonly retries: Ref.Ref<ReadonlyArray<DojoId>>;
   }
 >()("client/infrastructure/repositories/session/InMemorySessionStore") {}
 
@@ -30,6 +33,7 @@ const storeLayer = Layer.effect(
       transcripts: yield* Ref.make<ReadonlyMap<DojoId, Transcript>>(new Map()),
       sent: yield* Ref.make<ReadonlyArray<SendMessageInput>>([]),
       stops: yield* Ref.make<ReadonlyArray<DojoId>>([]),
+      retries: yield* Ref.make<ReadonlyArray<DojoId>>([]),
     });
   }),
 );
@@ -86,6 +90,17 @@ export const layer = Layer.effect(
           const current = yield* transcript(dojoId);
           if (current.turn !== "tutor") return yield* new TutorNotWorkingException();
           yield* Ref.update(store.stops, (stops) => [...stops, dojoId]);
+        }),
+      retry: (dojoId) =>
+        Effect.gen(function* () {
+          const before = yield* transcript(dojoId);
+          if (before.turn === "tutor" || before.items.at(-1)?.kind !== "failure")
+            return yield* new NothingToRetryException();
+          yield* Ref.update(store.retries, (retries) => [...retries, dojoId]);
+          yield* save(
+            dojoId,
+            before.apply({ _tag: "TurnChanged", seq: Seq.make(before.seq + 1), turn: "tutor" }),
+          );
         }),
     });
   }),

@@ -42,6 +42,7 @@ import { label } from "../../../domain/services/tool-activity-label.service";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { MessageAlreadySentException } from "../../exceptions/session/message-already-sent.exception";
+import { NothingToRetryException } from "../../exceptions/session/nothing-to-retry.exception";
 import { TutorNotWorkingException } from "../../exceptions/session/tutor-not-working.exception";
 import teachPrompt from "./teach.prompt.md?raw";
 
@@ -68,6 +69,25 @@ export class SessionSupervisor extends Context.Service<
     readonly stop: (
       id: DojoId,
     ) => Effect.Effect<void, TutorNotWorkingException | InfrastructureException>;
+    /**
+     * After a failed turn, opens the Dojo's session again by its native id and asks the tutor to
+     * continue where it left off.
+     */
+    readonly retry: (
+      id: DojoId,
+    ) => Effect.Effect<void, NothingToRetryException | InfrastructureException>;
+    /**
+     * Opens the Dojo's session again with the stored connection, model and effort, closing any
+     * still open; `resume` names the provider's session to go on with, and `firstMessage`, which
+     * the transcript does not show, starts the tutor's turn.
+     */
+    readonly reopen: (
+      id: DojoId,
+      options: {
+        readonly resume: Option.Option<SessionNativeId>;
+        readonly firstMessage: Option.Option<TutorMessage>;
+      },
+    ) => Effect.Effect<void, InfrastructureException>;
     /** The learner's, unless the Dojo has a live session whose tutor is working. */
     readonly turn: (id: DojoId) => Effect.Effect<Turn>;
     /** Moves the Dojo's live session, if it has one, to the model and effort from its next turn. */
@@ -84,18 +104,26 @@ export type SendOutcome =
   | { readonly _tag: "Sent"; readonly seq: Seq }
   | { readonly _tag: "Queued"; readonly id: QueuedMessageId };
 
-interface Live {
-  readonly sessionId: SessionId;
-  readonly root: string;
+interface Opened {
   readonly session: ProviderSession;
   readonly scope: Scope.Closeable;
+}
+
+interface Live {
+  readonly sessionId: SessionId;
   // One writer at a time, so each event takes the next seq and lands in order.
   readonly lock: Semaphore.Semaphore;
   readonly turn: Turn;
   readonly seq: Seq;
-  // What the learner sent during the tutor's turn, in order, until that turn ends.
+  // What the learner sent during the tutor's turn, in order, until the next turn starts.
   readonly queue: ReadonlyArray<{ readonly id: QueuedMessageId; readonly message: TutorMessage }>;
+  // None once the session failed or ended, until a send or a retry opens it again.
+  readonly open: Option.Option<Opened>;
 }
+
+const NUDGE: TutorMessage = { text: "Please continue where you left off." };
+
+const NO_TURN = { lead: Option.none<TutorMessage>(), learner: Option.none<TutorMessage>() };
 
 export const layer = Layer.effect(
   SessionSupervisor,
@@ -109,16 +137,21 @@ export const layer = Layer.effect(
 
     yield* Effect.addFinalizer(() =>
       Effect.flatMap(Ref.get(lives), (current) =>
-        Effect.forEach(current.values(), (live) => Scope.close(live.scope, Exit.void), {
-          discard: true,
-        }),
+        Effect.forEach(
+          current.values(),
+          (live) =>
+            Option.match(live.open, {
+              onNone: () => Effect.void,
+              onSome: (opened) => Scope.close(opened.scope, Exit.void),
+            }),
+          { discard: true },
+        ),
       ),
     );
 
     const liveOf = (id: DojoId) =>
       Effect.flatMap(Ref.get(lives), (current) =>
         Effect.fromOption(Option.fromUndefinedOr(current.get(id))).pipe(
-          // Plan 04 resumes a Dojo's session after a restart; until then it has none to send to.
           Effect.mapError(
             () =>
               new InfrastructureException({ cause: new Error("The Dojo has no live session.") }),
@@ -131,6 +164,41 @@ export const layer = Layer.effect(
         const live = current.get(id);
         return live === undefined ? current : new Map(current).set(id, update(live));
       });
+
+    const storedDojo = (id: DojoId) =>
+      Effect.flatMap(dojos.get(id), (dojo) =>
+        Effect.fromOption(dojo).pipe(
+          Effect.mapError(
+            () => new InfrastructureException({ cause: new Error("The Dojo is not stored.") }),
+          ),
+        ),
+      );
+
+    // A Dojo whose session the app has not opened since it launched is read back from its
+    // transcript, on the learner's turn: its queue was dropped at launch.
+    const loadLive = Effect.fn("SessionSupervisor.loadLive")(function* (id: DojoId) {
+      const existing = (yield* Ref.get(lives)).get(id);
+      if (existing !== undefined) return existing;
+      const dojo = yield* storedDojo(id);
+      const liveSession = yield* Effect.fromOption(dojo.liveSession).pipe(
+        Effect.mapError(
+          () => new InfrastructureException({ cause: new Error("The Dojo has no session.") }),
+        ),
+      );
+      const entries = yield* transcripts.read(id, liveSession.id);
+      const loaded: Live = {
+        sessionId: liveSession.id,
+        lock: yield* Semaphore.make(1),
+        turn: "learner",
+        seq: entries.at(-1)?.seq ?? Seq.make(0),
+        queue: [],
+        open: Option.none(),
+      };
+      return yield* Ref.modify(lives, (current) => {
+        const raced = current.get(id);
+        return raced === undefined ? [loaded, new Map(current).set(id, loaded)] : [raced, current];
+      });
+    });
 
     // Callers hold the Dojo's lock.
     const record = Effect.fn("SessionSupervisor.record")(function* (
@@ -153,15 +221,34 @@ export const layer = Layer.effect(
       return entry.seq;
     });
 
-    // Callers hold the Dojo's lock. The queue leaves only once it went, so a failed send keeps it
-    // for the next turn's end.
-    const sendQueue = Effect.fn("SessionSupervisor.sendQueue")(function* (id: DojoId) {
-      const { queue, session } = yield* liveOf(id);
-      if (!Array.isReadonlyArrayNonEmpty(queue)) return;
-      yield* session.send(Array.map(queue, (queued) => queued.message));
+    // Callers hold the Dojo's lock. Starts the tutor's turn with `lead`, then whatever waits in
+    // the queue, then the learner's message, as one turn. The queue leaves only once it went, so
+    // a failed send keeps it for the next turn.
+    const beginTurn = Effect.fn("SessionSupervisor.beginTurn")(function* (
+      id: DojoId,
+      turn: {
+        readonly lead: Option.Option<TutorMessage>;
+        readonly learner: Option.Option<TutorMessage>;
+      },
+    ) {
+      const { queue, open, seq } = yield* liveOf(id);
+      const messages = [
+        ...Option.toArray(turn.lead),
+        ...queue.map((queued) => queued.message),
+        ...Option.toArray(turn.learner),
+      ];
+      if (!Array.isReadonlyArrayNonEmpty(messages)) return seq;
+      const { session } = yield* Effect.fromOption(open).pipe(
+        Effect.mapError(
+          () => new InfrastructureException({ cause: new Error("The Dojo's session is closed.") }),
+        ),
+      );
+      yield* session.send(messages);
       yield* updateLive(id, (live) => ({ ...live, queue: [] }));
       for (const queued of queue) yield* record(id, { _tag: "QueuedMessageSent", id: queued.id });
-      yield* record(id, { _tag: "TurnChanged", turn: "tutor" });
+      if (Option.isSome(turn.learner))
+        yield* record(id, { _tag: "LearnerMessage", text: turn.learner.value.text });
+      return yield* record(id, { _tag: "TurnChanged", turn: "tutor" });
     });
 
     const recordNativeId = Effect.fn("SessionSupervisor.recordNativeId")(function* (
@@ -178,97 +265,187 @@ export const layer = Layer.effect(
       );
     });
 
-    const consume = (id: DojoId, live: Live) =>
-      live.session.events.pipe(
+    // Callers hold the Dojo's lock. A failed turn holds the queue: its session is gone, and the
+    // queue goes with the turn the learner starts next, by Try again or by writing. Its scope
+    // closes here, before the lock goes, so a send that comes next never finds the old CLI alive.
+    const handle = Effect.fn("SessionSupervisor.handle")(function* (
+      id: DojoId,
+      opened: Opened,
+      event: ProviderEvent,
+    ) {
+      const live = yield* liveOf(id);
+      if (event._tag === "SessionStarted")
+        yield* recordNativeId(id, live.sessionId, event.nativeId);
+      for (const transcriptEvent of toTranscriptEvents(dojos.folder(id), event))
+        yield* record(id, transcriptEvent);
+      if (event._tag !== "TurnEnded") return;
+      if (event.reason !== "failed") {
+        yield* beginTurn(id, NO_TURN);
+        return;
+      }
+      yield* Effect.logWarning(`The tutor's turn failed (${event.kind}): ${event.message}`);
+      yield* updateLive(id, (current) => ({ ...current, open: Option.none() }));
+      yield* Scope.close(opened.scope, Exit.void);
+    });
+
+    // Events that end without a failed turn mean the CLI went away, which mid-turn is a crash.
+    // Either way the scope closes, so no CLI lingers; the Dojo's native id stays for the next send
+    // or retry to resume.
+    const retire = Effect.fn("SessionSupervisor.retire")(function* (id: DojoId, opened: Opened) {
+      const live = yield* liveOf(id);
+      yield* Effect.gen(function* () {
+        const current = yield* liveOf(id);
+        if (Option.getOrUndefined(current.open) !== opened) return;
+        yield* updateLive(id, (it) => ({ ...it, open: Option.none() }));
+        if (current.turn !== "tutor") return;
+        yield* record(id, { _tag: "TurnFailed", failure: "crash", retryAt: Option.none() });
+        yield* record(id, { _tag: "TurnChanged", turn: "learner" });
+      }).pipe(
+        Semaphore.withPermit(live.lock),
+        Effect.catchCause((cause) => Effect.logError("Retiring the tutor's session failed", cause)),
+      );
+      yield* Scope.close(opened.scope, Exit.void);
+    });
+
+    const consume = (id: DojoId, opened: Opened) =>
+      opened.session.events.pipe(
+        Stream.takeUntil((event) => event._tag === "TurnEnded" && event.reason === "failed"),
         Stream.runForEach((event) =>
-          Option.match(toTranscriptEvent(live.root, event), {
-            onNone: () => Effect.void,
-            onSome: (transcriptEvent) =>
-              Effect.gen(function* () {
-                if (event._tag === "SessionStarted")
-                  yield* recordNativeId(id, live.sessionId, event.nativeId);
-                yield* record(id, transcriptEvent);
-                if (event._tag === "TurnEnded") yield* sendQueue(id);
-              }).pipe(
-                Semaphore.withPermit(live.lock),
-                // Plan 04 turns failures into the chat's own lines; until then one lost event
-                // must not stop the ones after it.
-                Effect.catchCause((cause) =>
-                  Effect.logError("Recording a tutor event failed", cause),
-                ),
-              ),
-          }),
+          liveOf(id).pipe(
+            Effect.flatMap((live) =>
+              handle(id, opened, event).pipe(Semaphore.withPermit(live.lock)),
+            ),
+            // One lost event must not stop the ones after it.
+            Effect.catchCause((cause) => Effect.logError("Recording a tutor event failed", cause)),
+          ),
         ),
         Effect.catchCause((cause) => Effect.logError("The tutor's session failed", cause)),
+        Effect.andThen(retire(id, opened)),
       );
 
-    const start = Effect.fn("SessionSupervisor.start")(function* (dojo: Dojo) {
+    // The session lives in a scope of its own, so it outlives the request that opened it.
+    const openFor = Effect.fn("SessionSupervisor.openFor")(function* (
+      dojo: Dojo,
+      resume: Option.Option<SessionNativeId>,
+    ) {
       const connection = yield* connections.get;
       const credentials = yield* Effect.fromOption(connection.credentials).pipe(
         Effect.mapError(
           () => new InfrastructureException({ cause: new Error("No connection is in use.") }),
         ),
       );
-      const today = yield* DateTime.now;
-      // The session lives in a scope of its own, so it outlives the request that opened it.
       const scope = yield* Scope.make();
-      const root = dojos.folder(dojo.id);
+      const session = yield* provider
+        .open({
+          cwd: dojos.folder(dojo.id),
+          credentials,
+          systemPrompt: teachPrompt,
+          model: dojo.model,
+          effort: dojo.effort,
+          resume,
+        })
+        .pipe(
+          Scope.provide(scope),
+          Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+        );
+      return { session, scope } satisfies Opened;
+    });
+
+    const start = Effect.fn("SessionSupervisor.start")(function* (dojo: Dojo) {
+      const today = yield* DateTime.now;
+      const opened = yield* openFor(dojo, Option.none());
       yield* Effect.gen(function* () {
-        const session = yield* provider
-          .open({
-            cwd: root,
-            credentials,
-            systemPrompt: teachPrompt,
-            model: dojo.model,
-            effort: dojo.effort,
-            resume: Option.none(),
-          })
-          .pipe(Scope.provide(scope));
         const sessionId = SessionId.make(crypto.randomUUID());
         yield* dojos.save(
           dojo.withLiveSession(new LiveSession({ id: sessionId, nativeId: Option.none() })),
         );
-        yield* session.send([{ text: kickoff(today, dojo.topic) }]);
+        yield* opened.session.send([{ text: kickoff(today, dojo.topic) }]);
         const live: Live = {
           sessionId,
-          root,
-          session,
-          scope,
           lock: yield* Semaphore.make(1),
           turn: "tutor",
           seq: Seq.make(0),
           queue: [],
+          open: Option.some(opened),
         };
         yield* Ref.update(lives, (current) => new Map(current).set(dojo.id, live));
-        yield* Effect.forkIn(consume(dojo.id, live), scope);
-      }).pipe(Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))));
+        yield* Effect.forkIn(consume(dojo.id, opened), opened.scope);
+      }).pipe(Effect.onError((cause) => Scope.close(opened.scope, Exit.failCause(cause))));
     });
 
+    // Callers hold the Dojo's lock, and start the turn that follows, so the held queue goes in
+    // it. The transcript goes on where it was: it is the same conversation, whichever provider
+    // session carries it.
+    const reopenLocked = Effect.fn("SessionSupervisor.reopenLocked")(function* (
+      id: DojoId,
+      resume: Option.Option<SessionNativeId>,
+    ) {
+      const { open } = yield* liveOf(id);
+      if (Option.isSome(open)) {
+        yield* updateLive(id, (live) => ({ ...live, open: Option.none() }));
+        yield* Scope.close(open.value.scope, Exit.void);
+      }
+      const opened = yield* openFor(yield* storedDojo(id), resume);
+      yield* updateLive(id, (live) => ({ ...live, open: Option.some(opened) }));
+      yield* Effect.forkIn(consume(id, opened), opened.scope);
+    });
+
+    const storedNativeId = (id: DojoId) =>
+      Effect.map(storedDojo(id), (dojo) =>
+        Option.flatMap(dojo.liveSession, (liveSession) => liveSession.nativeId),
+      );
+
     const send = Effect.fn("SessionSupervisor.send")(function* (id: DojoId, message: TutorMessage) {
-      const { lock, session } = yield* liveOf(id);
+      const { lock } = yield* loadLive(id);
       return yield* Effect.gen(function* () {
         // Read again under the lock: the tutor's events may have moved the turn meanwhile.
-        if ((yield* liveOf(id)).turn === "tutor") {
+        const live = yield* liveOf(id);
+        if (live.turn === "tutor") {
           const queuedId = QueuedMessageId.make(crypto.randomUUID());
           yield* record(id, { _tag: "MessageQueued", id: queuedId, text: message.text });
-          yield* updateLive(id, (live) => ({
-            ...live,
-            queue: [...live.queue, { id: queuedId, message }],
+          yield* updateLive(id, (current) => ({
+            ...current,
+            queue: [...current.queue, { id: queuedId, message }],
           }));
           return { _tag: "Queued", id: queuedId } satisfies SendOutcome;
         }
-        yield* session.send([message]);
-        yield* record(id, { _tag: "LearnerMessage", text: message.text });
-        const seq = yield* record(id, { _tag: "TurnChanged", turn: "tutor" });
+        if (Option.isNone(live.open)) yield* reopenLocked(id, yield* storedNativeId(id));
+        const seq = yield* beginTurn(id, { lead: Option.none(), learner: Option.some(message) });
         return { _tag: "Sent", seq } satisfies SendOutcome;
       }).pipe(Semaphore.withPermit(lock));
+    });
+
+    const retry = Effect.fn("SessionSupervisor.retry")(function* (id: DojoId) {
+      const { lock } = yield* loadLive(id);
+      yield* Effect.gen(function* () {
+        const live = yield* liveOf(id);
+        const entries = yield* transcripts.read(id, live.sessionId);
+        if (live.turn === "tutor" || !endsInFailure(entries))
+          return yield* new NothingToRetryException();
+        yield* reopenLocked(id, yield* storedNativeId(id));
+        yield* beginTurn(id, { lead: Option.some(NUDGE), learner: Option.none() });
+      }).pipe(Semaphore.withPermit(lock));
+    });
+
+    const reopen = Effect.fn("SessionSupervisor.reopen")(function* (
+      id: DojoId,
+      options: {
+        readonly resume: Option.Option<SessionNativeId>;
+        readonly firstMessage: Option.Option<TutorMessage>;
+      },
+    ) {
+      const { lock } = yield* loadLive(id);
+      yield* reopenLocked(id, options.resume).pipe(
+        Effect.andThen(beginTurn(id, { lead: options.firstMessage, learner: Option.none() })),
+        Semaphore.withPermit(lock),
+      );
     });
 
     const deleteQueued = Effect.fn("SessionSupervisor.deleteQueued")(function* (
       id: DojoId,
       messageId: QueuedMessageId,
     ) {
-      const { lock } = yield* liveOf(id);
+      const { lock } = yield* loadLive(id);
       yield* Effect.gen(function* () {
         const { queue } = yield* liveOf(id);
         if (!queue.some((queued) => queued.id === messageId))
@@ -285,8 +462,9 @@ export const layer = Layer.effect(
     // meanwhile need the lock to be recorded.
     const stop = Effect.fn("SessionSupervisor.stop")(function* (id: DojoId) {
       const live = (yield* Ref.get(lives)).get(id);
-      if (live === undefined || live.turn !== "tutor") return yield* new TutorNotWorkingException();
-      yield* live.session.interrupt;
+      if (live === undefined || live.turn !== "tutor" || Option.isNone(live.open))
+        return yield* new TutorNotWorkingException();
+      yield* live.open.value.session.interrupt;
     });
 
     // A message still queued when the app quit never went, and the restarted app cannot send it,
@@ -329,14 +507,20 @@ export const layer = Layer.effect(
       send,
       deleteQueued,
       stop,
+      retry,
+      reopen,
       turn: (id) => Effect.map(Ref.get(lives), (current) => current.get(id)?.turn ?? "learner"),
       setModelAndEffort: (id, model, effort) =>
-        Effect.flatMap(Ref.get(lives), (current) => {
-          const live = current.get(id);
-          return live === undefined
-            ? Effect.void
-            : live.session.setModel(model).pipe(Effect.andThen(live.session.setEffort(effort)));
-        }),
+        Effect.flatMap(Ref.get(lives), (current) =>
+          Option.match(
+            Option.flatMap(Option.fromUndefinedOr(current.get(id)), (live) => live.open),
+            {
+              onNone: () => Effect.void,
+              onSome: ({ session }) =>
+                session.setModel(model).pipe(Effect.andThen(session.setEffort(effort))),
+            },
+          ),
+        ),
     });
   }),
 );
@@ -359,23 +543,46 @@ function stillQueued(entries: ReadonlyArray<TranscriptEntry>): ReadonlyArray<Que
   return [...queued];
 }
 
-function toTranscriptEvent(root: string, event: ProviderEvent): Option.Option<TranscriptEvent> {
+// Whether the conversation's last item is a failed turn; events that add no item are skipped.
+function endsInFailure(entries: ReadonlyArray<TranscriptEntry>): boolean {
+  const last = entries.findLast(
+    ({ event }) =>
+      event._tag !== "SessionStarted" &&
+      event._tag !== "TurnChanged" &&
+      event._tag !== "MessageQueued" &&
+      event._tag !== "QueuedMessageDeleted",
+  );
+  return last?.event._tag === "TurnFailed";
+}
+
+function toTranscriptEvents(root: string, event: ProviderEvent): ReadonlyArray<TranscriptEvent> {
   switch (event._tag) {
     case "SessionStarted":
-      return Option.some({ _tag: "SessionStarted", nativeId: event.nativeId });
+      return [{ _tag: "SessionStarted", nativeId: event.nativeId }];
     case "TextDelta":
-      return Option.some({ _tag: "TutorTextDelta", text: event.text });
+      return [{ _tag: "TutorTextDelta", text: event.text }];
     case "TurnEnded":
-      return Option.some({ _tag: "TurnChanged", turn: "learner" });
+      return event.reason === "failed"
+        ? [
+            {
+              _tag: "TurnFailed",
+              failure: event.kind,
+              retryAt: Option.map(event.retryAt, DateTime.fromDateUnsafe),
+            },
+            { _tag: "TurnChanged", turn: "learner" },
+          ]
+        : [{ _tag: "TurnChanged", turn: "learner" }];
     case "ToolActivity":
-      return Option.map(
-        label({ root, tool: event.tool, input: event.input, status: event.status }),
-        (text) => ({
-          _tag: "ToolActivity",
-          id: event.toolUseId,
-          label: text,
-          status: event.status,
-        }),
+      return Option.toArray(
+        Option.map(
+          label({ root, tool: event.tool, input: event.input, status: event.status }),
+          (text) => ({
+            _tag: "ToolActivity" as const,
+            id: event.toolUseId,
+            label: text,
+            status: event.status,
+          }),
+        ),
       );
   }
 }
@@ -404,5 +611,13 @@ function toClientEvent(dojoId: DojoId, { seq, event }: TranscriptEntry): Api.Doj
     case "QueuedMessageSent":
     case "QueuedMessageDeleted":
       return { ...event, dojoId, seq };
+    case "TurnFailed":
+      return {
+        _tag: "TurnFailed",
+        dojoId,
+        seq,
+        failure: event.failure,
+        retryAt: Option.getOrNull(Option.map(event.retryAt, DateTime.formatIso)),
+      };
   }
 }

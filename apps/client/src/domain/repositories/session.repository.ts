@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import type { Transcript } from "../entities/transcript.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { MessageAlreadySentException } from "../exceptions/message-already-sent.exception";
+import type { NothingToRetryException } from "../exceptions/nothing-to-retry.exception";
 import type { TutorNotWorkingException } from "../exceptions/tutor-not-working.exception";
 import { Message } from "../value-objects/message.vo";
 
@@ -30,5 +31,9 @@ export class SessionRepository extends Context.Service<
     readonly stop: (
       dojoId: DojoId,
     ) => Effect.Effect<void, TutorNotWorkingException | InfrastructureException>;
+    /** Asks the tutor to continue the turn that failed last. */
+    readonly retry: (
+      dojoId: DojoId,
+    ) => Effect.Effect<void, NothingToRetryException | InfrastructureException>;
   }
 >()("client/domain/repositories/SessionRepository") {}

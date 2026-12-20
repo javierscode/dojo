@@ -1,4 +1,4 @@
-import { ActivityStatus, type Effort, type ModelId } from "@dojo/api-schema";
+import { ActivityStatus, type Effort, type ModelId, TurnFailure } from "@dojo/api-schema";
 import {
   type Array,
   Context,
@@ -43,9 +43,16 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
 });
 export type ToolActivity = typeof ToolActivity.Type;
 
-export const TurnEnded = Schema.TaggedStruct("TurnEnded", {
-  reason: Schema.Literals(["completed", "interrupted", "failed"]),
-});
+/** `message` is the provider's own words, for the log; `retryAt` is when a usage limit resets. */
+export const TurnEnded = Schema.Union([
+  Schema.TaggedStruct("TurnEnded", { reason: Schema.Literals(["completed", "interrupted"]) }),
+  Schema.TaggedStruct("TurnEnded", {
+    reason: Schema.Literal("failed"),
+    kind: TurnFailure,
+    message: Schema.String,
+    retryAt: Schema.Option(Schema.Date),
+  }),
+]);
 export type TurnEnded = typeof TurnEnded.Type;
 
 export const ProviderEvent = Schema.Union([SessionStarted, TextDelta, ToolActivity, TurnEnded]);

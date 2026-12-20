@@ -6,6 +6,7 @@ import { QueuedMessageSentDto } from "./queued-message-sent.dto";
 import { SessionStartedDto } from "./session-started.dto";
 import { ToolActivityChangedDto } from "./tool-activity-changed.dto";
 import { TurnChangedDto } from "./turn-changed.dto";
+import { TurnFailedDto } from "./turn-failed.dto";
 import { TutorTextDeltaDto } from "./tutor-text-delta.dto";
 
 /** Any event pushed on the `dojo` topic. */
@@ -18,5 +19,6 @@ export const DojoEventDto = Schema.Union([
   MessageQueuedDto,
   QueuedMessageSentDto,
   QueuedMessageDeletedDto,
+  TurnFailedDto,
 ]);
 export type DojoEventDto = typeof DojoEventDto.Type;

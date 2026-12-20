@@ -13,5 +13,6 @@ export const Channel = Schema.Literals([
   "session.getTranscript",
   "session.deleteQueued",
   "session.stop",
+  "session.retry",
 ]);
 export type Channel = typeof Channel.Type;

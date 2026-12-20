@@ -70,6 +70,19 @@ describe("sessionRoutes", () => {
       // Then
       expect(response).toEqual({ status: 200, body: {} });
     });
+
+    it("should reach retryTurnController on session.retry", async () => {
+      // Given
+      const { registry, runtime, dojoId } = await registered();
+
+      // When
+      const response = await registry
+        .invoke("session.retry", { dojoId })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 409, body: { _tag: "NothingToRetry" } });
+    });
   });
 });
 

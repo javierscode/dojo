@@ -1,5 +1,5 @@
 import * as Api from "@dojo/api-schema";
-import { Effect, Schema } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import {
   getTranscript,
@@ -56,5 +56,16 @@ function toTranscriptDto({ entries, turn }: TranscriptSnapshot): Api.TranscriptD
 
 // Main stores a tool's activity under the name the client receives it by.
 function toConversationEvent(event: TranscriptEvent): Api.ConversationEvent {
-  return event._tag === "ToolActivity" ? { ...event, _tag: "ToolActivityChanged" } : event;
+  switch (event._tag) {
+    case "ToolActivity":
+      return { ...event, _tag: "ToolActivityChanged" };
+    case "TurnFailed":
+      return {
+        _tag: "TurnFailed",
+        failure: event.failure,
+        retryAt: Option.getOrNull(Option.map(event.retryAt, DateTime.formatIso)),
+      };
+    default:
+      return event;
+  }
 }

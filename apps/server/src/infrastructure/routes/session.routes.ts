@@ -4,6 +4,7 @@ import type { DojoRepository } from "../../domain/repositories/dojo.repository";
 import type { TranscriptRepository } from "../../domain/repositories/transcript.repository";
 import { deleteQueuedMessageController } from "../controllers/session/delete-queued-message.controller";
 import { getTranscriptController } from "../controllers/session/get-transcript.controller";
+import { retryTurnController } from "../controllers/session/retry-turn.controller";
 import { sendMessageController } from "../controllers/session/send-message.controller";
 import { stopTurnController } from "../controllers/session/stop-turn.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
@@ -23,4 +24,5 @@ export const registerSessionRoutes = (
     runtime.runPromise(deleteQueuedMessageController(body)),
   );
   registry.register("session.stop", (body) => runtime.runPromise(stopTurnController(body)));
+  registry.register("session.retry", (body) => runtime.runPromise(retryTurnController(body)));
 };

@@ -667,6 +667,144 @@ describe("InterviewPage", () => {
   });
 });
 
+describe("InterviewPage's failed turns", () => {
+  describe("given the tutor's turn fails on a usage limit until 18:00", () => {
+    it("should say so in plain words, with Try again", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "usage-limit", SIX_PM.toISOString());
+
+      // Then
+      await screen.findByText("You've hit your usage limit until 18:00");
+      expect(failureState()).toEqual({
+        thread: ["Busco guías."],
+        tryAgain: true,
+        composer: "true",
+      });
+    });
+  });
+
+  describe.each([
+    ["connection", "Lost connection"],
+    ["crash", "Your tutor stopped unexpectedly"],
+  ] as const)("given the tutor's turn fails as %s", (failure, line) => {
+    it(`should say "${line}", with Try again and the composer enabled`, async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, failure, null);
+
+      // Then
+      await screen.findByText(line);
+      expect(failureState()).toEqual({
+        thread: ["Busco guías."],
+        tryAgain: true,
+        composer: "true",
+      });
+    });
+  });
+
+  describe("given the tutor's turn fails to authenticate", () => {
+    it("should leave Try again out, for Reconnect", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "auth", null);
+
+      // Then
+      await screen.findByText("Your tutor can't connect to Claude");
+      expect(failureState().tryAgain).toEqual(false);
+    });
+  });
+
+  describe("given a turn that failed", () => {
+    it("should ask main to retry it on Try again", async () => {
+      // Given
+      const { user, retries } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, FAILED]],
+      });
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+      // Then
+      await waitFor(async () => expect(await retries()).toEqual([RUST]));
+    });
+
+    it("should leave Try again out once the learner wrote after it", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, FAILED]],
+      });
+      await screen.findByRole("button", { name: "Try again" });
+
+      // When
+      emit({ _tag: "LearnerMessage", dojoId: RUST, seq: Seq.make(5), text: "¿Sigues?" });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(6), turn: "tutor" });
+
+      // Then
+      await screen.findByText("¿Sigues?");
+      expect({ line: screen.queryByText("Lost connection") !== null, ...failureState() }).toEqual({
+        line: true,
+        thread: ["Busco guías.", "¿Sigues?"],
+        tryAgain: false,
+        composer: "true",
+      });
+    });
+  });
+});
+
+const SIX_PM = new Date(2026, 11, 20, 18, 0);
+
+const FAILED = new Transcript({
+  seq: Seq.make(4),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Busco guías." },
+    { kind: "failure", failure: "connection", retryAt: null },
+  ],
+  queued: [],
+});
+
+// Main ends the tutor's turn in WRITING with a failure.
+function failWith(
+  emit: (event: Api.DojoEventDto) => void,
+  failure: Api.TurnFailure,
+  retryAt: string | null,
+) {
+  emit({ _tag: "TurnFailed", dojoId: RUST, seq: Seq.make(2), failure, retryAt });
+  emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+}
+
+// The conversation's messages, whether it offers Try again, and whether the composer takes text.
+function failureState() {
+  return {
+    thread: threadTexts(),
+    tryAgain: screen.queryByRole("button", { name: "Try again" }) !== null,
+    composer: screen
+      .getByRole("textbox", { name: "Message your tutor" })
+      .getAttribute("contenteditable"),
+  };
+}
+
 const WORKING_DOJO = new Dojo({
   id: RUST,
   name: "Rust para firmware",
@@ -816,6 +954,10 @@ function renderAt(
     stops: () =>
       runtime.runPromise(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.stops)),
+      ),
+    retries: () =>
+      runtime.runPromise(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.retries)),
       ),
   };
 }

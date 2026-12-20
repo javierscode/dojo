@@ -38,6 +38,18 @@ const NOTES = { file_path: "NOTES.md", content: "Prefers short lessons." };
 
 const AT = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
 
+const SIX_PM = new Date(2026, 11, 20, 18, 0);
+
+function usageLimitUntil(retryAt: Date): ProviderEvent {
+  return {
+    _tag: "TurnEnded",
+    reason: "failed",
+    kind: "usage-limit",
+    message: "You've hit your limit · resets 6pm",
+    retryAt: Option.some(retryAt),
+  };
+}
+
 describe("getTranscriptController", () => {
   describe("given a Dojo whose tutor streams its first reply", () => {
     it.effect("should store and push each event in order, recording the native session id", () =>
@@ -240,6 +252,112 @@ describe("getTranscriptController", () => {
           last: { seq: 4, event: { _tag: "QueuedMessageDeleted", id } },
         });
       }),
+    );
+  });
+
+  describe("given the tutor's turn fails on a usage limit until 18:00", () => {
+    it.effect("should end the conversation with the failure, and close the session", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([...REPLY.slice(0, 2), usageLimitUntil(SIX_PM)]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(4);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          closed: (yield* provider.sessions).map((session) => session.closed),
+        }).toEqual({
+          response: {
+            status: 200,
+            body: {
+              seq: 4,
+              turn: "learner",
+              items: [
+                { kind: "message", role: "tutor", text: "Hola" },
+                { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
+              ],
+              queued: [],
+            },
+          },
+          closed: [true],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should read the failure again after a restart", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([...REPLY.slice(0, 2), usageLimitUntil(SIX_PM)]);
+          const id = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(4);
+          return id;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [
+              { kind: "message", role: "tutor", text: "Hola" },
+              { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
+            ],
+            queued: [],
+          },
+        });
+      }),
+    );
+  });
+
+  describe("given the tutor's session ends mid-turn without a word", () => {
+    it.effect("should end the conversation with a crash, and close the session", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script(REPLY.slice(0, 2));
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.end;
+        yield* publishedOnce(4);
+
+        // Then
+        expect({
+          response: yield* getTranscriptController({ dojoId }),
+          closed: (yield* provider.sessions).map((session) => session.closed),
+        }).toEqual({
+          response: {
+            status: 200,
+            body: {
+              seq: 4,
+              turn: "learner",
+              items: [
+                { kind: "message", role: "tutor", text: "Hola" },
+                { kind: "failure", failure: "crash", retryAt: null },
+              ],
+              queued: [],
+            },
+          },
+          closed: [true],
+        });
+      }).pipe(Effect.provide(fakes())),
     );
   });
 

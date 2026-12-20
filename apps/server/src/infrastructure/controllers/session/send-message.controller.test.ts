@@ -156,6 +156,92 @@ describe("sendMessageController", () => {
     );
   });
 
+  describe("given the tutor's last turn failed", () => {
+    it.effect("should resume the failed session and send the message there", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          {
+            _tag: "TurnEnded",
+            reason: "failed",
+            kind: "crash",
+            message: "The CLI stopped.",
+            retryAt: Option.none(),
+          },
+        ]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(3);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          sessions: (yield* provider.sessions).map(({ spec, received, closed }) => ({
+            resume: spec.resume,
+            received,
+            closed,
+          })),
+        }).toEqual({
+          response: { status: 200, body: { seq: 5 } },
+          sessions: [
+            { resume: Option.none(), received: [KICKOFF], closed: true },
+            { resume: Option.some("n1"), received: [{ text: "Para un ESP32" }], closed: false },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message queued during a turn that then failed", () => {
+    it.effect("should send it with the learner's next message as one turn", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(OPEN_TURN);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* provider.emit([
+          {
+            _tag: "TurnEnded",
+            reason: "failed",
+            kind: "crash",
+            message: "The CLI stopped.",
+            retryAt: Option.none(),
+          },
+        ]);
+        yield* publishedOnce(5);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "b" });
+
+        // Then
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          response,
+          sends: (yield* provider.sessions).map((session) => session.sends),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry).slice(5),
+        }).toEqual({
+          response: { status: 200, body: { seq: 8 } },
+          sends: [[[KICKOFF]], [[{ text: "a" }, { text: "b" }]]],
+          transcript: [
+            entry(6, { _tag: "QueuedMessageSent", id: queued }),
+            entry(7, { _tag: "LearnerMessage", text: "b" }),
+            entry(8, { _tag: "TurnChanged", turn: "tutor" }),
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given an unknown Dojo", () => {
     it.effect("should fail to send", () =>
       Effect.gen(function* () {

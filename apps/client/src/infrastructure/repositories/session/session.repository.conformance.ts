@@ -25,6 +25,16 @@ const WORKING = new Transcript({
   queued: [],
 });
 
+const FAILED = new Transcript({
+  seq: Seq.make(4),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Hola" },
+    { kind: "failure", failure: "connection", retryAt: null },
+  ],
+  queued: [],
+});
+
 const QUEUED_ID = QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b");
 
 const QUEUED = new Transcript({
@@ -186,6 +196,34 @@ export const sessionRepositoryConformance = (
           // Then
           expect(error._tag).toEqual("TutorNotWorkingException");
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
+      );
+
+      it.effect("should fail to retry with no failure to retry", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          const error = yield* Effect.flip(sessions.retry(RUST));
+
+          // Then
+          expect(error._tag).toEqual("NothingToRetryException");
+        }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
+      );
+    });
+
+    describe("given a turn that failed", () => {
+      it.effect("should retry it, giving the tutor the turn", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          yield* sessions.retry(RUST);
+
+          // Then
+          expect((yield* sessions.transcript(RUST)).turn).toEqual("tutor");
+        }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, FAILED]]) }))),
       );
     });
   });

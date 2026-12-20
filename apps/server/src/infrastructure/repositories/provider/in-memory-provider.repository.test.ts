@@ -3,20 +3,20 @@ import { ModelId } from "@dojo/api-schema";
 import { Effect, Exit, Layer, Option, Ref, Scope, Stream } from "effect";
 import { ModelInfo } from "../../../domain/entities/model-info.entity";
 import {
+  type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
   SessionStarted,
   TextDelta,
-  TurnEnded,
 } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { InMemoryProviderStore, layer } from "./in-memory-provider.repository";
 import { providerRepositoryConformance } from "./provider.repository.conformance";
 
-const pong = [
+const pong: ReadonlyArray<ProviderEvent> = [
   SessionStarted.make({ nativeId: SessionNativeId.make("n1") }),
   TextDelta.make({ text: "pong" }),
-  TurnEnded.make({ reason: "completed" }),
+  { _tag: "TurnEnded", reason: "completed" },
 ];
 
 providerRepositoryConformance(
@@ -66,10 +66,24 @@ describe("InMemoryProviderRepository", () => {
         expect({ events, whileOpen, afterClose: yield* store.sessions }).toEqual({
           events: pong,
           whileOpen: [
-            { spec, received: [{ text: "ping" }], changes: [], interrupted: false, closed: false },
+            {
+              spec,
+              received: [{ text: "ping" }],
+              sends: [[{ text: "ping" }]],
+              changes: [],
+              interrupted: false,
+              closed: false,
+            },
           ],
           afterClose: [
-            { spec, received: [{ text: "ping" }], changes: [], interrupted: false, closed: true },
+            {
+              spec,
+              received: [{ text: "ping" }],
+              sends: [[{ text: "ping" }]],
+              changes: [],
+              interrupted: false,
+              closed: true,
+            },
           ],
         });
       }).pipe(Effect.provide(layer)),
@@ -82,7 +96,7 @@ describe("InMemoryProviderRepository", () => {
         // Given
         const store = yield* InMemoryProviderStore;
         const provider = yield* ProviderRepository;
-        const second = [TurnEnded.make({ reason: "interrupted" })];
+        const second: ReadonlyArray<ProviderEvent> = [{ _tag: "TurnEnded", reason: "interrupted" }];
         yield* store.script(pong);
         yield* store.script(second);
 
@@ -110,7 +124,7 @@ describe("InMemoryProviderRepository", () => {
         const session = yield* provider.open(spec);
 
         // When
-        yield* store.emit([TurnEnded.make({ reason: "completed" })]);
+        yield* store.emit([{ _tag: "TurnEnded", reason: "completed" }]);
         const events = yield* session.events.pipe(Stream.take(2), Stream.runCollect);
 
         // Then
@@ -159,7 +173,9 @@ describe("InMemoryProviderRepository", () => {
         expect({ before, after, sessions: yield* store.sessions }).toEqual({
           before: pong.slice(0, 2),
           after: [{ _tag: "TurnEnded", reason: "interrupted" }],
-          sessions: [{ spec, received: [], changes: [], interrupted: true, closed: false }],
+          sessions: [
+            { spec, received: [], sends: [], changes: [], interrupted: true, closed: false },
+          ],
         });
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );

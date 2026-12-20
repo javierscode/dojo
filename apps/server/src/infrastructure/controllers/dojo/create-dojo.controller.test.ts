@@ -14,6 +14,10 @@ import * as InMemoryProviderRepository from "../../repositories/provider/in-memo
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
 
+const KICKOFF = {
+  text: "Today is 2026-12-20. This is the learner's first session, so there are no earlier lessons.\nThe learner wants to learn: Rust para firmware",
+};
+
 describe("createDojoController", () => {
   describe("given a valid request", () => {
     it.effect("should create the Dojo and open its first session with the kickoff", () =>
@@ -65,11 +69,8 @@ describe("createDojoController", () => {
                 effort: Option.none(),
                 resume: Option.none(),
               },
-              received: [
-                {
-                  text: "Today is 2026-12-20. This is the learner's first session, so there are no earlier lessons.\nThe learner wants to learn: Rust para firmware",
-                },
-              ],
+              received: [KICKOFF],
+              sends: [[KICKOFF]],
               changes: [],
               interrupted: false,
               closed: false,

@@ -181,6 +181,22 @@ function stubMain(main: MainState): Invoke {
               body: { _tag: "TutorNotWorking" } satisfies Api.TutorNotWorkingErrorDto,
             };
       }
+      case "session.retry": {
+        const { dojoId } = body as Api.RetryTurnRequestDto;
+        const transcript = transcripts.get(dojoId);
+        if (transcript === undefined) return dojoNotFound;
+        if (transcript.turn === "tutor" || transcript.items.at(-1)?.kind !== "failure")
+          return {
+            status: 409,
+            body: { _tag: "NothingToRetry" } satisfies Api.NothingToRetryErrorDto,
+          };
+        transcripts.set(dojoId, {
+          ...transcript,
+          seq: Seq.make(transcript.seq + 1),
+          turn: "tutor",
+        });
+        return { status: 200, body: {} satisfies Api.RetryTurnResponseDto };
+      }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
     }

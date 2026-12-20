@@ -7,6 +7,7 @@ import type {
   HookCallback,
   ModelInfo,
   Options,
+  SDKAssistantMessageError,
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -176,6 +177,201 @@ describe("ClaudeProviderRepository's session", () => {
         // Then
         expect(events.at(-1)).toEqual({ _tag: "TurnEnded", reason: "interrupted" });
       }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("interrupt")))),
+    );
+  });
+
+  describe("given a turn whose credentials were rejected", () => {
+    it.effect("should end it as an auth failure", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.at(-1)).toEqual({
+          _tag: "TurnEnded",
+          reason: "failed",
+          kind: "auth",
+          message: "Invalid API key · Please run /login",
+          retryAt: Option.none(),
+        });
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              apiError("authentication_failed", "Invalid API key · Please run /login"),
+              errorResult("Invalid API key · Please run /login"),
+            ]),
+          ),
+        ),
+      ),
+    );
+  });
+
+  describe("given a turn the usage limit rejected until 18:00", () => {
+    it.effect("should end it as a usage limit that resets at 18:00", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.at(-1)).toEqual({
+          _tag: "TurnEnded",
+          reason: "failed",
+          kind: "usage-limit",
+          message: "You've hit your limit · resets 6pm",
+          retryAt: Option.some(SIX_PM),
+        });
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              rejectedUntil(SIX_PM),
+              apiError("rate_limit", "You've hit your limit · resets 6pm"),
+              errorResult("You've hit your limit · resets 6pm"),
+            ]),
+          ),
+        ),
+      ),
+    );
+  });
+
+  describe("given a turn the CLI would wait on until the usage limit resets at 18:00", () => {
+    it.effect("should end it at once as a usage limit that resets at 18:00", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.at(-1)).toEqual({
+          _tag: "TurnEnded",
+          reason: "failed",
+          kind: "usage-limit",
+          message: `The usage limit was reached until ${SIX_PM.toISOString()}.`,
+          retryAt: Option.some(SIX_PM),
+        });
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(replayOf([init, rejectedUntil(SIX_PM), waitingForUsageLimit(SIX_PM)])),
+        ),
+      ),
+    );
+
+    it.effect("should not end it again when its result comes", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const ended = yield* session.events.pipe(
+          Stream.filter((event) => event._tag === "TurnEnded"),
+          Stream.take(2),
+          Stream.runCollect,
+        );
+
+        // Then
+        expect(
+          ended.map((event) => (event.reason === "failed" ? event.kind : event.reason)),
+        ).toEqual(["usage-limit", "completed"]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              rejectedUntil(SIX_PM),
+              waitingForUsageLimit(SIX_PM),
+              errorResult("You've hit your limit · resets 6pm"),
+              successResult("Hola"),
+            ]),
+          ),
+        ),
+      ),
+    );
+  });
+
+  describe("given a turn whose API retries ran out", () => {
+    it.effect("should end it as a lost connection", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.at(-1)).toEqual({
+          _tag: "TurnEnded",
+          reason: "failed",
+          kind: "connection",
+          message: "Connection error.",
+          retryAt: Option.none(),
+        });
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              {
+                type: "system",
+                subtype: "api_retry",
+                attempt: 10,
+                max_retries: 10,
+                retry_delay_ms: 32_000,
+                error_status: null,
+                error: "unknown",
+                uuid: UUID,
+                session_id: "session-0",
+              },
+              executionError("Connection error."),
+            ]),
+          ),
+        ),
+      ),
+    );
+  });
+
+  describe("given a turn that failed with no other sign", () => {
+    it.effect("should end it as a crash", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.at(-1)).toEqual({
+          _tag: "TurnEnded",
+          reason: "failed",
+          kind: "crash",
+          message: "The CLI stopped.",
+          retryAt: Option.none(),
+        });
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(layerWith(replayOf([init, executionError("The CLI stopped.")]))),
+      ),
     );
   });
 
@@ -673,6 +869,94 @@ describe("ClaudeProviderRepository's models", () => {
   });
 });
 
+// Failures can't be recorded on demand, so these build the SDK's messages from its declared shapes,
+// leaving out the usage and timing fields the adapter never reads.
+const UUID = "00000000-0000-4000-8000-000000000000";
+
+const SIX_PM = new Date(2026, 11, 20, 18, 0);
+
+const init = {
+  type: "system",
+  subtype: "init",
+  session_id: "session-0",
+  uuid: UUID,
+} as unknown as SDKMessage;
+
+function apiError(error: SDKAssistantMessageError, text: string): SDKMessage {
+  return {
+    type: "assistant",
+    message: { role: "assistant", content: [{ type: "text", text }] },
+    parent_tool_use_id: null,
+    error,
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+function rejectedUntil(resetsAt: Date): SDKMessage {
+  return {
+    type: "rate_limit_event",
+    rate_limit_info: {
+      status: "rejected",
+      resetsAt: resetsAt.getTime() / 1000,
+      rateLimitType: "five_hour",
+    },
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+// What the CLI sends when it waits for the usage limit to reset instead of ending the turn.
+function waitingForUsageLimit(resetsAt: Date): SDKMessage {
+  return {
+    type: "system",
+    subtype: "api_retry",
+    attempt: 1,
+    max_retries: 10,
+    retry_delay_ms: 3_600_000,
+    error_status: 429,
+    error: "rate_limit",
+    usage_limit: { rate_limit_type: "five_hour", resets_at: resetsAt.getTime() / 1000 },
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+function successResult(text: string): SDKMessage {
+  return {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: text,
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+// The CLI ends a turn an API error stopped as a success flagged as an error, with the error's text.
+function errorResult(text: string): SDKMessage {
+  return {
+    type: "result",
+    subtype: "success",
+    is_error: true,
+    result: text,
+    terminal_reason: "api_error",
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+function executionError(error: string): SDKMessage {
+  return {
+    type: "result",
+    subtype: "error_during_execution",
+    is_error: true,
+    errors: [error],
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
 const fixturesFolder = fileURLToPath(new URL("./fixtures/", import.meta.url));
 
 const layerWith = (replay: Replay) => layer({ claudeExecutable: undefined, query: replay.start });
@@ -708,10 +992,13 @@ interface Replay {
   };
 }
 
-// Plays a recorded session, then waits, as the CLI does, until it is closed. supportedModels
+// Plays a recorded session, or the given messages, then waits, as the CLI does, until it is closed. supportedModels
 // answers `models`.
-function replayOf(scenario: string, models: ReadonlyArray<ModelInfo> = []): Replay {
-  const messages = readFixture(scenario);
+function replayOf(
+  scenario: string | ReadonlyArray<SDKMessage>,
+  models: ReadonlyArray<ModelInfo> = [],
+): Replay {
+  const messages = typeof scenario === "string" ? readFixture(scenario) : scenario;
   const calls: Replay["calls"] = {
     prompt: undefined,
     options: undefined,

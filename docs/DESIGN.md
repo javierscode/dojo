@@ -105,6 +105,9 @@ A new role, `application/supervisors/<agg>/<name>.supervisor.ts`. Dojo has one: 
 - **The rules it holds:**
   - The queue goes to the tutor when its turn ends, as one user message: one turn.
   - Stop interrupts the turn, and the queue goes at once.
+  - A failed turn closes the session's scope and holds the queue. The next turn the learner starts takes it along: "Try again" sends the nudge, then the queue; a new message goes after the queue.
+  - A send or a retry with no session open reopens it by its native id, with the stored model, effort and connection. The transcript carries on: it is the same conversation.
+  - A session whose events end mid-turn without a result has crashed: the turn ends as a `crash` failure.
   - `startNextLesson` fails with `TutorStillWorkingException` during the tutor's turn.
   - Archiving closes the Dojo's scope, which stops the turn and the CLI.
 - **Quit.** Main asks the supervisor how many tutors are working and confirms with the learner. It then disposes the runtime, which closes every scope. Each session's finalizer appends "Stopped when Dojo quit" to its transcript when a turn was cut.

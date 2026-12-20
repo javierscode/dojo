@@ -1,5 +1,6 @@
 import { useSetModelAndEffort } from "../../../application/mutations/dojo/use-set-model-and-effort.mutation";
 import { useDeleteQueuedMessage } from "../../../application/mutations/session/use-delete-queued-message.mutation";
+import { useRetryTurn } from "../../../application/mutations/session/use-retry-turn.mutation";
 import { useSendMessage } from "../../../application/mutations/session/use-send-message.mutation";
 import { useStopTurn } from "../../../application/mutations/session/use-stop-turn.mutation";
 import { useModels } from "../../../application/queries/connection/use-models.query";
@@ -20,6 +21,7 @@ export function Interview({ dojo }: InterviewProps) {
   const setModelAndEffort = useSetModelAndEffort();
   const deleteQueued = useDeleteQueuedMessage();
   const stopTurn = useStopTurn();
+  const retryTurn = useRetryTurn();
   // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
   const turn = transcript?.turn ?? dojo.turn;
   return (
@@ -34,6 +36,7 @@ export function Interview({ dojo }: InterviewProps) {
             <ChatThread
               transcript={transcript}
               onDeleteQueued={(id) => deleteQueued.mutate({ dojoId: dojo.id, id })}
+              onRetry={() => retryTurn.mutate(dojo.id)}
             />
           )}
         </div>
