@@ -47,12 +47,14 @@ function AppFrame() {
   return <Outlet />;
 }
 
+// An unreadable connection.json opens the first run too: saving a key there replaces it.
 function useFirstRun() {
-  const inUse = useConnection().data?.inUse;
+  const { data, isError } = useConnection();
+  const inUse = data?.inUse;
   const setSettingsPanel = useSetSettingsPanel();
   useEffect(() => {
-    if (inUse === null) setSettingsPanel(open("first-run"));
-  }, [inUse, setSettingsPanel]);
+    if (inUse === null || isError) setSettingsPanel(open("first-run"));
+  }, [inUse, isError, setSettingsPanel]);
 }
 
 function useSystemAppearance() {

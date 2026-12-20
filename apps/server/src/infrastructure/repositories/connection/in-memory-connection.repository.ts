@@ -34,6 +34,18 @@ export const layerFailing = Layer.succeed(
   }),
 );
 
+// A connection.json that cannot be read: reads fail, and a save replaces it.
+export const layerUnreadable = Layer.effect(
+  ConnectionRepository,
+  Effect.gen(function* () {
+    const store = yield* InMemoryConnectionStore;
+    return ConnectionRepository.of({
+      get: Effect.fail(failure()),
+      save: (connection) => Ref.set(store.connection, connection),
+    });
+  }),
+).pipe(Layer.provideMerge(storeLayer));
+
 function failure(): InfrastructureException {
   return new InfrastructureException({ cause: new Error("The in-memory store is failing.") });
 }

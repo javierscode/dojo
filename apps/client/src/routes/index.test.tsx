@@ -330,6 +330,30 @@ describe("LauncherPage", () => {
     });
   });
 
+  describe("given a stored connection Dojo cannot read", () => {
+    it("should lock the launcher beside the first-run panel", async () => {
+      // Given
+      await renderAt("/", { connectionUnreadable: true });
+
+      // When
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+
+      // Then
+      expect({ launcher: launcherState(), panel: panelState(panel) }).toEqual({
+        launcher: { disabled: true, placeholder: "Connect Claude first", chip: "No model yet" },
+        panel: {
+          intro: "Your tutor runs on Claude. Choose how it signs in.",
+          radios: [
+            { name: "Claude Code login", checked: false },
+            { name: "API key", checked: false },
+          ],
+          continue: { disabled: true },
+          close: false,
+        },
+      });
+    });
+  });
+
   describe("given the Claude Code login in use", () => {
     it("should switch to a key that works", async () => {
       // Given
@@ -547,13 +571,21 @@ async function renderAt(
     connection?: FakeConnection;
     workingApiKeys?: ReadonlyArray<string>;
     claudeCodeLogin?: boolean;
+    connectionUnreadable?: boolean;
   } = {},
 ) {
   const user = userEvent.setup();
-  const runtime = ManagedRuntime.make(
-    Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryServerEventRepository.layer),
-  );
   const { connection, workingApiKeys = [], claudeCodeLogin = false } = options;
+  const runtime = ManagedRuntime.make(
+    Layer.mergeAll(
+      InMemoryConnectionRepository.layer,
+      InMemoryServerEventRepository.layer,
+      // Provided last, so it replaces the working repository while the store stays seedable.
+      options.connectionUnreadable === true
+        ? InMemoryConnectionRepository.layerFailing
+        : Layer.empty,
+    ),
+  );
   runtime.runSync(
     InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
       Effect.all([

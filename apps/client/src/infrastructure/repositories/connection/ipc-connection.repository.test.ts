@@ -54,7 +54,7 @@ describe("IpcConnectionRepository", () => {
   });
 
   describe("given main fails with an internal error", () => {
-    it.effect("should fail to get the connection after 3 attempts", () =>
+    it.effect("should fail to get the connection, without retrying", () =>
       Effect.gen(function* () {
         // Given
         const invoke = countingInvoke(async () => ({
@@ -70,7 +70,7 @@ describe("IpcConnectionRepository", () => {
 
         // Then
         expect({ attempts: invoke.attempts(), error: error._tag }).toEqual({
-          attempts: 3,
+          attempts: 1,
           error: "InfrastructureException",
         });
       }),

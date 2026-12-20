@@ -72,7 +72,7 @@ function CheckResult({ check }: { check: ConnectionCheckState }) {
           <CircleAlertIcon className="size-4" />
           {check.reason === "invalid-key"
             ? "The key didn't work. Check it and try again."
-            : "Dojo couldn't reach Anthropic. Try again."}
+            : "Dojo couldn't check the key. Try again."}
         </p>
       ) : null}
       <a

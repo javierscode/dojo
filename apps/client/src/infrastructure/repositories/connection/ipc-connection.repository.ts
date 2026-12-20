@@ -71,7 +71,7 @@ const decode = <S extends Schema.Decoder<unknown>>(schema: S, body: unknown) =>
     Effect.mapError((cause) => new InfrastructureException({ cause })),
   );
 
-// Only a transport failure is retried: any answer below 500 would come back the same.
+// Only a rejected or timed-out invoke is retried: main has already acted on any answer it sent.
 const send = (
   invoke: Invoke,
   channel: Api.Channel,
@@ -87,8 +87,8 @@ const send = (
       orElse: () =>
         Effect.fail(new InfrastructureException({ cause: new Error(`${channel} timed out`) })),
     }),
-    Effect.filterOrFail((response) => response.status < 500, unexpected),
     Effect.retry({ schedule: Schedule.exponential("200 millis"), times: 2 }),
+    Effect.filterOrFail((response) => response.status < 500, unexpected),
   );
 
 function unexpected(response: { status: number; body: unknown }): InfrastructureException {

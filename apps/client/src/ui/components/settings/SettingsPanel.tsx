@@ -124,7 +124,10 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
           >
             <ClaudeCodeLoginCard
               check={check}
-              checking={checkClaudeCodeLogin.isPending || applyConnection.isPending}
+              checking={
+                checkClaudeCodeLogin.isPending ||
+                (applyConnection.isPending && applyConnection.variables === "claude-code")
+              }
               onCheckAgain={lookForClaudeCodeLogin}
             />
           </ConnectionCard>

@@ -25,8 +25,8 @@ export const layer = (options: { claudeExecutable: string | undefined }) =>
     }),
   );
 
-// models.list() is free and answers 401 to a key Anthropic does not accept. The renderer retries
-// a failed call itself, so the SDK does not, and it gives up before the renderer's 10 s timeout.
+// models.list() is free and answers 401 to a key Anthropic does not accept. The SDK does not
+// retry, so the check answers within the renderer's 10 s timeout.
 const checkApiKey = (apiKey: Redacted.Redacted<ApiKey>) =>
   Effect.tryPromise({
     try: async (signal): Promise<ConnectionCheck> => {

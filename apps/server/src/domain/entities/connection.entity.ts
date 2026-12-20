@@ -1,5 +1,7 @@
 import { ApiKey, ConnectionMethod } from "@dojo/api-schema";
-import { Option, type Redacted, Schema } from "effect";
+import { Effect, Option, type Redacted, Schema } from "effect";
+import { InvalidApiKeyException } from "../exceptions/invalid-api-key.exception";
+import type { ConnectionCheck } from "../value-objects/connection-check.vo";
 
 export class Connection extends Schema.Class<Connection, { readonly brand: unique symbol }>(
   "Connection",
@@ -15,8 +17,15 @@ export class Connection extends Schema.Class<Connection, { readonly brand: uniqu
     return Option.isSome(this.apiKey);
   }
 
-  putApiKeyInUse(apiKey: Redacted.Redacted<ApiKey>): Connection {
-    return new Connection({ inUse: Option.some("api-key"), apiKey: Option.some(apiKey) });
+  putApiKeyInUse(
+    apiKey: Redacted.Redacted<ApiKey>,
+    check: ConnectionCheck,
+  ): Effect.Effect<Connection, InvalidApiKeyException> {
+    return check === "passed"
+      ? Effect.succeed(
+          new Connection({ inUse: Option.some("api-key"), apiKey: Option.some(apiKey) }),
+        )
+      : Effect.fail(new InvalidApiKeyException());
   }
 
   putInUse(method: ConnectionMethod): Connection {

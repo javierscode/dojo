@@ -52,6 +52,33 @@ describe("saveApiKeyController", () => {
     );
   });
 
+  describe("given a stored connection that cannot be read", () => {
+    it.effect("should save the key over it and put it in use", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* Ref.set(provider.answers["api-key"], "passed");
+
+        // When
+        const response = yield* saveApiKeyController({ key: "sk-ant-good" });
+
+        // Then
+        expect(response).toEqual({ status: 200, body: { inUse: "api-key", hasApiKey: true } });
+        expect(yield* sideEffects()).toEqual({
+          connection: { inUse: Option.some("api-key"), apiKey: Option.some("sk-ant-good") },
+          checks: [{ method: "api-key", apiKey: "sk-ant-good" }],
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            InMemoryConnectionRepository.layerUnreadable,
+            InMemoryProviderRepository.layer,
+          ),
+        ),
+      ),
+    );
+  });
+
   describe("given a key Anthropic rejects", () => {
     it.effect("should fail to save it, changing nothing", () =>
       Effect.gen(function* () {
