@@ -3,7 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Ref } from "effect";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
+import { LiveSession } from "../../../domain/entities/dojo.entity";
 import { ModelInfo } from "../../../domain/entities/model-info.entity";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -74,6 +78,43 @@ describe("setModelAndEffortController", () => {
           ],
         });
       }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a session that records its native id while the models are listed", () => {
+    it.effect("should store the model and effort and keep the native id", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: "sonnet",
+          effort: "high",
+        });
+
+        // Then
+        const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+        const dojo = (yield* Ref.get(dojos.dojos)).find((stored) => stored.id === dojoId);
+        expect({
+          response,
+          stored: {
+            model: dojo?.model,
+            effort: dojo?.effort,
+            nativeId: Option.flatMap(Option.fromUndefinedOr(dojo), (stored) =>
+              Option.flatMap(stored.liveSession, (live) => live.nativeId),
+            ),
+          },
+        }).toEqual({
+          response: { status: 200, body: { model: "sonnet", effort: "high" } },
+          stored: {
+            model: Option.some("sonnet"),
+            effort: Option.some("high"),
+            nativeId: Option.some(NATIVE_ID),
+          },
+        });
+      }).pipe(Effect.provide(fakes(namingWhileListing))),
     );
   });
 
@@ -162,7 +203,7 @@ describe("setModelAndEffortController", () => {
   });
 });
 
-function fakes() {
+function fakes(provider: Layer.Layer<ProviderRepository> | Layer.Layer<never> = Layer.empty) {
   return SessionSupervisor.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -171,10 +212,37 @@ function fakes() {
         InMemoryConnectionRepository.layer,
         InMemoryTranscriptRepository.layer,
         InMemoryClientEventRepository.layer,
+        provider,
       ),
     ),
   );
 }
+
+const NATIVE_ID = SessionNativeId.make("native-1");
+
+// The in-memory provider, whose listModels first stores the native id of each Dojo's live
+// session, as the supervisor does when the CLI names its session.
+const namingWhileListing = Layer.effect(
+  ProviderRepository,
+  Effect.gen(function* () {
+    const provider = yield* ProviderRepository;
+    const dojos = yield* DojoRepository;
+    return ProviderRepository.of({
+      ...provider,
+      listModels: (credentials) =>
+        Effect.gen(function* () {
+          for (const dojo of yield* dojos.list)
+            for (const live of Option.toArray(dojo.liveSession))
+              yield* dojos.save(
+                dojo.withLiveSession(
+                  new LiveSession({ id: live.id, nativeId: Option.some(NATIVE_ID) }),
+                ),
+              );
+          return yield* provider.listModels(credentials);
+        }),
+    });
+  }),
+).pipe(Layer.provide(Layer.merge(InMemoryProviderRepository.layer, InMemoryDojoRepository.layer)));
 
 const connect = Effect.fn(function* () {
   const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;

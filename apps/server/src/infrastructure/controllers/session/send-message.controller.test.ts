@@ -249,6 +249,49 @@ describe("sendMessageController", () => {
     );
   });
 
+  describe("given a closed session Claude never named", () => {
+    it.effect("should start a fresh one with the topic and the conversation so far", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script([{ _tag: "TextDelta", text: "Hola" }, CRASHED]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(3);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          sessions: (yield* provider.sessions).map(({ spec, sends, closed }) => ({
+            resume: spec.resume,
+            sends,
+            closed,
+          })),
+        }).toEqual({
+          response: { status: 200, body: { seq: 5 } },
+          sessions: [
+            { resume: Option.none(), sends: [[KICKOFF]], closed: true },
+            {
+              resume: Option.none(),
+              sends: [
+                [
+                  KICKOFF,
+                  { text: "Earlier conversation:\n\nTutor: Hola" },
+                  { text: "Para un ESP32" },
+                ],
+              ],
+              closed: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a Dojo with a session from before the app launched", () => {
     it.effect("should resume it by its native id on the first send, with the stored model", () =>
       Effect.gen(function* () {
@@ -305,9 +348,10 @@ describe("sendMessageController", () => {
   });
 
   describe("given a session to resume that Claude no longer has", () => {
-    it.effect("should start a fresh one with the conversation so far, then the message", () =>
+    it.effect("should start a fresh one with the topic and history, then the message", () =>
       Effect.gen(function* () {
         // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
         const folder = yield* temporaryFolder();
         const dojoId = yield* Effect.gen(function* () {
           yield* connect();
@@ -362,6 +406,7 @@ describe("sendMessageController", () => {
               resume: Option.none(),
               sends: [
                 [
+                  KICKOFF,
                   {
                     text: "Earlier conversation:\n\nLearner: Para un ESP32\nTutor: Hola, ¿para qué?",
                   },
@@ -374,6 +419,49 @@ describe("sendMessageController", () => {
           nativeId: Option.some("n2"),
         });
       }),
+    );
+  });
+
+  describe("given a session to resume that Claude no longer has, and no connection to start over", () => {
+    it.effect("should fail the turn as a crash and hand it back to the learner", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }, CRASHED]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(3);
+        yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+        yield* Ref.set(
+          connections.connection,
+          new Connection({ inUse: Option.none(), apiKey: Option.none() }),
+        );
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "ResumeFailed" }]);
+        yield* publishedOnce(7);
+
+        // Then
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          sessions: (yield* provider.sessions).map(({ spec, closed }) => ({
+            resume: spec.resume,
+            closed,
+          })),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry).slice(5),
+        }).toEqual({
+          sessions: [
+            { resume: Option.none(), closed: true },
+            { resume: Option.some("n1"), closed: true },
+          ],
+          transcript: [
+            entry(6, { _tag: "TurnFailed", failure: "crash", retryAt: Option.none() }),
+            entry(7, { _tag: "TurnChanged", turn: "learner" }),
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
     );
   });
 
@@ -414,6 +502,14 @@ const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
   { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
   { _tag: "TextDelta", text: "Hola" },
 ];
+
+const CRASHED: ProviderEvent = {
+  _tag: "TurnEnded",
+  reason: "failed",
+  kind: "crash",
+  message: "The CLI stopped.",
+  retryAt: Option.none(),
+};
 
 function searching(status: "running" | "done"): ProviderEvent {
   return {

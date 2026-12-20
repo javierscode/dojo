@@ -591,6 +591,7 @@ describe("ClaudeProviderRepository's session", () => {
           systemPrompt: "Teach.",
           apiKey: "sk-ant-test-0000",
           authToken: undefined,
+          startupFailureResults: "1",
         });
       }).pipe(Effect.scoped),
     );
@@ -1115,6 +1116,7 @@ function isolationOf(options: Options | undefined) {
     systemPrompt: options?.systemPrompt,
     apiKey: options?.env?.["ANTHROPIC_API_KEY"],
     authToken: options?.env?.["ANTHROPIC_AUTH_TOKEN"],
+    startupFailureResults: options?.env?.["CLAUDE_CODE_STARTUP_FAILURE_RESULTS"],
   };
 }
 

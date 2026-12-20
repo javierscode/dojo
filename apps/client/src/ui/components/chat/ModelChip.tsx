@@ -6,7 +6,7 @@ import type { Model } from "../../../domain/entities/model.entity";
 import { LEVELS, type ModelChoice, ModelMenu } from "./ModelMenu";
 
 export type ModelChipProps = {
-  /** Claude's models, in its order; the chip shows nothing without them. */
+  /** Claude's models, in its order; without them the chip only names `model`, if any. */
   models: ReadonlyArray<Model>;
   /** Null, or a model Claude no longer lists, shows the first model. */
   model: ModelId | null;
@@ -19,8 +19,9 @@ export type ModelChipProps = {
 /** The composer's chip naming the model and its effort, which opens the menu to change them. */
 export function ModelChip({ models, model, effort, working, onChange }: ModelChipProps) {
   const shown = models.find((offered) => offered.id === model) ?? models[0];
-  if (shown === undefined) return null;
   const level = effort === null ? null : LEVELS[effort].name;
+  if (shown === undefined)
+    return model === null ? null : <StoredModel model={model} level={level} />;
   return (
     <Popover>
       <Tooltip>
@@ -49,5 +50,23 @@ export function ModelChip({ models, model, effort, working, onChange }: ModelChi
         />
       </PopoverContent>
     </Popover>
+  );
+}
+
+// Without Claude's list there is no menu to open, but the learner still sees what the Dojo uses.
+function StoredModel({ model, level }: { model: ModelId; level: string | null }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span className="inline-flex h-7 items-center gap-1.5 px-2 text-xs text-muted-foreground" />
+        }
+      >
+        <span aria-hidden="true" className="size-2 rounded-full bg-[#D97757]" />
+        <span>{model}</span>
+        {level === null ? null : <span className="text-muted-foreground/80">{level}</span>}
+      </TooltipTrigger>
+      <TooltipContent side="bottom">Claude's models couldn't be listed</TooltipContent>
+    </Tooltip>
   );
 }

@@ -19,13 +19,16 @@ export const setModelAndEffort = Effect.fn("setModelAndEffort")(function* (
 ) {
   const dojos = yield* DojoRepository;
   const supervisor = yield* SessionSupervisor;
-  const dojo = yield* dojos.get(request.dojoId);
-  if (Option.isNone(dojo)) return yield* new DojoNotFoundException();
+  if (Option.isNone(yield* dojos.get(request.dojoId))) return yield* new DojoNotFoundException();
   const models = yield* listModels();
   const model = models.find((offered) => offered.id === request.model);
   if (model === undefined) return yield* new UnknownModelException();
   if (!model.supports(request.effort)) return yield* new EffortNotSupportedException();
-  yield* dojos.save(dojo.value.withModelAndEffort(request.model, request.effort));
+  // Read again: the session may have recorded its native id while the models were listed.
+  const updated = yield* dojos.update(request.dojoId, (dojo) =>
+    dojo.withModelAndEffort(request.model, request.effort),
+  );
+  if (Option.isNone(updated)) return yield* new DojoNotFoundException();
   yield* supervisor.setModelAndEffort(request.dojoId, request.model, request.effort);
   return { model: request.model, effort: request.effort };
 });

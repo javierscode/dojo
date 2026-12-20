@@ -521,6 +521,37 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given a Dojo on Sonnet at High whose models Claude couldn't list", () => {
+    it("should name the stored model in a chip that opens no menu", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, { ...onSonnetHigh("learner"), models: [] });
+      const model = await screen.findByText("sonnet");
+
+      // When
+      await user.click(model);
+
+      // Then
+      expect({
+        chip: model.parentElement?.textContent,
+        buttons: screen.queryAllByRole("button", { name: /sonnet/i }),
+        menu: screen.queryByRole("dialog"),
+      }).toEqual({ chip: "sonnetHigh", buttons: [], menu: null });
+    });
+  });
+
+  describe("given a first list of models that fails", () => {
+    it("should list them again and show the chip", async () => {
+      // Given
+      const main = { ...onSonnetHigh("learner"), failedModelLists: 1 };
+
+      // When
+      renderAt(`/dojos/${RUST}/`, main);
+
+      // Then
+      expect(await screen.findByRole("button", { name: "Sonnet 5.5 High" })).not.toBeNull();
+    });
+  });
+
   describe("given the tutor works while the menu is open", () => {
     it("should say a change applies from the tutor's next turn", async () => {
       // Given
@@ -1070,6 +1101,7 @@ function renderAt(
     dojos: ReadonlyArray<Dojo>;
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
     models?: ReadonlyArray<Model>;
+    failedModelLists?: number;
     connection?: Connection;
     claudeCodeLogin?: boolean;
   },
@@ -1091,6 +1123,7 @@ function renderAt(
             main.connection ?? new Connection({ inUse: "claude-code", hasApiKey: false }),
           ),
           Ref.set(store.models, main.models ?? []),
+          Ref.set(store.failedModelLists, main.failedModelLists ?? 0),
           Ref.set(store.claudeCodeLogin, main.claudeCodeLogin ?? false),
         ]),
       ),
@@ -1100,7 +1133,8 @@ function renderAt(
       ),
     ]),
   );
-  const queryClient = new QueryClient();
+  // The models' one retry would otherwise wait a second.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),

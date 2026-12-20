@@ -20,6 +20,8 @@ export class InMemoryConnectionStore extends Context.Service<
     /** Checks answer only while it is open, so a test can hold one in flight. */
     readonly answers: Latch.Latch;
     readonly models: Ref.Ref<ReadonlyArray<Model>>;
+    /** How many of the next lists of models fail, as when main's Claude CLI does not start. */
+    readonly failedModelLists: Ref.Ref<number>;
   }
 >()("client/infrastructure/repositories/connection/InMemoryConnectionStore") {}
 
@@ -32,6 +34,7 @@ const storeLayer = Layer.effect(
       claudeCodeLogin: yield* Ref.make(false),
       answers: yield* Latch.make(true),
       models: yield* Ref.make<ReadonlyArray<Model>>([]),
+      failedModelLists: yield* Ref.make(0),
     });
   }),
 );
@@ -44,7 +47,9 @@ export const layer = Layer.effect(
       Ref.set(store.connection, connection).pipe(Effect.as(connection));
     return ConnectionRepository.of({
       get: Ref.get(store.connection),
-      listModels: Ref.get(store.models),
+      listModels: Ref.modify(store.failedModelLists, (left) =>
+        left > 0 ? [true, left - 1] : [false, 0],
+      ).pipe(Effect.flatMap((fails) => (fails ? Effect.fail(failure()) : Ref.get(store.models)))),
       checkClaudeCodeLogin: Latch.whenOpen(store.answers, Ref.get(store.claudeCodeLogin)),
       saveApiKey: (input) =>
         Effect.gen(function* () {

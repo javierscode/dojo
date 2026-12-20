@@ -17,6 +17,8 @@ export function useModels() {
       ),
     enabled: inUse !== null,
     staleTime: Infinity,
-    retry: false,
+    // Main starts a Claude CLI to list them, which can fail where a second start succeeds, and
+    // the adapter retries only the transport.
+    retry: 1,
   });
 }

@@ -175,7 +175,9 @@ function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined)
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
     includePartialMessages: true,
-    env: credentialsEnv(spec.credentials),
+    // The CLI names a lost resume in its result only when the host asks; otherwise it may exit with
+    // stderr alone, and the Dojo cannot tell it should start over.
+    env: { ...credentialsEnv(spec.credentials), CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1" },
     systemPrompt: spec.systemPrompt,
     hooks: { PreToolUse: [{ hooks: [keepInside(spec.cwd)], onFailure: "block" }] },
     ...Option.match(spec.model, { onNone: () => ({}), onSome: (model) => ({ model }) }),

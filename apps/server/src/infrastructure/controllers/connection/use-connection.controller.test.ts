@@ -1,4 +1,4 @@
-import { ApiKey, type DojoDto, DojoId } from "@dojo/api-schema";
+import { ApiKey, type DojoDto, DojoId, type SendMessageQueuedResponseDto } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Redacted, Ref } from "effect";
 import { TestClock } from "effect/testing";
@@ -280,6 +280,46 @@ describe("useConnectionController", () => {
     );
   });
 
+  describe("given a message queued while the tutor works, and no session can open after", () => {
+    it.effect("should fail the turn as a lost connection, holding the message for Try again", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
+        const queued = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        const id = (queued.body as SendMessageQueuedResponseDto).queued.id;
+        yield* useConnectionController({ method: "api-key" });
+        const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+        yield* Ref.set(
+          connections.connection,
+          new Connection({ inUse: Option.none(), apiKey: Option.none() }),
+        );
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(5);
+
+        // Then
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          sessions: yield* openedSessions(),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry.event),
+        }).toEqual({
+          sessions: [
+            { resume: Option.none(), credentials: { method: "claude-code" }, closed: true },
+          ],
+          transcript: [
+            { _tag: "SessionStarted", nativeId: "n1" },
+            { _tag: "TutorTextDelta", text: "Hola" },
+            { _tag: "MessageQueued", id, text: "Y en no_std?" },
+            { _tag: "TurnChanged", turn: "learner" },
+            { _tag: "TurnFailed", failure: "connection", retryAt: Option.none() },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a working tutor whose resume Claude lost after the connection changed", () => {
     it.effect("should start fresh on the connection in use, and keep that session open", () =>
       Effect.gen(function* () {
@@ -325,7 +365,9 @@ describe("useConnectionController", () => {
           {
             resume: Option.none(),
             credentials: { method: "claude-code" },
-            sends: [[{ text: "Earlier conversation:\n\nTutor: Hola" }, { text: "¿Y ahora?" }]],
+            sends: [
+              [KICKOFF, { text: "Earlier conversation:\n\nTutor: Hola" }, { text: "¿Y ahora?" }],
+            ],
             closed: false,
           },
         ]);
