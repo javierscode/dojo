@@ -5,6 +5,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import { InvalidApiKeyException } from "../../../domain/exceptions/invalid-api-key.exception";
+import { NoApiKeyException } from "../../../domain/exceptions/no-api-key.exception";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 
 export type Invoke = (
@@ -16,19 +18,47 @@ export const layer = (invoke: Invoke) =>
   Layer.succeed(
     ConnectionRepository,
     ConnectionRepository.of({
-      get: send(invoke, "connection.get", {}).pipe(
-        Effect.flatMap((response) =>
-          response.status === 200
-            ? decodeConnection(response.body)
-            : Effect.fail(unexpected(response)),
+      get: send(invoke, "connection.get", {}).pipe(Effect.flatMap(toConnection)),
+      saveApiKey: (input) =>
+        send(invoke, "connection.saveApiKey", {
+          key: input.key,
+        } satisfies Api.SaveApiKeyRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 422
+              ? decode(Api.InvalidApiKeyErrorDto, response.body).pipe(
+                  Effect.flatMap(() => Effect.fail(new InvalidApiKeyException())),
+                )
+              : toConnection(response),
+          ),
         ),
-        Effect.map((dto) => new Connection(dto)),
-      ),
+      apply: (method) =>
+        send(invoke, "connection.use", { method } satisfies Api.UseConnectionRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 422
+              ? decode(ApplyErrorDto, response.body).pipe(
+                  Effect.flatMap((error) =>
+                    Effect.fail(
+                      error._tag === "InvalidApiKey"
+                        ? new InvalidApiKeyException()
+                        : new NoApiKeyException(),
+                    ),
+                  ),
+                )
+              : toConnection(response),
+          ),
+        ),
     }),
   );
 
-const decodeConnection = (body: unknown) =>
-  Schema.decodeUnknownEffect(Api.ConnectionDto)(body).pipe(
+const ApplyErrorDto = Schema.Union([Api.InvalidApiKeyErrorDto, Api.NoApiKeyErrorDto]);
+
+const toConnection = (response: { status: number; body: unknown }) =>
+  response.status === 200
+    ? decode(Api.ConnectionDto, response.body).pipe(Effect.map((dto) => new Connection(dto)))
+    : Effect.fail(unexpected(response));
+
+const decode = <S extends Schema.Decoder<unknown>>(schema: S, body: unknown) =>
+  Schema.decodeUnknownEffect(schema)(body).pipe(
     Effect.mapError((cause) => new InfrastructureException({ cause })),
   );
 

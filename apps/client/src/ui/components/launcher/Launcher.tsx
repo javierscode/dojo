@@ -2,13 +2,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { cn } from "@dojo/ui/lib/utils";
 import { ArrowUpIcon } from "lucide-react";
 import { useId } from "react";
+import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
 import { useConnection } from "../../../application/queries/connection/use-connection.query";
 
 export function Launcher() {
   const headingId = useId();
   const { data: connection } = useConnection();
-  // Locked until the connection is known, so the box never takes input before Claude is connected.
-  const locked = connection === undefined || connection.inUse === null;
+  const firstRun = useSettingsPanel(
+    (panel) => panel.status === "open" && panel.mode === "first-run",
+  );
+  // Locked until the connection is known, so the box never takes input before Claude is connected,
+  // and through the first run, which only Continue ends.
+  const locked = connection === undefined || connection.inUse === null || firstRun;
 
   return (
     <div className="grid min-h-full place-items-center px-10 py-16">

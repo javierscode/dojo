@@ -1,6 +1,5 @@
-import { ConnectionMethod } from "@dojo/api-schema";
-import { Option, Schema } from "effect";
-import { ApiKey } from "../value-objects/api-key.vo";
+import { ApiKey, ConnectionMethod } from "@dojo/api-schema";
+import { Option, type Redacted, Schema } from "effect";
 
 export class Connection extends Schema.Class<Connection, { readonly brand: unique symbol }>(
   "Connection",
@@ -14,5 +13,13 @@ export class Connection extends Schema.Class<Connection, { readonly brand: uniqu
 
   get hasApiKey(): boolean {
     return Option.isSome(this.apiKey);
+  }
+
+  putApiKeyInUse(apiKey: Redacted.Redacted<ApiKey>): Connection {
+    return new Connection({ inUse: Option.some("api-key"), apiKey: Option.some(apiKey) });
+  }
+
+  putInUse(method: ConnectionMethod): Connection {
+    return new Connection({ inUse: Option.some(method), apiKey: this.apiKey });
   }
 }

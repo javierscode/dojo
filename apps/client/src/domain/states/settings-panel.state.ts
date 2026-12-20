@@ -15,3 +15,6 @@ export const close = (panel: SettingsPanelState): SettingsPanelState =>
 
 export const toggle = (panel: SettingsPanelState): SettingsPanelState =>
   panel.status === "closed" ? { status: "open", mode: "settings" } : close(panel);
+
+export const finishFirstRun = (panel: SettingsPanelState): SettingsPanelState =>
+  panel.status === "open" && panel.mode === "first-run" ? { status: "closed" } : panel;

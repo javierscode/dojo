@@ -2,11 +2,24 @@ import type * as Api from "@dojo/api-schema";
 import { Button } from "@dojo/ui/components/button";
 import { RadioGroup } from "@dojo/ui/components/radio-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
-import { KeyRoundIcon, TerminalIcon, XIcon } from "lucide-react";
+import type { DefaultError } from "@tanstack/react-query";
+import { CircleCheckIcon, KeyRoundIcon, TerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
+import { useApplyConnection } from "../../../application/mutations/connection/use-apply-connection.mutation";
 import { useConnection } from "../../../application/queries/connection/use-connection.query";
-import { close, type SettingsPanelMode } from "../../../domain/states/settings-panel.state";
+import {
+  canContinue,
+  checkFailed,
+  checkPassed,
+  initialConnectionCheck,
+} from "../../../domain/states/connection-check.state";
+import {
+  close,
+  finishFirstRun,
+  type SettingsPanelMode,
+} from "../../../domain/states/settings-panel.state";
+import { ApiKeyCard } from "./ApiKeyCard";
 import { ConnectionCard } from "./ConnectionCard";
 
 export type SettingsPanelProps = {
@@ -16,13 +29,36 @@ export type SettingsPanelProps = {
 export function SettingsPanel({ mode }: SettingsPanelProps) {
   const headingId = useId();
   const setPanel = useSetSettingsPanel();
-  const inUse = useConnection().data?.inUse ?? null;
+  const connection = useConnection().data;
+  const inUse = connection?.inUse ?? null;
   // The first run preselects nothing; later the panel opens on the connection in use.
   const [selected, setSelected] = useState<Api.ConnectionMethod | null>(
     mode === "first-run" ? null : inUse,
   );
+  const [check, setCheck] = useState(initialConnectionCheck);
+  const applyConnection = useApplyConnection();
   const copy = COPY[mode];
   useCloseOnEscape();
+
+  const passed = (method: Api.ConnectionMethod) => setCheck(checkPassed(method, { mode, inUse }));
+  const failed = (method: Api.ConnectionMethod) => (error: DefaultError) => {
+    switch (error._tag) {
+      case "InvalidApiKeyException":
+        return setCheck(checkFailed(method, "invalid-key"));
+      case "InfrastructureException":
+        return setCheck(checkFailed(method, "unreachable"));
+      case "NoApiKeyException":
+        return undefined;
+    }
+  };
+
+  const select = (method: Api.ConnectionMethod) => {
+    setSelected(method);
+    // A stored key is checked again before it goes back in use, so choosing the card is enough.
+    if (method === "api-key" && connection?.hasApiKey === true && inUse !== "api-key") {
+      applyConnection.mutate(method, { onSuccess: () => passed(method), onError: failed(method) });
+    }
+  };
 
   return (
     <section
@@ -58,7 +94,7 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
         <RadioGroup
           aria-label="How your tutor connects to Claude"
           value={selected}
-          onValueChange={(method: Api.ConnectionMethod) => setSelected(method)}
+          onValueChange={(method: Api.ConnectionMethod) => select(method)}
           className="gap-2.5"
         >
           <ConnectionCard
@@ -76,16 +112,43 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             description="Pay as you go with a key from the Anthropic Console."
             inUse={mode === "settings" && inUse === "api-key"}
             selected={selected === "api-key"}
-          />
+          >
+            <ApiKeyCard
+              check={check}
+              onSaved={() => passed("api-key")}
+              onFailed={failed("api-key")}
+            />
+          </ConnectionCard>
         </RadioGroup>
+        {check.status === "passed" && check.switched ? (
+          <p
+            role="status"
+            className="mt-4 flex items-center gap-2 text-sm font-medium text-(--success-ink)"
+          >
+            <CircleCheckIcon className="size-3.5" />
+            Switched to your {METHOD_LABEL[check.method]}. Your tutor uses it from its next turn.
+          </p>
+        ) : null}
         <div className="mt-5 flex items-center justify-between gap-4">
           <p className="text-xs text-muted-foreground">{copy.hint}</p>
-          {mode === "first-run" ? <Button disabled>Continue</Button> : null}
+          {mode === "first-run" ? (
+            <Button
+              disabled={!canContinue(check, selected)}
+              onClick={() => setPanel(finishFirstRun)}
+            >
+              Continue
+            </Button>
+          ) : null}
         </div>
       </div>
     </section>
   );
 }
+
+const METHOD_LABEL: Record<Api.ConnectionMethod, string> = {
+  "claude-code": "Claude Code login",
+  "api-key": "API key",
+};
 
 const COPY: Record<SettingsPanelMode, { title: string; description: string; hint: string }> = {
   "first-run": {

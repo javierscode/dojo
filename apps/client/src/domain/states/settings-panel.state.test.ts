@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { close, open, toggle } from "./settings-panel.state";
+import { close, finishFirstRun, open, toggle } from "./settings-panel.state";
 
 describe("SettingsPanelState", () => {
   describe("given the panel closed", () => {
@@ -38,6 +38,17 @@ describe("SettingsPanelState", () => {
   });
 
   describe("given the panel open as settings", () => {
+    it("should ignore the first run finishing", () => {
+      // Given
+      const panel = { status: "open", mode: "settings" } as const;
+
+      // When
+      const next = finishFirstRun(panel);
+
+      // Then
+      expect(next).toBe(panel);
+    });
+
     it("should close it", () => {
       // Given
       const panel = { status: "open", mode: "settings" } as const;
@@ -82,6 +93,17 @@ describe("SettingsPanelState", () => {
 
       // Then
       expect(next).toBe(panel);
+    });
+
+    it("should close it once the first run finishes", () => {
+      // Given
+      const panel = { status: "open", mode: "first-run" } as const;
+
+      // When
+      const next = finishFirstRun(panel);
+
+      // Then
+      expect(next).toEqual({ status: "closed" });
     });
   });
 });

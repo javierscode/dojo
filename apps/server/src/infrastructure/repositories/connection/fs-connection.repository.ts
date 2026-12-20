@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { ConnectionMethod } from "@dojo/api-schema";
+import { ApiKey, ConnectionMethod } from "@dojo/api-schema";
 import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { ApiKey } from "../../../domain/value-objects/api-key.vo";
 
 export type Encrypt = (plain: string) => Promise<Uint8Array>;
 export type Decrypt = (cipher: Uint8Array) => Promise<string>;

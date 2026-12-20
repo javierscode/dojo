@@ -1,18 +1,16 @@
+import type * as Api from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
-import type { Connection } from "../../../domain/entities/connection.entity";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { connectionRepositoryConformance } from "./connection.repository.conformance";
+import {
+  type MainState,
+  connectionRepositoryConformance,
+} from "./connection.repository.conformance";
 import { type Invoke, layer } from "./ipc-connection.repository";
 
-connectionRepositoryConformance((connection: Connection) =>
-  layer(async () => ({
-    status: 200,
-    body: { inUse: connection.inUse, hasApiKey: connection.hasApiKey },
-  })),
-);
+connectionRepositoryConformance((main: MainState) => layer(stubMain(main)));
 
 describe("IpcConnectionRepository", () => {
   describe("given main never answers", () => {
@@ -78,7 +76,60 @@ describe("IpcConnectionRepository", () => {
       }),
     );
   });
+
+  describe("given main finds the stored key no longer works", () => {
+    it.effect("should fail to put the API key in use", () =>
+      Effect.gen(function* () {
+        // Given
+        const invoke = countingInvoke(async () => ({
+          status: 422,
+          body: { _tag: "InvalidApiKey" },
+        }));
+        const connections = yield* ConnectionRepository.pipe(Effect.provide(layer(invoke)));
+
+        // When
+        const error = yield* Effect.flip(connections.apply("api-key"));
+
+        // Then
+        expect({ attempts: invoke.attempts(), error: error._tag }).toEqual({
+          attempts: 1,
+          error: "InvalidApiKeyException",
+        });
+      }),
+    );
+  });
 });
+
+// Main's side of the channels, answering with the API's DTOs.
+function stubMain(main: MainState): Invoke {
+  let connection: Api.ConnectionDto = {
+    inUse: main.connection.inUse,
+    hasApiKey: main.connection.hasApiKey,
+  };
+  return async (channel, body) => {
+    switch (channel) {
+      case "connection.get":
+        return { status: 200, body: connection };
+      case "connection.saveApiKey": {
+        const { key } = body as Api.SaveApiKeyRequestDto;
+        if (!main.workingApiKeys.includes(key))
+          return {
+            status: 422,
+            body: { _tag: "InvalidApiKey" } satisfies Api.InvalidApiKeyErrorDto,
+          };
+        connection = { inUse: "api-key", hasApiKey: true };
+        return { status: 200, body: connection };
+      }
+      case "connection.use": {
+        const { method } = body as Api.UseConnectionRequestDto;
+        if (method === "api-key" && !connection.hasApiKey)
+          return { status: 422, body: { _tag: "NoApiKey" } satisfies Api.NoApiKeyErrorDto };
+        connection = { ...connection, inUse: method };
+        return { status: 200, body: connection };
+      }
+    }
+  };
+}
 
 function countingInvoke(answer: Invoke): Invoke & { attempts: () => number } {
   let attempts = 0;

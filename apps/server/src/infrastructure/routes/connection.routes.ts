@@ -1,11 +1,18 @@
 import type { ManagedRuntime } from "effect";
 import type { ConnectionRepository } from "../../domain/repositories/connection.repository";
+import type { ProviderRepository } from "../../domain/repositories/provider.repository";
 import { getConnectionController } from "../controllers/connection/get-connection.controller";
+import { saveApiKeyController } from "../controllers/connection/save-api-key.controller";
+import { useConnectionController } from "../controllers/connection/use-connection.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerConnectionRoutes = (
   registry: IpcRegistry,
-  runtime: ManagedRuntime.ManagedRuntime<ConnectionRepository, never>,
+  runtime: ManagedRuntime.ManagedRuntime<ConnectionRepository | ProviderRepository, never>,
 ): void => {
   registry.register("connection.get", (body) => runtime.runPromise(getConnectionController(body)));
+  registry.register("connection.saveApiKey", (body) =>
+    runtime.runPromise(saveApiKeyController(body)),
+  );
+  registry.register("connection.use", (body) => runtime.runPromise(useConnectionController(body)));
 };

@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
@@ -150,6 +151,174 @@ describe("LauncherPage", () => {
       // Then
       expect(settingsRegions()).toEqual(["Connect Claude"]);
     });
+
+    it("should ask for a key before checking it", async () => {
+      // Given
+      const { user } = await renderAt("/", { connection: { inUse: null, hasApiKey: false } });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+
+      // Then
+      const link = within(panel).getByRole("link", { name: /Get a key in the Anthropic Console/ });
+      expect({
+        checkKey: {
+          disabled: within(panel)
+            .getByRole("button", { name: "Check key" })
+            .hasAttribute("disabled"),
+        },
+        link: { href: link.getAttribute("href"), target: link.getAttribute("target") },
+      }).toEqual({
+        checkKey: { disabled: true },
+        link: { href: "https://console.anthropic.com/settings/keys", target: "_blank" },
+      });
+    });
+
+    it("should enable Continue once the key works, keeping the launcher locked", async () => {
+      // Given
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        workingApiKeys: ["sk-ant-good"],
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+
+      // When
+      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
+      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+
+      // Then
+      await within(panel).findByText("The key works. Saved encrypted on this Mac.");
+      expect({
+        messages: panelMessages(panel),
+        continue: panelState(panel).continue,
+        launcher: launcherState().disabled,
+      }).toEqual({
+        messages: ["The key works. Saved encrypted on this Mac."],
+        continue: { disabled: false },
+        launcher: true,
+      });
+    });
+
+    it("should unlock the launcher on Continue", async () => {
+      // Given
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        workingApiKeys: ["sk-ant-good"],
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
+      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+      await within(panel).findByText("The key works. Saved encrypted on this Mac.");
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Continue" }));
+
+      // Then
+      expect({ regions: settingsRegions(), launcher: launcherState() }).toEqual({
+        regions: [],
+        launcher: { disabled: false, placeholder: "A topic, a skill or a question", chip: null },
+      });
+    });
+
+    it("should fail a key that does not work, keeping Continue disabled", async () => {
+      // Given
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        workingApiKeys: ["sk-ant-good"],
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+
+      // When
+      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-bad");
+      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+
+      // Then
+      await within(panel).findByText("The key didn't work. Check it and try again.");
+      expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
+        messages: ["The key didn't work. Check it and try again."],
+        continue: { disabled: true },
+      });
+    });
+  });
+
+  describe("given the Claude Code login in use", () => {
+    it("should switch to a key that works", async () => {
+      // Given
+      const { user, emit } = await renderAt("/", {
+        connection: { inUse: "claude-code", hasApiKey: false },
+        workingApiKeys: ["sk-ant-good"],
+      });
+      emit({ _tag: "SettingsToggleRequested" });
+      const panel = await screen.findByRole("region", { name: "Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+
+      // When
+      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
+      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+
+      // Then
+      await within(panel).findByText(SWITCHED_TO_API_KEY);
+      expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
+        radios: [
+          { name: "Claude Code login", checked: false },
+          { name: "API key In use", checked: true },
+        ],
+        messages: ["The key works. Saved encrypted on this Mac.", SWITCHED_TO_API_KEY],
+      });
+    });
+
+    it("should stay on the login when the key does not work", async () => {
+      // Given
+      const { user, emit } = await renderAt("/", {
+        connection: { inUse: "claude-code", hasApiKey: false },
+        workingApiKeys: ["sk-ant-good"],
+      });
+      emit({ _tag: "SettingsToggleRequested" });
+      const panel = await screen.findByRole("region", { name: "Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+
+      // When
+      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-bad");
+      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+
+      // Then
+      await within(panel).findByText("The key didn't work. Check it and try again.");
+      expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
+        radios: [
+          { name: "Claude Code login In use", checked: false },
+          { name: "API key", checked: true },
+        ],
+        messages: ["The key didn't work. Check it and try again."],
+      });
+    });
+  });
+
+  describe("given the Claude Code login in use and a key stored", () => {
+    it("should re-check the stored key and switch to it when API key is chosen", async () => {
+      // Given
+      const { user, emit } = await renderAt("/", {
+        connection: { inUse: "claude-code", hasApiKey: true },
+      });
+      emit({ _tag: "SettingsToggleRequested" });
+      const panel = await screen.findByRole("region", { name: "Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+
+      // Then
+      await within(panel).findByText(SWITCHED_TO_API_KEY);
+      expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
+        radios: [
+          { name: "Claude Code login", checked: false },
+          { name: "API key In use", checked: true },
+        ],
+        messages: ["The key works. Saved encrypted on this Mac.", SWITCHED_TO_API_KEY],
+      });
+    });
   });
 
   describe("given the API key in use", () => {
@@ -241,19 +410,25 @@ describe("LauncherPage", () => {
 
 type FakeConnection = ConstructorParameters<typeof Connection>[0];
 
-async function renderAt(path: string, options: { connection?: FakeConnection } = {}) {
+async function renderAt(
+  path: string,
+  options: { connection?: FakeConnection; workingApiKeys?: ReadonlyArray<string> } = {},
+) {
   const user = userEvent.setup();
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryServerEventRepository.layer),
   );
-  if (options.connection !== undefined) {
-    const connection = new Connection(options.connection);
-    runtime.runSync(
-      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-        Ref.set(store.connection, connection),
-      ),
-    );
-  }
+  const { connection, workingApiKeys = [] } = options;
+  runtime.runSync(
+    InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+      Effect.all([
+        connection === undefined
+          ? Effect.void
+          : Ref.set(store.connection, new Connection(connection)),
+        Ref.set(store.workingApiKeys, workingApiKeys),
+      ]),
+    ),
+  );
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -303,6 +478,18 @@ function panelState(panel: HTMLElement) {
       continueButton === null ? null : { disabled: continueButton.hasAttribute("disabled") },
     close: inPanel.queryByRole("button", { name: "Close" }) !== null,
   };
+}
+
+const SWITCHED_TO_API_KEY = "Switched to your API key. Your tutor uses it from its next turn.";
+
+const PANEL_MESSAGES = [
+  "The key works. Saved encrypted on this Mac.",
+  "The key didn't work. Check it and try again.",
+  SWITCHED_TO_API_KEY,
+];
+
+function panelMessages(panel: HTMLElement) {
+  return PANEL_MESSAGES.filter((message) => within(panel).queryByText(message) !== null);
 }
 
 function settingsRegions() {

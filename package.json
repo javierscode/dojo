@@ -19,6 +19,9 @@
     "smoke:packaged": "playwright test --project packaged",
     "package": "npm run build && electron-builder --mac dir"
   },
+  "dependencies": {
+    "@anthropic-ai/sdk": "~1.23.0"
+  },
   "devDependencies": {
     "@base-ui/react": "~1.10.0",
     "@dojo/api-schema": "^0.1.0",
@@ -27,6 +30,7 @@
     "@effect/vitest": "^4.2.1",
     "@playwright/test": "~1.66.1",
     "@tailwindcss/vite": "~4.3.5",
+    "@tanstack/react-form": "^1.33.6",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/router-plugin": "^1.170.1",

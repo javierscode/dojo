@@ -1,0 +1,16 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  ConnectionRepository,
+  type SaveApiKeyInput,
+} from "../../../domain/repositories/connection.repository";
+import { useRuntime } from "../../contexts/app/runtime.context";
+
+export function useSaveApiKey() {
+  const runtime = useRuntime();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveApiKeyInput) =>
+      runtime.runPromise(ConnectionRepository.use((connections) => connections.saveApiKey(input))),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["connection"] }),
+  });
+}
