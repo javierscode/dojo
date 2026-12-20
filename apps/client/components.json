@@ -11,9 +11,9 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@/ui/components",
-    "hooks": "@/hooks",
-    "lib": "@/lib",
+    "components": "@dojo/ui/components",
+    "hooks": "@dojo/ui/hooks",
+    "lib": "@dojo/ui/lib",
     "utils": "@dojo/ui/lib/utils",
     "ui": "@dojo/ui/components"
   }

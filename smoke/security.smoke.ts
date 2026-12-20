@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
-import { type ElectronApplication, expect, type Page, test } from "@playwright/test";
-import { launchApp } from "./launch-app";
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { launchApp, test } from "./launch-app";
 
 const STRICT_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src dojo-block:; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -9,8 +9,8 @@ let app: ElectronApplication;
 let page: Page;
 let userData: string;
 
-test.beforeEach(async () => {
-  ({ app, window: page, userData } = await launchApp());
+test.beforeEach(async ({ executablePath }) => {
+  ({ app, window: page, userData } = await launchApp({ executablePath }));
   await page.waitForLoadState("domcontentloaded");
 });
 

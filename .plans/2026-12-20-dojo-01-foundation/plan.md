@@ -35,7 +35,8 @@ This is the first of eleven stacked plans. Its branch starts from `docs/dojo-mvp
   - `lint`: `oxlint`
   - `format:check`: `oxfmt --check`
   - `test`: `vitest run`
-  - `smoke`: `npm run build && playwright test`
+  - `smoke`: `npm run build && playwright test --project unpackaged`
+  - `smoke:packaged`: `playwright test --project packaged`
   - `package`: build, then `electron-builder --mac dir`
 - `userData` is chosen before `app` is ready: `DOJO_USER_DATA` when set, otherwise `<appData>/Dojo Dev` when unpackaged, otherwise Electron's default. Development never touches the learner's Dojos.
 - Client code imports Effect by module path (`effect/Schema`), never from the `effect` barrel.

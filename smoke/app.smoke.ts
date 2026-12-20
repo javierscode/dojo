@@ -28,9 +28,12 @@ test.describe("Dojo", () => {
     try {
       // When
       const appUserData = await app.evaluate(({ app }) => app.getPath("userData"));
+      const appName = await app.evaluate(({ app }) => app.getName());
 
       // Then
       expect(appUserData).toEqual(userData);
+      // The name picks the default data folder, so the learner's Dojos live in "Dojo".
+      expect(appName).toEqual("Dojo");
     } finally {
       await app.close();
       await rm(userData, { recursive: true, force: true });
