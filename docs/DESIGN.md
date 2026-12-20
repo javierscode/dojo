@@ -120,7 +120,7 @@ interface ProviderRepository {
 }
 
 interface ProviderSession {
-  nativeId: SessionNativeId
+  nativeId: Effect<SessionNativeId, InfrastructureException>   // resolves once the CLI names the session
   events: Stream<ProviderEvent, InfrastructureException>
   send: (message: TutorMessage) => Effect<void, InfrastructureException>
   interrupt: Effect<void, InfrastructureException>

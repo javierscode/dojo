@@ -1,7 +1,11 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ApiKey } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, type Layer, Redacted } from "effect";
+import { Effect, type Layer, Option, Redacted, Stream } from "effect";
 import { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import { ModelId } from "../../../domain/value-objects/model-id.vo";
 
 export const providerRepositoryConformance = (
   layer: Layer.Layer<ProviderRepository, unknown>,
@@ -42,5 +46,54 @@ export const providerRepositoryConformance = (
         30_000,
       );
     });
+
+    describe("given an open session", () => {
+      it.effect(
+        "should stream the reply to a message and end the turn",
+        () =>
+          Effect.gen(function* () {
+            // Given
+            const provider = yield* ProviderRepository;
+            const cwd = yield* temporaryFolder;
+            const session = yield* provider.open({
+              cwd,
+              credentials: { method: "claude-code" },
+              systemPrompt: "You are a terse assistant.",
+              model: Option.some(ModelId.make("claude-haiku-5-5")),
+              effort: Option.none(),
+              resume: Option.none(),
+            });
+
+            // When
+            yield* session.send({ text: "Reply with the single word: pong" });
+            const events = yield* session.events.pipe(
+              Stream.takeUntil((event) => event._tag === "TurnEnded"),
+              Stream.runCollect,
+            );
+
+            // Then
+            const nativeId = yield* session.nativeId;
+            const text = events
+              .flatMap((event) => (event._tag === "TextDelta" ? [event.text] : []))
+              .join("")
+              .toLowerCase();
+            expect({
+              first: events[0],
+              repliedPong: text.includes("pong"),
+              last: events.at(-1),
+            }).toEqual({
+              first: { _tag: "SessionStarted", nativeId },
+              repliedPong: true,
+              last: { _tag: "TurnEnded", reason: "completed" },
+            });
+          }).pipe(Effect.scoped, Effect.provide(layer)),
+        60_000,
+      );
+    });
   });
 };
+
+const temporaryFolder = Effect.acquireRelease(
+  Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-provider-"))),
+  (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+);

@@ -1,7 +1,56 @@
-import { Context, type Effect } from "effect";
+import { Context, type Effect, type Option, Schema, type Scope, type Stream } from "effect";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
 import type { Credentials } from "../value-objects/credentials.vo";
+import type { Effort } from "../value-objects/effort.vo";
+import type { ModelId } from "../value-objects/model-id.vo";
+import { SessionNativeId } from "../value-objects/session-native-id.vo";
+
+export interface SessionSpec {
+  readonly cwd: string;
+  readonly credentials: Credentials;
+  readonly systemPrompt: string;
+  readonly model: Option.Option<ModelId>;
+  readonly effort: Option.Option<Effort>;
+  readonly resume: Option.Option<SessionNativeId>;
+}
+
+export interface TutorMessage {
+  readonly text: string;
+}
+
+export const SessionStarted = Schema.TaggedStruct("SessionStarted", {
+  nativeId: SessionNativeId,
+});
+export type SessionStarted = typeof SessionStarted.Type;
+
+export const TextDelta = Schema.TaggedStruct("TextDelta", { text: Schema.String });
+export type TextDelta = typeof TextDelta.Type;
+
+export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
+  toolUseId: Schema.String,
+  tool: Schema.String,
+  input: Schema.Record(Schema.String, Schema.Unknown),
+  status: Schema.Literals(["running", "done", "failed"]),
+});
+export type ToolActivity = typeof ToolActivity.Type;
+
+export const TurnEnded = Schema.TaggedStruct("TurnEnded", {
+  reason: Schema.Literals(["completed", "interrupted", "failed"]),
+});
+export type TurnEnded = typeof TurnEnded.Type;
+
+export const ProviderEvent = Schema.Union([SessionStarted, TextDelta, ToolActivity, TurnEnded]);
+export type ProviderEvent = typeof ProviderEvent.Type;
+
+/** A live session with the provider, alive until the scope it was opened in closes. */
+export interface ProviderSession {
+  /** Fails when the session ends before the provider names it. */
+  readonly nativeId: Effect.Effect<SessionNativeId, InfrastructureException>;
+  /** Single consumer: every event is delivered once. */
+  readonly events: Stream.Stream<ProviderEvent, InfrastructureException>;
+  readonly send: (message: TutorMessage) => Effect.Effect<void, InfrastructureException>;
+}
 
 export class ProviderRepository extends Context.Service<
   ProviderRepository,
@@ -9,5 +58,8 @@ export class ProviderRepository extends Context.Service<
     readonly checkConnection: (
       credentials: Credentials,
     ) => Effect.Effect<ConnectionCheck, InfrastructureException>;
+    readonly open: (
+      spec: SessionSpec,
+    ) => Effect.Effect<ProviderSession, InfrastructureException, Scope.Scope>;
   }
 >()("server/domain/repositories/ProviderRepository") {}
