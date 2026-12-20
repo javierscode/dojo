@@ -4,7 +4,7 @@ A personal Electron app for learning any topic with an agent. It is Matt Pocock'
 
 **Principle:** the app does only what the agent cannot: render, collect answers, validate. The agent manages the text files.
 
-Vocabulary is in [GLOSSARY.md](GLOSSARY.md), and the decisions behind this spec are in [adr/](adr/).
+Vocabulary is in [GLOSSARY.md](GLOSSARY.md), the decisions behind this spec are in [adr/](adr/), and how it is built is in [DESIGN.md](DESIGN.md).
 
 ## Scope
 
