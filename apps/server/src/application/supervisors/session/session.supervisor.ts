@@ -451,7 +451,7 @@ export const layer = Layer.effect(
       const dojo = yield* storedDojo(id);
       const entries = yield* transcripts.read(id, sessionId);
       const lead: Array.NonEmptyReadonlyArray<TutorMessage> = [
-        { text: kickoff(yield* DateTime.now, dojo.topic) },
+        { text: rejoin(yield* DateTime.now, dojo.topic) },
         historyOf(entries.filter((entry) => entry.seq <= upTo)),
       ];
       return lead;
@@ -723,6 +723,14 @@ function kickoff(now: DateTime.Utc, topic: DojoTopic): string {
   const today = DateTime.formatIsoDate(DateTime.setZone(now, DateTime.zoneMakeLocal()));
   return [
     `Today is ${today}. This is the learner's first session, so there are no earlier lessons.`,
+    `The learner wants to learn: ${topic}`,
+  ].join("\n");
+}
+
+function rejoin(now: DateTime.Utc, topic: DojoTopic): string {
+  const today = DateTime.formatIsoDate(DateTime.setZone(now, DateTime.zoneMakeLocal()));
+  return [
+    `Today is ${today}. Your earlier session with this learner was lost; the conversation so far follows.`,
     `The learner wants to learn: ${topic}`,
   ].join("\n");
 }

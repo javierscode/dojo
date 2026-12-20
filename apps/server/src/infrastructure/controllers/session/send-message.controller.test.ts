@@ -279,7 +279,7 @@ describe("sendMessageController", () => {
               resume: Option.none(),
               sends: [
                 [
-                  KICKOFF,
+                  REJOIN,
                   { text: "Earlier conversation:\n\nTutor: Hola" },
                   { text: "Para un ESP32" },
                 ],
@@ -406,7 +406,7 @@ describe("sendMessageController", () => {
               resume: Option.none(),
               sends: [
                 [
-                  KICKOFF,
+                  REJOIN,
                   {
                     text: "Earlier conversation:\n\nLearner: Para un ESP32\nTutor: Hola, ¿para qué?",
                   },
@@ -596,3 +596,7 @@ const publishedOnce = Effect.fn(function* (count: number) {
 function entry(seq: number, event: TranscriptEntry["event"]) {
   return new TranscriptEntry({ seq: Seq.make(seq), at: AT, event });
 }
+
+const REJOIN = {
+  text: "Today is 2026-12-20. Your earlier session with this learner was lost; the conversation so far follows.\nThe learner wants to learn: Rust para firmware",
+};

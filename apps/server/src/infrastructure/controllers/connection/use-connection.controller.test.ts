@@ -366,7 +366,7 @@ describe("useConnectionController", () => {
             resume: Option.none(),
             credentials: { method: "claude-code" },
             sends: [
-              [KICKOFF, { text: "Earlier conversation:\n\nTutor: Hola" }, { text: "¿Y ahora?" }],
+              [REJOIN, { text: "Earlier conversation:\n\nTutor: Hola" }, { text: "¿Y ahora?" }],
             ],
             closed: false,
           },
@@ -518,3 +518,7 @@ function observeCredentials(credentials: Credentials) {
     ? { method: credentials.method, apiKey: Redacted.value(credentials.apiKey) }
     : credentials;
 }
+
+const REJOIN = {
+  text: "Today is 2026-12-20. Your earlier session with this learner was lost; the conversation so far follows.\nThe learner wants to learn: Rust para firmware",
+};
