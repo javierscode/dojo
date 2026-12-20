@@ -41,18 +41,28 @@ export const getTranscriptController = (
 
 const decodeRequest = Schema.decodeUnknownEffect(Api.GetTranscriptRequestDto);
 
-// The client folds pushed events the same way: a delta extends the tutor's last message
-// unless the learner has spoken since.
+// The client folds pushed events the same way: a delta extends the tutor's last message unless
+// anything has come since, and a tool's later event replaces its line.
 function toTranscriptDto({ entries, turn }: TranscriptSnapshot): Api.TranscriptDto {
-  const items: Array<Api.TranscriptMessageDto> = [];
+  const items: Array<Api.TranscriptDto["items"][number]> = [];
   for (const { event } of entries) {
     const last = items.at(-1);
     if (event._tag === "LearnerMessage") {
       items.push({ kind: "message", role: "learner", text: event.text });
     } else if (event._tag === "TutorTextDelta") {
-      if (last?.role === "tutor")
+      if (last?.kind === "message" && last.role === "tutor")
         items[items.length - 1] = { ...last, text: last.text + event.text };
       else items.push({ kind: "message", role: "tutor", text: event.text });
+    } else if (event._tag === "ToolActivity") {
+      const line: Api.TranscriptActivityDto = {
+        kind: "activity",
+        id: event.id,
+        label: event.label,
+        status: event.status,
+      };
+      const at = items.findIndex((item) => item.kind === "activity" && item.id === event.id);
+      if (at === -1) items.push(line);
+      else items[at] = line;
     }
   }
   return { seq: entries.at(-1)?.seq ?? Api.Seq.make(0), turn, items };

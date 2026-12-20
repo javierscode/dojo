@@ -167,6 +167,110 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given the tutor uses a tool", () => {
+    it("should show its line with a spinner while it runs", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // When
+      emit(searched(1, "running"));
+
+      // Then
+      await screen.findByText(SEARCHED);
+      expect(activityLines()).toEqual([{ text: SEARCHED, spinning: true }]);
+    });
+
+    it("should keep the line, static, once the tool is done", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      emit(searched(1, "running"));
+      await screen.findByText(SEARCHED);
+
+      // When
+      emit(searched(2, "done"));
+
+      // Then
+      await waitFor(() => expect(activityLines()).toEqual([{ text: SEARCHED, spinning: false }]));
+    });
+
+    it("should keep a failed tool's line, static and muted", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      emit(searched(1, "running"));
+      await screen.findByText(SEARCHED);
+
+      // When
+      emit(searched(2, "failed"));
+
+      // Then
+      await waitFor(() =>
+        expect(activityLines()).toEqual([{ text: SEARCHED, spinning: false, muted: true }]),
+      );
+    });
+
+    it("should start a new tutor message for text written after the line", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // When
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(1), text: "Busco guías." });
+      emit(searched(2, "running"));
+      emit(searched(3, "done"));
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(4), text: "Encontré cinco." });
+
+      // Then
+      await screen.findByText("Encontré cinco.");
+      expect({ thread: threadTexts(), lines: activityLines() }).toEqual({
+        thread: ["Busco guías.", "Encontré cinco."],
+        lines: [{ text: SEARCHED, spinning: false }],
+      });
+    });
+  });
+
+  describe("given a transcript that kept the tutor's activity", () => {
+    it("should read the line back as static", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "learner" })],
+        transcripts: [
+          [
+            RUST,
+            new Transcript({
+              seq: Seq.make(6),
+              turn: "learner",
+              items: [
+                { kind: "activity", id: "t1", label: "Resources saved", status: "done" },
+                { kind: "message", role: "tutor", text: "He reunido cinco recursos." },
+              ],
+            }),
+          ],
+        ],
+      });
+
+      // When
+      await screen.findByText("He reunido cinco recursos.");
+
+      // Then
+      expect(activityLines()).toEqual([{ text: "Resources saved", spinning: false }]);
+    });
+  });
+
   describe("given the learner's turn", () => {
     it("should send on ↵, with ⇧↵ breaking the line, and empty the composer", async () => {
       // Given
@@ -284,6 +388,31 @@ function pageState() {
     switcher: switcherTexts("Planning, your turn", "Planning, tutor is working"),
     spinner: screen.queryByRole("progressbar", { name: "Tutor is working" }) !== null,
   };
+}
+
+const SEARCHED = "Searched the web for tartine";
+
+function searched(seq: number, status: Api.ActivityStatus): Api.ToolActivityChangedDto {
+  return {
+    _tag: "ToolActivityChanged",
+    dojoId: RUST,
+    seq: Seq.make(seq),
+    id: "t1",
+    label: SEARCHED,
+    status,
+  };
+}
+
+// Each line's text, whether it spins, and, only when it is, that it is muted.
+function activityLines() {
+  const thread = screen.getByRole("log", { name: "Conversation" });
+  return within(thread)
+    .queryAllByRole("status")
+    .map((line) => ({
+      text: line.textContent,
+      spinning: within(line).queryByRole("progressbar") !== null,
+      ...(line.dataset.status === "failed" ? { muted: true } : {}),
+    }));
 }
 
 function threadTexts() {

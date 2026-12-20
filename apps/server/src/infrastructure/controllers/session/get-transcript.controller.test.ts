@@ -29,6 +29,11 @@ const REPLY: ReadonlyArray<ProviderEvent> = [
   { _tag: "TurnEnded", reason: "completed" },
 ];
 
+const TARTINE = { query: "tartine" };
+// Relative paths resolve against the Dojo's folder, whose id the test only learns later.
+const RESOURCES = { file_path: "RESOURCES.md", content: "- Tartine Bread" };
+const NOTES = { file_path: "NOTES.md", content: "Prefers short lessons." };
+
 const AT = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
 
 describe("getTranscriptController", () => {
@@ -160,6 +165,163 @@ describe("getTranscriptController", () => {
           },
         });
       }),
+    );
+  });
+
+  describe("given the tutor searches the web while it replies", () => {
+    it.effect("should keep one activity line, done, between its messages", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          { _tag: "TextDelta", text: "Busco guías." },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t1",
+            tool: "WebSearch",
+            input: TARTINE,
+            status: "running",
+          },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t1",
+            tool: "WebSearch",
+            input: TARTINE,
+            status: "done",
+          },
+          { _tag: "TextDelta", text: "Encontré cinco." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const dojoId = yield* createDojo("pan de masa madre");
+        const published = yield* publishedOnce(6);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect({ pushed: published.slice(2, 4), response }).toEqual({
+          pushed: [
+            {
+              topic: "dojo",
+              event: {
+                _tag: "ToolActivityChanged",
+                dojoId,
+                seq: 3,
+                id: "t1",
+                label: "Searched the web for tartine",
+                status: "running",
+              },
+            },
+            {
+              topic: "dojo",
+              event: {
+                _tag: "ToolActivityChanged",
+                dojoId,
+                seq: 4,
+                id: "t1",
+                label: "Searched the web for tartine",
+                status: "done",
+              },
+            },
+          ],
+          response: {
+            status: 200,
+            body: {
+              seq: 6,
+              turn: "learner",
+              items: [
+                { kind: "message", role: "tutor", text: "Busco guías." },
+                {
+                  kind: "activity",
+                  id: "t1",
+                  label: "Searched the web for tartine",
+                  status: "done",
+                },
+                { kind: "message", role: "tutor", text: "Encontré cinco." },
+              ],
+            },
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should label a saved file by what it is when it is done", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t2",
+            tool: "Write",
+            input: RESOURCES,
+            status: "running",
+          },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t2",
+            tool: "Write",
+            input: RESOURCES,
+            status: "done",
+          },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const dojoId = yield* createDojo("pan de masa madre");
+        yield* publishedOnce(4);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the tutor writes its notes", () => {
+    it.effect("should leave no trace of it in the transcript", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          { _tag: "ToolActivity", toolUseId: "t3", tool: "Write", input: NOTES, status: "running" },
+          { _tag: "ToolActivity", toolUseId: "t3", tool: "Write", input: NOTES, status: "done" },
+          { _tag: "TextDelta", text: "Listo." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const dojoId = yield* createDojo("pan de masa madre");
+        const published = yield* publishedOnce(3);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect({ pushed: published.map(({ event }) => event), response }).toEqual({
+          pushed: [
+            { _tag: "SessionStarted", dojoId, seq: 1 },
+            { _tag: "TutorTextDelta", dojoId, seq: 2, text: "Listo." },
+            { _tag: "TurnChanged", dojoId, seq: 3, turn: "learner" },
+          ],
+          response: {
+            status: 200,
+            body: {
+              seq: 3,
+              turn: "learner",
+              items: [{ kind: "message", role: "tutor", text: "Listo." }],
+            },
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
     );
   });
 

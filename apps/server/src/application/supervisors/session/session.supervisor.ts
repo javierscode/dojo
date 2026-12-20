@@ -28,6 +28,7 @@ import {
   type TutorMessage,
 } from "../../../domain/repositories/provider.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
+import { label } from "../../../domain/services/tool-activity-label.service";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { TutorStillWorkingException } from "../../exceptions/session/tutor-still-working.exception";
@@ -51,6 +52,7 @@ export class SessionSupervisor extends Context.Service<
 
 interface Live {
   readonly sessionId: SessionId;
+  readonly root: string;
   readonly session: ProviderSession;
   readonly scope: Scope.Closeable;
   // One writer at a time, so each event takes the next seq and lands in order.
@@ -128,7 +130,7 @@ export const layer = Layer.effect(
     const consume = (id: DojoId, live: Live) =>
       live.session.events.pipe(
         Stream.runForEach((event) =>
-          Option.match(toTranscriptEvent(event), {
+          Option.match(toTranscriptEvent(live.root, event), {
             onNone: () => Effect.void,
             onSome: (transcriptEvent) =>
               Effect.gen(function* () {
@@ -158,10 +160,11 @@ export const layer = Layer.effect(
       const today = yield* DateTime.now;
       // The session lives in a scope of its own, so it outlives the request that opened it.
       const scope = yield* Scope.make();
+      const root = dojos.folder(dojo.id);
       yield* Effect.gen(function* () {
         const session = yield* provider
           .open({
-            cwd: dojos.folder(dojo.id),
+            cwd: root,
             credentials,
             systemPrompt: teachPrompt,
             model: Option.none(),
@@ -176,6 +179,7 @@ export const layer = Layer.effect(
         yield* session.send({ text: kickoff(today, dojo.topic) });
         const live: Live = {
           sessionId,
+          root,
           session,
           scope,
           lock: yield* Semaphore.make(1),
@@ -214,8 +218,7 @@ function kickoff(now: DateTime.Utc, topic: DojoTopic): string {
   ].join("\n");
 }
 
-// Task 5 records tool activity; until then it leaves no trace.
-function toTranscriptEvent(event: ProviderEvent): Option.Option<TranscriptEvent> {
+function toTranscriptEvent(root: string, event: ProviderEvent): Option.Option<TranscriptEvent> {
   switch (event._tag) {
     case "SessionStarted":
       return Option.some({ _tag: "SessionStarted", nativeId: event.nativeId });
@@ -224,7 +227,15 @@ function toTranscriptEvent(event: ProviderEvent): Option.Option<TranscriptEvent>
     case "TurnEnded":
       return Option.some({ _tag: "TurnChanged", turn: "learner" });
     case "ToolActivity":
-      return Option.none();
+      return Option.map(
+        label({ root, tool: event.tool, input: event.input, status: event.status }),
+        (text) => ({
+          _tag: "ToolActivity",
+          id: event.toolUseId,
+          label: text,
+          status: event.status,
+        }),
+      );
   }
 }
 
@@ -239,5 +250,14 @@ function toClientEvent(dojoId: DojoId, { seq, event }: TranscriptEntry): Api.Doj
       return { _tag: "TutorTextDelta", dojoId, seq, text: event.text };
     case "TurnChanged":
       return { _tag: "TurnChanged", dojoId, seq, turn: event.turn };
+    case "ToolActivity":
+      return {
+        _tag: "ToolActivityChanged",
+        dojoId,
+        seq,
+        id: event.id,
+        label: event.label,
+        status: event.status,
+      };
   }
 }
