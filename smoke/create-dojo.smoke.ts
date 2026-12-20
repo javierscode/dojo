@@ -7,7 +7,7 @@ test.describe("Creating a Dojo", () => {
   // The provider fake is read only by the unpackaged app.
   test.skip(({ executablePath }) => executablePath !== undefined);
 
-  test("should write the Dojo's folder and open its interview", async () => {
+  test("should write the Dojo's folder and stream the tutor's reply into its interview", async () => {
     // Given
     const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
 
@@ -22,7 +22,8 @@ test.describe("Creating a Dojo", () => {
       await box.press("Enter");
 
       // Then
-      await expect(window.getByPlaceholder("Answer your tutor…")).toBeVisible();
+      await expect(window.getByRole("textbox", { name: "Message your tutor" })).toBeVisible();
+      await expect(window.getByText("Hi! What do you want to learn this for?")).toBeVisible();
       const [id] = await readdir(join(userData, "dojos"));
       const file = JSON.parse(
         await readFile(join(userData, "dojos", id ?? "", ".dojo", "dojo.json"), "utf8"),

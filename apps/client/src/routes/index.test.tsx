@@ -13,6 +13,7 @@ import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import { routeTree } from "../routeTree.gen";
 
@@ -704,7 +705,7 @@ describe("LauncherPage", () => {
       await user.keyboard("{Enter}");
 
       // Then
-      await screen.findByPlaceholderText("Answer your tutor…");
+      await screen.findByRole("textbox", { name: "Message your tutor" });
       const [created] = storedDojos();
       expect({
         path: router.state.location.pathname,
@@ -767,7 +768,7 @@ describe("LauncherPage", () => {
       await user.click(screen.getByRole("button", { name: "Start" }));
 
       // Then
-      await screen.findByPlaceholderText("Answer your tutor…");
+      await screen.findByRole("textbox", { name: "Message your tutor" });
       expect(router.state.location.pathname).toEqual(`/dojos/${storedDojos()[0]?.id}/`);
     });
   });
@@ -781,7 +782,7 @@ describe("LauncherPage", () => {
       });
 
       // When
-      await screen.findByPlaceholderText("Answer your tutor…");
+      await screen.findByRole("textbox", { name: "Message your tutor" });
 
       // Then
       expect({
@@ -796,7 +797,7 @@ describe("LauncherPage", () => {
         connection: { inUse: "api-key", hasApiKey: true },
         dojos: [B, A],
       });
-      await screen.findByPlaceholderText("Answer your tutor…");
+      await screen.findByRole("textbox", { name: "Message your tutor" });
 
       // When
       await act(() => router.navigate({ to: "/" }));
@@ -838,6 +839,7 @@ function mount(path: string, options: RenderOptions = {}) {
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
       InMemoryDojoRepository.layer,
+      InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
       // Provided last, so it replaces the working repository while the store stays seedable.
       options.connectionUnreadable === true

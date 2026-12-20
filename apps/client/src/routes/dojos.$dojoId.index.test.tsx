@@ -1,7 +1,9 @@
-import { DojoId } from "@dojo/api-schema";
+import type * as Api from "@dojo/api-schema";
+import { DojoId, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -9,32 +11,45 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
+import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import { routeTree } from "../routeTree.gen";
 
 afterEach(cleanup);
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
+const ASKED = new Transcript({
+  seq: Seq.make(4),
+  turn: "learner",
+  items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+});
+
 describe("InterviewPage", () => {
   describe("given a Dojo whose tutor is working", () => {
     it("should show the interview in the centre, with no chat column", async () => {
       // Given
-      renderAt(`/dojos/${RUST}/`, [
-        new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
-      ]);
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
+        ],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
 
       // When
-      await screen.findByPlaceholderText("Answer your tutor…");
+      await screen.findByRole("textbox", { name: "Message your tutor" });
 
       // Then
       expect({
         chat: screen.queryByRole("complementary") !== null,
+        placeholder: screen.queryByText("Answer your tutor…") !== null,
         switcher: switcherTexts("R", "Rust para firmware", "Planning, tutor is working"),
       }).toEqual({
         chat: false,
+        placeholder: true,
         switcher: ["R", "Rust para firmware", "Planning, tutor is working"],
       });
     });
@@ -43,12 +58,15 @@ describe("InterviewPage", () => {
   describe("given a Dojo waiting for the learner", () => {
     it("should say it is the learner's turn", async () => {
       // Given
-      renderAt(`/dojos/${RUST}/`, [
-        new Dojo({ id: RUST, name: "pan de masa madre", phase: "planning", turn: "learner" }),
-      ]);
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "pan de masa madre", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
 
       // When
-      await screen.findByPlaceholderText("Answer your tutor…");
+      await screen.findByRole("textbox", { name: "Message your tutor" });
 
       // Then
       expect(switcherTexts("P", "pan de masa madre", "Planning, your turn")).toEqual([
@@ -58,13 +76,162 @@ describe("InterviewPage", () => {
       ]);
     });
   });
+
+  describe("given the tutor's first reply streams in", () => {
+    it("should show the reply as it is written, then the learner's turn", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
+        ],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // When
+      emit({ _tag: "SessionStarted", dojoId: RUST, seq: Seq.make(1) });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(2), text: "Hola" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(3), text: ", ¿para qué?" });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(4), turn: "learner" });
+
+      // Then
+      await screen.findByText("Hola, ¿para qué?");
+      expect(pageState()).toEqual({
+        thread: ["Hola, ¿para qué?"],
+        status: "Your turn",
+        switcher: ["Planning, your turn"],
+        spinner: false,
+      });
+    });
+  });
+
+  describe("given the transcript already holds events up to seq 4", () => {
+    it("should ignore a pushed event it already holds", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(3), text: ", ¿para qué?" });
+      await act(nextFrame);
+
+      // Then
+      expect(threadTexts()).toEqual(["Hola, ¿para qué?"]);
+    });
+
+    it("should append a newer delta to the last tutor message", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(5), text: " ¿Más?" });
+
+      // Then
+      await screen.findByText("Hola, ¿para qué? ¿Más?");
+      expect(threadTexts()).toEqual(["Hola, ¿para qué? ¿Más?"]);
+    });
+
+    it("should ignore an event that is not one of the Dojo's", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: "5", text: " ¿Más?" });
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: "9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d",
+        seq: 5,
+        text: " ¿Más?",
+      });
+      await act(nextFrame);
+
+      // Then
+      expect(threadTexts()).toEqual(["Hola, ¿para qué?"]);
+    });
+  });
+
+  describe("given the learner's turn", () => {
+    it("should send on ↵, with ⇧↵ breaking the line, and empty the composer", async () => {
+      // Given
+      const { user, sent } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      const composer = await focusedComposer();
+
+      // When
+      await user.keyboard("a{Shift>}{Enter}{/Shift}b{Enter}");
+
+      // Then
+      await waitFor(async () => expect((await sent()).length).toEqual(1));
+      expect({ sent: await sent(), composer: composer.textContent }).toEqual({
+        sent: [{ dojoId: RUST, message: [{ _tag: "Text", text: "a\nb" }] }],
+        composer: "",
+      });
+    });
+
+    it("should show the tutor working once the message is sent", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.keyboard("Para un ESP32");
+      await user.click(screen.getByRole("button", { name: "Send" }));
+
+      // Then
+      await screen.findByText("Para un ESP32");
+      await waitFor(() => expect(pageState().status).toEqual("Tutor is working"));
+      expect({
+        ...pageState(),
+        send: screen.getByRole("button", { name: "Send" }).hasAttribute("disabled"),
+      }).toEqual({
+        thread: ["Hola, ¿para qué?", "Para un ESP32"],
+        status: "Tutor is working",
+        switcher: ["Planning, tutor is working"],
+        spinner: true,
+        send: true,
+      });
+    });
+  });
 });
 
-function renderAt(path: string, dojos: ReadonlyArray<Dojo>) {
+function renderAt(
+  path: string,
+  main: {
+    dojos: ReadonlyArray<Dojo>;
+    transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
+  },
+) {
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
       InMemoryDojoRepository.layer,
+      InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
     ),
   );
@@ -73,7 +240,10 @@ function renderAt(path: string, dojos: ReadonlyArray<Dojo>) {
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
         Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
       ),
-      InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos)),
+      InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, main.dojos)),
+      InMemorySessionRepository.InMemorySessionStore.use((store) =>
+        Ref.set(store.transcripts, new Map(main.transcripts)),
+      ),
     ]),
   );
   const router = createRouter({
@@ -82,12 +252,53 @@ function renderAt(path: string, dojos: ReadonlyArray<Dojo>) {
     trailingSlash: "always",
     context: { runtime, queryClient: new QueryClient() },
   });
+  const user = userEvent.setup();
   render(<RouterProvider router={router} />);
-  return { router };
+  const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore);
+  return {
+    user,
+    // What main pushes may not decode, so a test can push anything.
+    emit: (event: Api.DojoEventDto | Record<string, unknown>) =>
+      act(() => events.emit("dojo", event)),
+    sent: () =>
+      runtime.runPromise(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),
+      ),
+  };
+}
+
+// The composer takes focus on its own, and typing before then would land outside its text.
+async function focusedComposer() {
+  const composer = await screen.findByRole("textbox", { name: "Message your tutor" });
+  await waitFor(() => expect(document.activeElement).toBe(composer));
+  return composer;
+}
+
+function pageState() {
+  const main = screen.getByRole("main");
+  return {
+    thread: threadTexts(),
+    status: ["Your turn", "Tutor is working"].find(
+      (text) => within(main).queryByText(text) !== null,
+    ),
+    switcher: switcherTexts("Planning, your turn", "Planning, tutor is working"),
+    spinner: screen.queryByRole("progressbar", { name: "Tutor is working" }) !== null,
+  };
+}
+
+function threadTexts() {
+  const thread = screen.getByRole("log", { name: "Conversation" });
+  return within(thread)
+    .queryAllByRole("article")
+    .map((message) => message.textContent);
 }
 
 // The texts of the switcher card that the sidebar shows, in the order asked.
 function switcherTexts(...texts: ReadonlyArray<string>) {
   const sidebar = screen.getByRole("navigation");
   return texts.filter((text) => within(sidebar).queryAllByText(text).length > 0);
+}
+
+function nextFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }

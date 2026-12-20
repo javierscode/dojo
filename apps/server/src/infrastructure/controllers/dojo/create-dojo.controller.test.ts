@@ -7,9 +7,11 @@ import * as SessionSupervisor from "../../../application/supervisors/session/ses
 import teachPrompt from "../../../application/supervisors/session/teach.prompt.md?raw";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
+import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
 
 describe("createDojoController", () => {
@@ -153,6 +155,8 @@ describe("createDojoController", () => {
                 InMemoryDojoRepository.layerFailing,
                 InMemoryProviderRepository.layer,
                 InMemoryConnectionRepository.layer,
+                InMemoryTranscriptRepository.layer,
+                InMemoryClientEventRepository.layer,
               ),
             ),
           ),
@@ -182,6 +186,8 @@ describe("createDojoController", () => {
                 InMemoryDojoRepository.layer,
                 InMemoryProviderRepository.layerFailing,
                 InMemoryConnectionRepository.layer,
+                InMemoryTranscriptRepository.layer,
+                InMemoryClientEventRepository.layer,
               ),
             ),
           ),
@@ -198,6 +204,8 @@ function fakes() {
         InMemoryDojoRepository.layer,
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryClientEventRepository.layer,
       ),
     ),
   );

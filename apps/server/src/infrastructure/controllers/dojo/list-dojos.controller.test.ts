@@ -5,9 +5,11 @@ import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
+import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
 import { listDojosController } from "./list-dojos.controller";
 
@@ -89,6 +91,8 @@ describe("listDojosController", () => {
                 InMemoryDojoRepository.layerFailing,
                 InMemoryProviderRepository.layer,
                 InMemoryConnectionRepository.layer,
+                InMemoryTranscriptRepository.layer,
+                InMemoryClientEventRepository.layer,
               ),
             ),
           ),
@@ -105,6 +109,8 @@ function fakes() {
         InMemoryDojoRepository.layer,
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryClientEventRepository.layer,
       ),
     ),
   );

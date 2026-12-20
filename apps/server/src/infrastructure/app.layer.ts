@@ -7,6 +7,7 @@ import * as FsConnectionRepository from "./repositories/connection/fs-connection
 import * as FsDojoRepository from "./repositories/dojo/fs-dojo.repository";
 import * as ClaudeProviderRepository from "./repositories/provider/claude-provider.repository";
 import * as InMemoryProviderRepository from "./repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "./repositories/transcript/fs-transcript.repository";
 
 export const appLayer = (options: {
   userData: string;
@@ -23,6 +24,7 @@ export const appLayer = (options: {
             (await safeStorage.decryptStringAsync(Buffer.from(cipher))).result,
         }),
         FsDojoRepository.layer({ root: join(options.userData, "dojos") }),
+        FsTranscriptRepository.layer({ root: join(options.userData, "dojos") }),
         ElectronClientEventRepository.layer(() =>
           BrowserWindow.getAllWindows().map((window) => window.webContents),
         ),
