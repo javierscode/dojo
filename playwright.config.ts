@@ -1,9 +1,13 @@
 import { defineConfig } from "@playwright/test";
+import type { SmokeOptions } from "./smoke/launch-app";
 
-export default defineConfig({
+const packagedApp = `dist/${process.arch === "arm64" ? "mac-arm64" : "mac"}/Dojo.app/Contents/MacOS/Dojo`;
+
+export default defineConfig<SmokeOptions>({
   testDir: "./smoke",
   testMatch: "*.smoke.ts",
   fullyParallel: true,
   forbidOnly: !!process.env["CI"],
   reporter: "list",
+  projects: [{ name: "unpackaged" }, { name: "packaged", use: { executablePath: packagedApp } }],
 });

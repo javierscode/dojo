@@ -1,11 +1,11 @@
 import { rm } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
-import { launchApp } from "./launch-app";
+import { expect } from "@playwright/test";
+import { launchApp, test } from "./launch-app";
 
 test.describe("Dojo", () => {
-  test("should open one window on the launcher", async () => {
+  test("should open one window on the launcher", async ({ executablePath }) => {
     // Given
-    const { app, window, userData } = await launchApp();
+    const { app, window, userData } = await launchApp({ executablePath });
 
     try {
       // When
@@ -21,9 +21,9 @@ test.describe("Dojo", () => {
     }
   });
 
-  test("should keep its data in the temporary folder", async () => {
+  test("should keep its data in the temporary folder", async ({ executablePath }) => {
     // Given
-    const { app, userData } = await launchApp();
+    const { app, userData } = await launchApp({ executablePath });
 
     try {
       // When

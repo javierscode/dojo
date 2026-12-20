@@ -1,14 +1,22 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { _electron, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, test as base, type ElectronApplication, type Page } from "@playwright/test";
+
+export type SmokeOptions = { executablePath: string | undefined };
+
+export const test = base.extend<SmokeOptions>({
+  executablePath: [undefined, { option: true }],
+});
 
 export const launchApp = async (
-  options: { env?: Record<string, string> } = {},
+  options: { env?: Record<string, string>; executablePath?: string | undefined } = {},
 ): Promise<{ app: ElectronApplication; window: Page; userData: string }> => {
   const userData = await mkdtemp(join(tmpdir(), "dojo-smoke-"));
   const app = await _electron.launch({
-    args: ["."],
+    ...(options.executablePath === undefined
+      ? { args: ["."] }
+      : { executablePath: options.executablePath }),
     // Playwright replaces the environment instead of extending it.
     env: { ...inheritedEnv(), ...options.env, DOJO_USER_DATA: userData },
   });

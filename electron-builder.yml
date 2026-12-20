@@ -1,0 +1,11 @@
+appId: dev.dojo.app
+productName: Dojo
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+mac:
+  target: dir
+  identity: "-"
+  hardenedRuntime: false
