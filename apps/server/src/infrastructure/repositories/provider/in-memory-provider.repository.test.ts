@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, Layer, Option, Scope, Stream } from "effect";
+import { ModelId } from "@dojo/api-schema";
+import { Effect, Exit, Layer, Option, Ref, Scope, Stream } from "effect";
+import { ModelInfo } from "../../../domain/entities/model-info.entity";
 import {
   ProviderRepository,
   type SessionSpec,
@@ -22,6 +24,14 @@ providerRepositoryConformance(
     Effect.gen(function* () {
       const store = yield* InMemoryProviderStore;
       yield* store.script(pong);
+      yield* Ref.set(store.models, [
+        new ModelInfo({
+          id: ModelId.make("haiku"),
+          name: "Haiku 5.5",
+          description: "Fastest",
+          efforts: [],
+        }),
+      ]);
     }),
   ).pipe(Layer.provideMerge(layer)),
 );
@@ -55,8 +65,8 @@ describe("InMemoryProviderRepository", () => {
         // Then
         expect({ events, whileOpen, afterClose: yield* store.sessions }).toEqual({
           events: pong,
-          whileOpen: [{ spec, received: [{ text: "ping" }], closed: false }],
-          afterClose: [{ spec, received: [{ text: "ping" }], closed: true }],
+          whileOpen: [{ spec, received: [{ text: "ping" }], changes: [], closed: false }],
+          afterClose: [{ spec, received: [{ text: "ping" }], changes: [], closed: true }],
         });
       }).pipe(Effect.provide(layer)),
     );

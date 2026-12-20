@@ -1,8 +1,11 @@
+import { useSetModelAndEffort } from "../../../application/mutations/dojo/use-set-model-and-effort.mutation";
 import { useSendMessage } from "../../../application/mutations/session/use-send-message.mutation";
+import { useModels } from "../../../application/queries/connection/use-models.query";
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
+import { ModelChip } from "../chat/ModelChip";
 import { DojoStatus } from "./DojoStatus";
 
 export type InterviewProps = { dojo: Dojo };
@@ -11,6 +14,8 @@ export type InterviewProps = { dojo: Dojo };
 export function Interview({ dojo }: InterviewProps) {
   const { data: transcript } = useTranscript(dojo.id);
   const sendMessage = useSendMessage();
+  const { data: models = [] } = useModels();
+  const setModelAndEffort = useSetModelAndEffort();
   // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
   const turn = transcript?.turn ?? dojo.turn;
   return (
@@ -30,6 +35,15 @@ export function Interview({ dojo }: InterviewProps) {
           placeholder="Answer your tutor…"
           canSend={turn === "learner" && !sendMessage.isPending}
           onSend={(message) => sendMessage.mutate({ dojoId: dojo.id, message })}
+          chip={
+            <ModelChip
+              models={models}
+              model={dojo.model}
+              effort={dojo.effort}
+              working={turn === "tutor"}
+              onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
+            />
+          }
         />
       </div>
     </div>

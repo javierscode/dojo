@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { Connection } from "../../../domain/entities/connection.entity";
+import { Model } from "../../../domain/entities/model.entity";
 import { InvalidApiKeyException } from "../../../domain/exceptions/invalid-api-key.exception";
 import { NoApiKeyException } from "../../../domain/exceptions/no-api-key.exception";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
@@ -13,6 +14,16 @@ export const layer = (invoke: Invoke) =>
     ConnectionRepository,
     ConnectionRepository.of({
       get: send(invoke, "connection.get", {}).pipe(Effect.flatMap(toConnection)),
+      // The first list starts the Claude CLI, which can take main up to 20 s.
+      listModels: send(invoke, "connection.listModels", {}, { timeout: "30 seconds" }).pipe(
+        Effect.flatMap((response) =>
+          response.status === 200
+            ? decode(Schema.Array(Api.ModelDto), response.body).pipe(
+                Effect.map((dtos) => dtos.map((dto) => new Model(dto))),
+              )
+            : Effect.fail(unexpected(response)),
+        ),
+      ),
       // The probe starts the Claude CLI, which can take main up to 20 s.
       checkClaudeCodeLogin: send(
         invoke,

@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   HookCallback,
+  ModelInfo,
   Options,
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { ApiKey } from "@dojo/api-schema";
+import { ApiKey, ModelId } from "@dojo/api-schema";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Option, Redacted, Stream } from "effect";
 import {
@@ -246,6 +247,55 @@ describe("ClaudeProviderRepository's session", () => {
         // Then
         expect(replay.calls.closes).toEqual(1);
       }),
+    );
+  });
+
+  describe("given a model to change to", () => {
+    it.effect("should set it on the CLI", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        yield* session.setModel(ModelId.make("sonnet"));
+
+        // Then
+        expect(replay.calls.controls).toEqual([{ setModel: "sonnet" }]);
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given an effort to change to", () => {
+    it.effect("should apply it as the effort level", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        yield* session.setEffort(Option.some("high"));
+
+        // Then
+        expect(replay.calls.controls).toEqual([{ applyFlagSettings: { effortLevel: "high" } }]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("should clear the level for Default, so the model uses its own", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        yield* session.setEffort(Option.none());
+
+        // Then
+        expect(replay.calls.controls).toEqual([{ applyFlagSettings: { effortLevel: null } }]);
+      }).pipe(Effect.scoped),
     );
   });
 
@@ -498,6 +548,85 @@ describe("ClaudeProviderRepository's session", () => {
   });
 });
 
+describe("ClaudeProviderRepository's models", () => {
+  describe("given the models the SDK lists", () => {
+    it.effect("should map each, with no levels for a model without effort", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply", [
+          {
+            value: "sonnet",
+            displayName: "Sonnet 5.5",
+            description: "Balanced",
+            supportsEffort: true,
+            supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+          },
+          {
+            value: "haiku",
+            displayName: "Haiku 5.5",
+            description: "Fastest",
+            supportsEffort: false,
+            supportedEffortLevels: ["low"],
+          },
+        ]);
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+
+        // When
+        const models = yield* provider.listModels({ method: "claude-code" });
+
+        // Then
+        expect({
+          models: models.map(({ id, name, description, efforts }) => ({
+            id,
+            name,
+            description,
+            efforts,
+          })),
+          closes: replay.calls.closes,
+        }).toEqual({
+          models: [
+            {
+              id: "sonnet",
+              name: "Sonnet 5.5",
+              description: "Balanced",
+              efforts: ["low", "medium", "high", "xhigh", "max"],
+            },
+            { id: "haiku", name: "Haiku 5.5", description: "Fastest", efforts: [] },
+          ],
+          closes: 1,
+        });
+      }),
+    );
+
+    it.effect("should ask the CLI once per connection method", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply", [
+          { value: "haiku", displayName: "Haiku 5.5", description: "Fastest" },
+        ]);
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.listModels({ method: "claude-code" });
+
+        // When
+        yield* provider.listModels({ method: "claude-code" });
+        yield* provider.listModels({
+          method: "api-key",
+          apiKey: Redacted.make(ApiKey.make("sk-ant-test-0000")),
+        });
+
+        // Then
+        expect({
+          starts: replay.calls.starts,
+          apiKey: replay.calls.options?.env?.["ANTHROPIC_API_KEY"],
+        }).toEqual({
+          starts: 2,
+          apiKey: "sk-ant-test-0000",
+        });
+      }),
+    );
+  });
+});
+
 const fixturesFolder = fileURLToPath(new URL("./fixtures/", import.meta.url));
 
 const layerWith = (replay: Replay) => layer({ claudeExecutable: undefined, query: replay.start });
@@ -525,20 +654,38 @@ interface Replay {
   readonly calls: {
     prompt: AsyncIterable<SDKUserMessage> | undefined;
     options: Options | undefined;
+    starts: number;
     closes: number;
+    /** The control requests the session received, in order. */
+    controls: Array<{ setModel: string | undefined } | { applyFlagSettings: unknown }>;
   };
 }
 
-// Plays a recorded session, then waits, as the CLI does, until it is closed.
-function replayOf(scenario: string): Replay {
+// Plays a recorded session, then waits, as the CLI does, until it is closed. supportedModels
+// answers `models`.
+function replayOf(scenario: string, models: ReadonlyArray<ModelInfo> = []): Replay {
   const messages = readFixture(scenario);
-  const calls: Replay["calls"] = { prompt: undefined, options: undefined, closes: 0 };
+  const calls: Replay["calls"] = {
+    prompt: undefined,
+    options: undefined,
+    starts: 0,
+    closes: 0,
+    controls: [],
+  };
   const start: StartQuery = ({ prompt, options }) => {
     calls.prompt = prompt;
     calls.options = options;
+    calls.starts += 1;
     let closed = false;
     const waiting: Array<() => void> = [];
     return {
+      setModel: async (model) => {
+        calls.controls.push({ setModel: model });
+      },
+      applyFlagSettings: async (settings) => {
+        calls.controls.push({ applyFlagSettings: settings });
+      },
+      supportedModels: async () => [...models],
       close: () => {
         calls.closes += 1;
         closed = true;

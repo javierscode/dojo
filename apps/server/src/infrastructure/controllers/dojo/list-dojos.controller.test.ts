@@ -22,7 +22,7 @@ describe("listDojosController", () => {
         yield* connect();
         const a = yield* createDojoController({ topic: "A" });
         yield* TestClock.adjust("1 second");
-        const b = yield* createDojoController({ topic: "B" });
+        const b = yield* createDojoController({ topic: "B", model: "sonnet", effort: "high" });
 
         // When
         const response = yield* listDojosController({});
@@ -31,8 +31,22 @@ describe("listDojosController", () => {
         expect(response).toEqual({
           status: 200,
           body: [
-            { id: (b.body as DojoDto).id, name: "B", phase: "planning", turn: "tutor" },
-            { id: (a.body as DojoDto).id, name: "A", phase: "planning", turn: "tutor" },
+            {
+              id: (b.body as DojoDto).id,
+              name: "B",
+              phase: "planning",
+              turn: "tutor",
+              model: "sonnet",
+              effort: "high",
+            },
+            {
+              id: (a.body as DojoDto).id,
+              name: "A",
+              phase: "planning",
+              turn: "tutor",
+              model: null,
+              effort: null,
+            },
           ],
         });
       }).pipe(Effect.provide(fakes())),
@@ -65,6 +79,8 @@ describe("listDojosController", () => {
               name: "Rust para firmware",
               phase: "planning",
               turn: "learner",
+              model: null,
+              effort: null,
             },
           ],
         });

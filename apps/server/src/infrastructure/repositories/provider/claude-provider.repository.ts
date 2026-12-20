@@ -3,13 +3,15 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
   type HookCallback,
+  type ModelInfo as SdkModelInfo,
   type Options,
+  type Query,
   query,
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic, { AuthenticationError } from "@anthropic-ai/sdk";
-import type { ApiKey } from "@dojo/api-schema";
+import { type ApiKey, type ConnectionMethod, ModelId } from "@dojo/api-schema";
 import {
   type Cause,
   Deferred,
@@ -18,10 +20,12 @@ import {
   Option,
   Queue,
   Redacted,
+  Ref,
   Schema,
   type Scope,
   Stream,
 } from "effect";
+import { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import {
   type ProviderEvent,
@@ -42,7 +46,8 @@ import { SessionNativeId } from "../../../domain/value-objects/session-native-id
 export type StartQuery = (params: {
   prompt: AsyncIterable<SDKUserMessage>;
   options: Options;
-}) => AsyncIterable<SDKMessage> & { close(): void };
+}) => AsyncIterable<SDKMessage> &
+  Pick<Query, "close" | "setModel" | "applyFlagSettings" | "supportedModels">;
 
 /**
  * Claude through Anthropic's API and the Claude Agent SDK.
@@ -54,14 +59,31 @@ export type StartQuery = (params: {
  * defaults to the SDK's.
  */
 export const layer = (options: { claudeExecutable: string | undefined; query?: StartQuery }) =>
-  Layer.succeed(
+  Layer.effect(
     ProviderRepository,
-    ProviderRepository.of({
-      checkConnection: (credentials) =>
-        credentials.method === "api-key"
-          ? checkApiKey(credentials.apiKey)
-          : checkClaudeCodeLogin(options.claudeExecutable),
-      open: (spec) => openSession(options.query ?? query, options.claudeExecutable, spec),
+    Effect.gen(function* () {
+      const start = options.query ?? query;
+      // Each list costs a CLI start, and the models only change with an SDK update.
+      const listed = yield* Ref.make<ReadonlyMap<ConnectionMethod, ReadonlyArray<ModelInfo>>>(
+        new Map(),
+      );
+      return ProviderRepository.of({
+        listModels: (credentials) =>
+          Effect.flatMap(Ref.get(listed), (cache) => {
+            const cached = cache.get(credentials.method);
+            if (cached !== undefined) return Effect.succeed(cached);
+            return probeModels(start, options.claudeExecutable, credentials).pipe(
+              Effect.tap((models) =>
+                Ref.update(listed, (current) => new Map(current).set(credentials.method, models)),
+              ),
+            );
+          }),
+        checkConnection: (credentials) =>
+          credentials.method === "api-key"
+            ? checkApiKey(credentials.apiKey)
+            : checkClaudeCodeLogin(options.claudeExecutable),
+        open: (spec) => openSession(start, options.claudeExecutable, spec),
+      });
     }),
   );
 
@@ -120,8 +142,19 @@ const openSession = (
       nativeId: Deferred.await(nativeId),
       events: Stream.fromQueue(events),
       send: (message) => Queue.offer(prompts, userMessage(message.text)).pipe(Effect.asVoid),
+      setModel: (model) => control(() => cli.setModel(model)),
+      // Null clears the flag-tier level, which puts the model back on its own default.
+      setEffort: (effort) =>
+        control(() => cli.applyFlagSettings({ effortLevel: Option.getOrNull(effort) })),
     };
   });
+
+function control(request: () => Promise<void>): Effect.Effect<void, InfrastructureException> {
+  return Effect.tryPromise({
+    try: request,
+    catch: (cause) => new InfrastructureException({ cause }),
+  });
+}
 
 function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined): Options {
   return {
@@ -322,6 +355,56 @@ const checkApiKey = (apiKey: Redacted.Redacted<ApiKey>) =>
     },
     catch: (cause) => new InfrastructureException({ cause }),
   });
+
+// Like the login check, the probe's prompt never yields, so no turn starts and nothing is billed.
+const probeModels = (
+  start: StartQuery,
+  claudeExecutable: string | undefined,
+  credentials: Credentials,
+) =>
+  Effect.acquireUseRelease(
+    Effect.try({
+      try: () =>
+        start({
+          prompt: silentPrompt(),
+          options: {
+            settingSources: [],
+            env: credentialsEnv(credentials),
+            persistSession: false,
+            ...(claudeExecutable === undefined
+              ? {}
+              : { pathToClaudeCodeExecutable: claudeExecutable }),
+          },
+        }),
+      catch: (cause) => new InfrastructureException({ cause }),
+    }),
+    (probe) =>
+      Effect.tryPromise({
+        try: () => probe.supportedModels(),
+        catch: (cause) => new InfrastructureException({ cause }),
+      }),
+    (probe) => Effect.sync(() => probe.close()),
+  ).pipe(
+    Effect.map((models) => models.map(toModelInfo)),
+    Effect.timeoutOrElse({
+      duration: "20 seconds",
+      orElse: () =>
+        Effect.fail(
+          new InfrastructureException({
+            cause: new Error("The Claude models probe did not answer within 20 s."),
+          }),
+        ),
+    }),
+  );
+
+function toModelInfo(model: SdkModelInfo): ModelInfo {
+  return new ModelInfo({
+    id: ModelId.make(model.value),
+    name: model.displayName,
+    description: model.description,
+    efforts: model.supportsEffort === true ? (model.supportedEffortLevels ?? []) : [],
+  });
+}
 
 // The probe session only reads the account the CLI starts with: its prompt never yields, so no
 // turn starts and nothing is billed. It ignores the learner's settings and any key in the

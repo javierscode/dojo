@@ -1,4 +1,4 @@
-import { DojoId, type DojoTopic } from "@dojo/api-schema";
+import { DojoId, type DojoTopic, type Effort, type ModelId } from "@dojo/api-schema";
 import { DateTime, Effect, Option } from "effect";
 import { Dojo } from "../../../domain/entities/dojo.entity";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
@@ -7,7 +7,11 @@ import { NoConnectionException } from "../../exceptions/dojo/no-connection.excep
 import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
 import type { ListedDojo } from "./list-dojos.use-case";
 
-export type CreateDojoRequest = { readonly topic: DojoTopic };
+export type CreateDojoRequest = {
+  readonly topic: DojoTopic;
+  readonly model: Option.Option<ModelId>;
+  readonly effort: Option.Option<Effort>;
+};
 
 // The Dojo is saved before its session opens, because the tutor works inside its folder.
 export const createDojo = Effect.fn("createDojo")(function* (request: CreateDojoRequest) {
@@ -18,6 +22,8 @@ export const createDojo = Effect.fn("createDojo")(function* (request: CreateDojo
     id: DojoId.make(crypto.randomUUID()),
     topic: request.topic,
     createdAt: yield* DateTime.now,
+    model: request.model,
+    effort: request.effort,
   });
   yield* dojos.save(dojo);
   yield* supervisor.start(dojo);

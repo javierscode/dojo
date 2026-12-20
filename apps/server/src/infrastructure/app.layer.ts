@@ -1,8 +1,10 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { BrowserWindow, safeStorage } from "electron";
-import { Layer } from "effect";
+import { ModelId } from "@dojo/api-schema";
+import { Effect, Layer, Ref } from "effect";
 import * as SessionSupervisor from "../application/supervisors/session/session.supervisor";
+import { ModelInfo } from "../domain/entities/model-info.entity";
 import * as ElectronClientEventRepository from "./repositories/client-event/electron-client-event.repository";
 import * as FsConnectionRepository from "./repositories/connection/fs-connection.repository";
 import * as FsDojoRepository from "./repositories/dojo/fs-dojo.repository";
@@ -47,9 +49,25 @@ function dojosRoot(userData: string): string {
 // Only the first session gets the reply; later ones stay silent, which is enough to drive the app.
 const fakeProviderLayer = Layer.effectDiscard(
   InMemoryProviderRepository.InMemoryProviderStore.use((store) =>
-    store.script([
-      { _tag: "TextDelta", text: "Hi! What do you want to learn this for?" },
-      { _tag: "TurnEnded", reason: "completed" },
+    Effect.all([
+      store.script([
+        { _tag: "TextDelta", text: "Hi! What do you want to learn this for?" },
+        { _tag: "TurnEnded", reason: "completed" },
+      ]),
+      Ref.set(store.models, [
+        new ModelInfo({
+          id: ModelId.make("sonnet"),
+          name: "Sonnet 5.5",
+          description: "Balanced",
+          efforts: ["low", "medium", "high", "xhigh", "max"],
+        }),
+        new ModelInfo({
+          id: ModelId.make("haiku"),
+          name: "Haiku 5.5",
+          description: "Fastest",
+          efforts: [],
+        }),
+      ]),
     ]),
   ),
 ).pipe(Layer.provideMerge(InMemoryProviderRepository.layer));

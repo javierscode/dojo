@@ -56,6 +56,20 @@ describe("connectionRoutes", () => {
       // Then
       expect(response).toEqual({ status: 200, body: { inUse: "claude-code", hasApiKey: false } });
     });
+
+    it("should reach listModelsController on connection.listModels", async () => {
+      // Given
+      const { registry, runtime } = registered();
+      await registry.invoke("connection.use", { method: "claude-code" });
+
+      // When
+      const response = await registry
+        .invoke("connection.listModels", {})
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: [] });
+    });
   });
 });
 

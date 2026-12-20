@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
@@ -62,8 +62,8 @@ const DojoFile = Schema.fromJsonString(
       Schema.Struct({ id: SessionId, nativeId: Schema.NullOr(SessionNativeId) }),
     ),
     proposal: Schema.Null,
-    model: Schema.Null,
-    effort: Schema.Null,
+    model: Schema.NullOr(ModelId),
+    effort: Schema.NullOr(Effort),
     archived: Schema.Boolean,
   }),
   { space: 2 },
@@ -88,6 +88,8 @@ function toDojo(id: DojoId, file: DojoFile): Dojo {
         new LiveSession({ id: session.id, nativeId: Option.fromNullOr(session.nativeId) }),
     ),
     createdAt: file.createdAt,
+    model: Option.fromNullOr(file.model),
+    effort: Option.fromNullOr(file.effort),
   });
 }
 
@@ -103,8 +105,8 @@ function toFile(dojo: Dojo): DojoFile {
       })),
     ),
     proposal: null,
-    model: null,
-    effort: null,
+    model: Option.getOrNull(dojo.model),
+    effort: Option.getOrNull(dojo.effort),
     archived: false,
   };
 }

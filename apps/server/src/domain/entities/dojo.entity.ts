@@ -1,4 +1,4 @@
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
 import { type DateTime, Option, Schema } from "effect";
 import { SessionId } from "../value-objects/session-id.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
@@ -16,9 +16,22 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   topic: DojoTopic,
   liveSession: Schema.Option(LiveSession),
   createdAt: Schema.DateTimeUtc,
+  /** The last model and effort chosen, which a new session starts with; none leaves it to Claude. */
+  model: Schema.Option(ModelId),
+  effort: Schema.Option(Effort),
 }) {
-  static create(input: { id: DojoId; topic: DojoTopic; createdAt: DateTime.Utc }): Dojo {
+  static create(input: {
+    id: DojoId;
+    topic: DojoTopic;
+    createdAt: DateTime.Utc;
+    model: Option.Option<ModelId>;
+    effort: Option.Option<Effort>;
+  }): Dojo {
     return new Dojo({ ...input, liveSession: Option.none() });
+  }
+
+  withModelAndEffort(model: ModelId, effort: Option.Option<Effort>): Dojo {
+    return new Dojo({ ...this, model: Option.some(model), effort });
   }
 
   withLiveSession(session: LiveSession): Dojo {

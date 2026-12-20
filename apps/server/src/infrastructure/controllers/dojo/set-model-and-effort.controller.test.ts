@@ -1,0 +1,208 @@
+import { type DojoDto, DojoId, ModelId } from "@dojo/api-schema";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Layer, Option, Ref } from "effect";
+import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
+import { Connection } from "../../../domain/entities/connection.entity";
+import { ModelInfo } from "../../../domain/entities/model-info.entity";
+import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { createDojoController } from "./create-dojo.controller";
+import { setModelAndEffortController } from "./set-model-and-effort.controller";
+
+const SONNET = new ModelInfo({
+  id: ModelId.make("sonnet"),
+  name: "Sonnet 5.5",
+  description: "Balanced",
+  efforts: ["low", "medium", "high", "xhigh", "max"],
+});
+
+const HAIKU = new ModelInfo({
+  id: ModelId.make("haiku"),
+  name: "Haiku 5.5",
+  description: "Fastest",
+  efforts: [],
+});
+
+describe("setModelAndEffortController", () => {
+  describe("given a Dojo with a live session", () => {
+    it.effect("should store the model and effort and apply them to the session", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: "sonnet",
+          effort: "high",
+        });
+
+        // Then
+        expect({ response, ...(yield* sideEffects(dojoId)) }).toEqual({
+          response: { status: 200, body: { model: "sonnet", effort: "high" } },
+          stored: { model: Option.some("sonnet"), effort: Option.some("high") },
+          changes: [
+            { _tag: "SetModel", model: "sonnet" },
+            { _tag: "SetEffort", effort: Option.some("high") },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should send no level for Default", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: "sonnet",
+          effort: null,
+        });
+
+        // Then
+        expect({ response, ...(yield* sideEffects(dojoId)) }).toEqual({
+          response: { status: 200, body: { model: "sonnet", effort: null } },
+          stored: { model: Option.some("sonnet"), effort: Option.none() },
+          changes: [
+            { _tag: "SetModel", model: "sonnet" },
+            { _tag: "SetEffort", effort: Option.none() },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a level the model doesn't support", () => {
+    it.effect("should refuse it, storing and applying nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: "haiku",
+          effort: "high",
+        });
+
+        // Then
+        expect({ response, ...(yield* sideEffects(dojoId)) }).toEqual({
+          response: { status: 422, body: { _tag: "EffortNotSupported" } },
+          stored: { model: Option.none(), effort: Option.none() },
+          changes: [],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a model the provider doesn't offer", () => {
+    it.effect("should refuse it, storing and applying nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: "gpt",
+          effort: null,
+        });
+
+        // Then
+        expect({ response, ...(yield* sideEffects(dojoId)) }).toEqual({
+          response: { status: 400, body: { _tag: "InvalidRequest" } },
+          stored: { model: Option.none(), effort: Option.none() },
+          changes: [],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo that doesn't exist", () => {
+    it.effect("should fail as not found", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId: DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d"),
+          model: "sonnet",
+          effort: null,
+        });
+
+        // Then
+        expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a level that isn't one", () => {
+    it.effect("should fail as an invalid request", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo();
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: "sonnet",
+          effort: "default",
+        });
+
+        // Then
+        expect(response).toEqual({ status: 400, body: { _tag: "InvalidRequest" } });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+});
+
+function fakes() {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        InMemoryDojoRepository.layer,
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+const connect = Effect.fn(function* () {
+  const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+  yield* Ref.set(
+    connections.connection,
+    new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+  );
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* Ref.set(provider.models, [SONNET, HAIKU]);
+});
+
+// A Dojo created with no choice, whose first session is open.
+const liveDojo = Effect.fn(function* () {
+  yield* connect();
+  const created = yield* createDojoController({
+    topic: "Rust para firmware",
+    model: null,
+    effort: null,
+  });
+  return DojoId.make((created.body as DojoDto).id);
+});
+
+const sideEffects = Effect.fn(function* (dojoId: DojoId) {
+  const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  const dojo = (yield* Ref.get(dojos.dojos)).find((stored) => stored.id === dojoId);
+  return {
+    stored: { model: dojo?.model, effort: dojo?.effort },
+    changes: (yield* provider.sessions).flatMap((session) => session.changes),
+  };
+});

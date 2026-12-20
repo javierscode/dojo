@@ -5,8 +5,10 @@ export const Channel = Schema.Literals([
   "connection.checkClaudeCodeLogin",
   "connection.saveApiKey",
   "connection.use",
+  "connection.listModels",
   "dojo.create",
   "dojo.list",
+  "dojo.setModelAndEffort",
   "session.send",
   "session.getTranscript",
 ]);

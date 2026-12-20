@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Connection } from "../entities/connection.entity";
+import type { Model } from "../entities/model.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { InvalidApiKeyException } from "../exceptions/invalid-api-key.exception";
 import type { NoApiKeyException } from "../exceptions/no-api-key.exception";
@@ -14,6 +15,8 @@ export class ConnectionRepository extends Context.Service<
   ConnectionRepository,
   {
     readonly get: Effect.Effect<Connection, InfrastructureException>;
+    /** The models the connection in use offers, in Claude's order. */
+    readonly listModels: Effect.Effect<ReadonlyArray<Model>, InfrastructureException>;
     /** Looks for a Claude Code login on this Mac, changing nothing; true when one is found. */
     readonly checkClaudeCodeLogin: Effect.Effect<boolean, InfrastructureException>;
     /** Checks the key with Anthropic, then stores it and puts it in use. */

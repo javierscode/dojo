@@ -1,0 +1,31 @@
+import type { DojoId, Effort, ModelId } from "@dojo/api-schema";
+import { Effect, Option } from "effect";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+import { EffortNotSupportedException } from "../../exceptions/dojo/effort-not-supported.exception";
+import { UnknownModelException } from "../../exceptions/dojo/unknown-model.exception";
+import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { listModels } from "../connection/list-models.use-case";
+
+export type SetModelAndEffortRequest = {
+  readonly dojoId: DojoId;
+  readonly model: ModelId;
+  readonly effort: Option.Option<Effort>;
+};
+
+// Stored before it is applied, so a session that opens later still starts with the choice.
+export const setModelAndEffort = Effect.fn("setModelAndEffort")(function* (
+  request: SetModelAndEffortRequest,
+) {
+  const dojos = yield* DojoRepository;
+  const supervisor = yield* SessionSupervisor;
+  const dojo = yield* dojos.get(request.dojoId);
+  if (Option.isNone(dojo)) return yield* new DojoNotFoundException();
+  const models = yield* listModels();
+  const model = models.find((offered) => offered.id === request.model);
+  if (model === undefined) return yield* new UnknownModelException();
+  if (!model.supports(request.effort)) return yield* new EffortNotSupportedException();
+  yield* dojos.save(dojo.value.withModelAndEffort(request.model, request.effort));
+  yield* supervisor.setModelAndEffort(request.dojoId, request.model, request.effort);
+  return { model: request.model, effort: request.effort };
+});

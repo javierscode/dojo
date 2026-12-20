@@ -6,7 +6,7 @@ import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { ArrowUpIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Message } from "../../../domain/value-objects/message.vo";
 
 export type ComposerProps = {
@@ -15,10 +15,12 @@ export type ComposerProps = {
   /** False while the tutor works; ↵ then keeps the text where it is. */
   canSend: boolean;
   onSend: (message: Message) => void;
+  /** Shown at the left of the footer, such as the model chip. */
+  chip?: ReactNode;
 };
 
 /** The message box: ↵ sends, ⇧↵ starts a new line. */
-export function Composer({ label, placeholder, canSend, onSend }: ComposerProps) {
+export function Composer({ label, placeholder, canSend, onSend, chip }: ComposerProps) {
   const [empty, setEmpty] = useState(true);
   const editor = useEditor({
     extensions: [Document, Paragraph, Text, UndoRedo],
@@ -62,7 +64,8 @@ export function Composer({ label, placeholder, canSend, onSend }: ComposerProps)
         ) : null}
         <EditorContent editor={editor} />
       </div>
-      <div className="flex items-center justify-end px-2 pb-2">
+      <div className="flex items-center justify-between px-2 pb-2">
+        <div>{chip}</div>
         <Tooltip>
           <TooltipTrigger
             render={

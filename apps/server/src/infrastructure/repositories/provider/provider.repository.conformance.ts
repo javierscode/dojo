@@ -1,11 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApiKey } from "@dojo/api-schema";
+import { ApiKey, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, type Layer, Option, Redacted, Stream } from "effect";
 import { ProviderRepository } from "../../../domain/repositories/provider.repository";
-import { ModelId } from "../../../domain/value-objects/model-id.vo";
 
 export const providerRepositoryConformance = (
   layer: Layer.Layer<ProviderRepository, unknown>,
@@ -42,6 +41,27 @@ export const providerRepositoryConformance = (
 
             // Then
             expect(["passed", "no-login"]).toContain(check);
+          }).pipe(Effect.provide(layer)),
+        30_000,
+      );
+    });
+
+    describe("given Claude Code login credentials to list the models with", () => {
+      it.effect(
+        "should list at least one, each with a name",
+        () =>
+          Effect.gen(function* () {
+            // Given
+            const provider = yield* ProviderRepository;
+
+            // When
+            const models = yield* provider.listModels({ method: "claude-code" });
+
+            // Then
+            expect({
+              some: models.length > 0,
+              unnamed: models.filter((model) => model.name.trim() === ""),
+            }).toEqual({ some: true, unnamed: [] });
           }).pipe(Effect.provide(layer)),
         30_000,
       );

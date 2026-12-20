@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DojoId } from "@dojo/api-schema";
+import { DojoId, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Logger, Option } from "effect";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
@@ -42,6 +42,27 @@ describe("FsDojoRepository", () => {
           effort: null,
           archived: false,
         });
+      }),
+    );
+  });
+
+  describe("given a Dojo with a model and Default effort", () => {
+    it.effect("should write the model, and null for the effort", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojos = yield* DojoRepository.pipe(Effect.provide(layerIn(folder)));
+
+        // When
+        yield* dojos.save(
+          DojoMother.create({ id: RUST, model: Option.some(ModelId.make("sonnet")) }),
+        );
+
+        // Then
+        const file = yield* readJson(join(folder, "dojos", RUST, ".dojo", "dojo.json"));
+        expect(file).toEqual(
+          expect.objectContaining({ version: 1, model: "sonnet", effort: null }),
+        );
       }),
     );
   });

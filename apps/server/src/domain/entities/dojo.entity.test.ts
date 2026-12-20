@@ -12,6 +12,8 @@ describe("Dojo", () => {
         id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
         topic: DojoTopic.make("Rust para firmware"),
         createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+        model: Option.none(),
+        effort: Option.none(),
       };
 
       // When
@@ -24,6 +26,8 @@ describe("Dojo", () => {
           topic: DojoTopic.make("Rust para firmware"),
           liveSession: Option.none(),
           createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+          model: Option.none(),
+          effort: Option.none(),
         }),
       );
     });
@@ -37,6 +41,8 @@ describe("Dojo", () => {
         topic: DojoTopic.make("Rust para firmware"),
         liveSession: Option.none(),
         createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+        model: Option.none(),
+        effort: Option.none(),
       });
       const session = new LiveSession({
         id: SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e"),
@@ -58,6 +64,8 @@ describe("Dojo", () => {
             }),
           ),
           createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+          model: Option.none(),
+          effort: Option.none(),
         }),
       );
     });

@@ -1,5 +1,12 @@
 import type * as Api from "@dojo/api-schema";
-import { type DojoId, type DojoTopic, Seq, type Turn } from "@dojo/api-schema";
+import {
+  type DojoId,
+  type DojoTopic,
+  type Effort,
+  type ModelId,
+  Seq,
+  type Turn,
+} from "@dojo/api-schema";
 import {
   Context,
   DateTime,
@@ -47,6 +54,12 @@ export class SessionSupervisor extends Context.Service<
     ) => Effect.Effect<Seq, TutorStillWorkingException | InfrastructureException>;
     /** The learner's, unless the Dojo has a live session whose tutor is working. */
     readonly turn: (id: DojoId) => Effect.Effect<Turn>;
+    /** Moves the Dojo's live session, if it has one, to the model and effort from its next turn. */
+    readonly setModelAndEffort: (
+      id: DojoId,
+      model: ModelId,
+      effort: Option.Option<Effort>,
+    ) => Effect.Effect<void, InfrastructureException>;
   }
 >()("server/application/supervisors/session/SessionSupervisor") {}
 
@@ -167,8 +180,8 @@ export const layer = Layer.effect(
             cwd: root,
             credentials,
             systemPrompt: teachPrompt,
-            model: Option.none(),
-            effort: Option.none(),
+            model: dojo.model,
+            effort: dojo.effort,
             resume: Option.none(),
           })
           .pipe(Scope.provide(scope));
@@ -206,6 +219,13 @@ export const layer = Layer.effect(
       start,
       send,
       turn: (id) => Effect.map(Ref.get(lives), (current) => current.get(id)?.turn ?? "learner"),
+      setModelAndEffort: (id, model, effort) =>
+        Effect.flatMap(Ref.get(lives), (current) => {
+          const live = current.get(id);
+          return live === undefined
+            ? Effect.void
+            : live.session.setModel(model).pipe(Effect.andThen(live.session.setEffort(effort)));
+        }),
     });
   }),
 );

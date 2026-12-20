@@ -5,17 +5,28 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import { Dojo } from "../../../domain/entities/dojo.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import {
+  DojoRepository,
+  type SetModelAndEffortInput,
+} from "../../../domain/repositories/dojo.repository";
 
-/** Main's Dojos as the renderer sees them, newest first. */
+/** Main's Dojos as the renderer sees them, newest first, and each choice of model and effort sent. */
 export class InMemoryDojoStore extends Context.Service<
   InMemoryDojoStore,
-  { readonly dojos: Ref.Ref<ReadonlyArray<Dojo>> }
+  {
+    readonly dojos: Ref.Ref<ReadonlyArray<Dojo>>;
+    readonly choices: Ref.Ref<ReadonlyArray<SetModelAndEffortInput>>;
+  }
 >()("client/infrastructure/repositories/dojo/InMemoryDojoStore") {}
 
 const storeLayer = Layer.effect(
   InMemoryDojoStore,
-  Effect.map(Ref.make<ReadonlyArray<Dojo>>([]), (dojos) => InMemoryDojoStore.of({ dojos })),
+  Effect.gen(function* () {
+    return InMemoryDojoStore.of({
+      dojos: yield* Ref.make<ReadonlyArray<Dojo>>([]),
+      choices: yield* Ref.make<ReadonlyArray<SetModelAndEffortInput>>([]),
+    });
+  }),
 );
 
 export const layer = Layer.effect(
@@ -30,9 +41,20 @@ export const layer = Layer.effect(
           name: input.topic,
           phase: "planning",
           turn: "tutor",
+          model: input.model,
+          effort: input.effort,
         });
         return Ref.update(store.dojos, (dojos) => [dojo, ...dojos]).pipe(Effect.as(dojo));
       },
+      setModelAndEffort: (input) =>
+        Effect.gen(function* () {
+          const { dojoId, ...choice } = input;
+          yield* Ref.update(store.choices, (choices) => [...choices, input]);
+          yield* Ref.update(store.dojos, (dojos) =>
+            dojos.map((dojo) => (dojo.id === dojoId ? new Dojo({ ...dojo, ...choice }) : dojo)),
+          );
+          return choice;
+        }),
     });
   }),
 ).pipe(Layer.provideMerge(storeLayer));
@@ -42,6 +64,7 @@ export const layerFailing = Layer.succeed(
   DojoRepository.of({
     list: Effect.fail(failure()),
     create: () => Effect.fail(failure()),
+    setModelAndEffort: () => Effect.fail(failure()),
   }),
 );
 

@@ -1,4 +1,4 @@
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, type Layer, Option } from "effect";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
@@ -69,6 +69,27 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
             found: Option.some(DojoMother.create({ id: RUST, liveSession: Option.some(live) })),
             listed: [DojoMother.create({ id: RUST, liveSession: Option.some(live) })],
           });
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given a Dojo saved with a model and effort", () => {
+      it.effect("should get both back", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const chosen = DojoMother.create({
+            id: RUST,
+            model: Option.some(ModelId.make("sonnet")),
+            effort: Option.some("xhigh"),
+          });
+          yield* dojos.save(chosen);
+
+          // When
+          const found = yield* dojos.get(RUST);
+
+          // Then
+          expect(found).toEqual(Option.some(chosen));
         }).pipe(Effect.provide(layer)),
       );
     });

@@ -8,6 +8,8 @@ export function create(overrides: Partial<ConstructorParameters<typeof Dojo>[0]>
     topic: DojoTopic.make("Rust para firmware"),
     liveSession: Option.none(),
     createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+    model: Option.none(),
+    effort: Option.none(),
     ...overrides,
   });
 }

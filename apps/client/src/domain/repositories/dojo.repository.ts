@@ -1,12 +1,26 @@
-import { DojoTopic } from "@dojo/api-schema";
+import { type DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Dojo } from "../entities/dojo.entity";
+import type { EffortNotSupportedException } from "../exceptions/effort-not-supported.exception";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 
-export const CreateDojoInput = Schema.Struct({ topic: DojoTopic });
+/** A null model or effort leaves it to Claude. */
+export const CreateDojoInput = Schema.Struct({
+  topic: DojoTopic,
+  model: Schema.NullOr(ModelId),
+  effort: Schema.NullOr(Effort),
+});
 export type CreateDojoInput = typeof CreateDojoInput.Type;
+
+export const ModelAndEffort = Schema.Struct({
+  model: ModelId,
+  effort: Schema.NullOr(Effort),
+});
+export type ModelAndEffort = typeof ModelAndEffort.Type;
+
+export type SetModelAndEffortInput = ModelAndEffort & { readonly dojoId: DojoId };
 
 export class DojoRepository extends Context.Service<
   DojoRepository,
@@ -15,5 +29,9 @@ export class DojoRepository extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Dojo>, InfrastructureException>;
     /** Creates the Dojo and starts its tutor on the kickoff. */
     readonly create: (input: CreateDojoInput) => Effect.Effect<Dojo, InfrastructureException>;
+    /** Stores the Dojo's choice; its live session takes it from the tutor's next turn. */
+    readonly setModelAndEffort: (
+      input: SetModelAndEffortInput,
+    ) => Effect.Effect<ModelAndEffort, EffortNotSupportedException | InfrastructureException>;
   }
 >()("client/domain/repositories/DojoRepository") {}

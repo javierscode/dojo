@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, Seq } from "@dojo/api-schema";
+import { DojoId, ModelId, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -11,6 +11,7 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import { Model } from "../domain/entities/model.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
@@ -21,6 +22,20 @@ import { routeTree } from "../routeTree.gen";
 afterEach(cleanup);
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+const SONNET = new Model({
+  id: ModelId.make("sonnet"),
+  name: "Sonnet 5.5",
+  description: "Balanced",
+  efforts: ["low", "medium", "high", "xhigh", "max"],
+});
+
+const HAIKU = new Model({
+  id: ModelId.make("haiku"),
+  name: "Haiku 5.5",
+  description: "Fastest",
+  efforts: [],
+});
 
 const ASKED = new Transcript({
   seq: Seq.make(4),
@@ -355,13 +370,222 @@ describe("InterviewPage", () => {
       });
     });
   });
+
+  describe("given a Dojo on Sonnet 5.5 at High", () => {
+    it("should name both on the chip, with its tooltip", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      const chip = await screen.findByRole("button", { name: "Sonnet 5.5 High" });
+
+      // When
+      await user.hover(chip);
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Change model and effort");
+    });
+
+    it("should open the menu with the models and the effort row", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      expect(menuState(menu)).toEqual({
+        models: [
+          { name: "Sonnet 5.5", description: "Balanced", checked: true },
+          { name: "Haiku 5.5", description: "Fastest", checked: false },
+        ],
+        efforts: [
+          { name: "Low", checked: false },
+          { name: "Med", checked: false },
+          { name: "High", checked: true },
+          { name: "X-High", checked: false },
+          { name: "Max", checked: false },
+        ],
+        note: "Careful lessons and feedback",
+        reset: "Reset to default",
+        working: false,
+        footer: "More providers later",
+      });
+    });
+
+    it("should name each level and what it is for in its tooltip", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.hover(within(menu).getByRole("radio", { name: "X-High" }));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Extra high: Harder topics, slower");
+    });
+
+    it("should send a picked level and keep the menu open, until Esc closes it", async () => {
+      // Given
+      const { user, choices } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.click(within(menu).getByRole("radio", { name: "X-High" }));
+
+      // Then
+      await within(menu).findByText("Harder topics, slower");
+      const open = menuState(screen.getByRole("dialog", { name: "Claude" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect({
+        choices: choices(),
+        checked: open.efforts.find((effort) => effort.checked)?.name,
+        chip: screen.getByRole("button", { name: "Sonnet 5.5 Extra high" }) !== null,
+      }).toEqual({
+        choices: [{ dojoId: RUST, model: "sonnet", effort: "xhigh" }],
+        checked: "X-High",
+        chip: true,
+      });
+    });
+
+    it("should go back to Default on Reset to default", async () => {
+      // Given
+      const { user, choices } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.click(within(menu).getByRole("button", { name: "Reset to default" }));
+
+      // Then
+      await screen.findByRole("button", { name: "Sonnet 5.5" });
+      expect({
+        choices: choices(),
+        menu: menuState(screen.getByRole("dialog", { name: "Claude" })),
+      }).toEqual({
+        choices: [{ dojoId: RUST, model: "sonnet", effort: null }],
+        menu: expect.objectContaining({
+          efforts: expect.not.arrayContaining([expect.objectContaining({ checked: true })]),
+          note: "The model decides",
+          reset: "Default, the model decides",
+        }),
+      });
+    });
+
+    it("should hide the effort row once a model without effort is picked", async () => {
+      // Given
+      const { user, choices } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.click(within(menu).getByRole("radio", { name: /Haiku 5\.5/ }));
+
+      // Then
+      await screen.findByRole("button", { name: "Haiku 5.5" });
+      expect({
+        choices: choices(),
+        menu: menuState(screen.getByRole("dialog", { name: "Claude" })),
+      }).toEqual({
+        choices: [{ dojoId: RUST, model: "haiku", effort: null }],
+        menu: {
+          models: [
+            { name: "Sonnet 5.5", description: "Balanced", checked: false },
+            { name: "Haiku 5.5", description: "Fastest", checked: true },
+          ],
+          efforts: [],
+          note: null,
+          reset: null,
+          working: false,
+          footer: "More providers later",
+        },
+      });
+    });
+  });
+
+  describe("given the tutor works while the menu is open", () => {
+    it("should say a change applies from the tutor's next turn", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("tutor"));
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      expect(menuState(menu).working).toEqual(true);
+    });
+  });
 });
+
+function onSonnetHigh(turn: "learner" | "tutor") {
+  return {
+    dojos: [
+      new Dojo({
+        id: RUST,
+        name: "Rust para firmware",
+        phase: "planning",
+        turn,
+        model: ModelId.make("sonnet"),
+        effort: "high",
+      }),
+    ],
+    transcripts: [[RUST, new Transcript({ seq: Seq.make(4), turn, items: [] })]] as const,
+    models: [SONNET, HAIKU],
+  };
+}
+
+// Base UI gives a tooltip no role, so it is found by the slot its content carries.
+function tooltip() {
+  return waitFor(() => {
+    const content = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]');
+    expect(content).not.toBeNull();
+    return content as HTMLElement;
+  });
+}
+
+const WORKING = "Your tutor is working. A change applies from its next turn.";
+const NOTES = [
+  "Quick answers, less thinking",
+  "A good balance for chatting",
+  "Careful lessons and feedback",
+  "Harder topics, slower",
+  "The most thorough, the slowest",
+  "The model decides",
+];
+
+// The menu's models, effort segments, the chosen level's note, the reset button, whether it says
+// the change waits for the next turn, and its footer.
+function menuState(menu: HTMLElement) {
+  const inMenu = within(menu);
+  const models = inMenu.queryByRole("radiogroup", { name: "Model" });
+  const efforts = inMenu.queryByRole("radiogroup", { name: "Effort" });
+  const reset = inMenu.queryByRole("button", { name: /default/i });
+  return {
+    models: (models === null ? [] : within(models).getAllByRole("radio")).map((radio) => ({
+      name: radio.querySelector("[data-model-name]")?.textContent,
+      description: radio.querySelector("[data-model-description]")?.textContent,
+      checked: radio.getAttribute("aria-checked") === "true",
+    })),
+    efforts: (efforts === null ? [] : within(efforts).getAllByRole("radio")).map((radio) => ({
+      name: radio.textContent,
+      checked: radio.getAttribute("aria-checked") === "true",
+    })),
+    note: NOTES.find((note) => inMenu.queryByText(note) !== null) ?? null,
+    reset: reset?.textContent ?? null,
+    working: inMenu.queryByText(WORKING) !== null,
+    footer: inMenu.queryByText("More providers later")?.textContent ?? null,
+  };
+}
 
 function renderAt(
   path: string,
   main: {
     dojos: ReadonlyArray<Dojo>;
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
+    models?: ReadonlyArray<Model>;
   },
 ) {
   const runtime = ManagedRuntime.make(
@@ -375,7 +599,10 @@ function renderAt(
   runtime.runSync(
     Effect.all([
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-        Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+        Effect.all([
+          Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+          Ref.set(store.models, main.models ?? []),
+        ]),
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, main.dojos)),
       InMemorySessionRepository.InMemorySessionStore.use((store) =>
@@ -408,6 +635,11 @@ function renderAt(
     sent: () =>
       runtime.runPromise(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),
+      ),
+    // Each model and effort the page sent to main.
+    choices: () =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.choices)),
       ),
   };
 }

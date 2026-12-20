@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { Dojo } from "../../../domain/entities/dojo.entity";
+import { EffortNotSupportedException } from "../../../domain/exceptions/effort-not-supported.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
 
@@ -21,14 +22,40 @@ export const layer = (invoke: Invoke) =>
       ),
       // Never retried: main may have created the Dojo before a slow answer timed out.
       create: (input) =>
-        send(invoke, "dojo.create", { topic: input.topic } satisfies Api.CreateDojoRequestDto, {
-          retry: false,
-        }).pipe(
+        send(
+          invoke,
+          "dojo.create",
+          {
+            topic: input.topic,
+            model: input.model,
+            effort: input.effort,
+          } satisfies Api.CreateDojoRequestDto,
+          { retry: false },
+        ).pipe(
           Effect.flatMap((response) =>
             response.status === 201
               ? decode(Api.DojoDto, response.body).pipe(Effect.map((dto) => new Dojo(dto)))
               : Effect.fail(unexpected(response)),
           ),
+        ),
+      setModelAndEffort: (input) =>
+        send(invoke, "dojo.setModelAndEffort", {
+          dojoId: input.dojoId,
+          model: input.model,
+          effort: input.effort,
+        } satisfies Api.SetModelAndEffortRequestDto).pipe(
+          Effect.flatMap((response) => {
+            switch (response.status) {
+              case 200:
+                return decode(Api.ModelAndEffortDto, response.body);
+              case 422:
+                return decode(Api.EffortNotSupportedErrorDto, response.body).pipe(
+                  Effect.flatMap(() => Effect.fail(new EffortNotSupportedException())),
+                );
+              default:
+                return Effect.fail(unexpected(response));
+            }
+          }),
         ),
     }),
   );

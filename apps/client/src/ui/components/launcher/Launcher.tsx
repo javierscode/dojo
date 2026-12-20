@@ -7,7 +7,10 @@ import { useId, useState } from "react";
 import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
 import { useCreateDojoForm } from "../../../application/forms/dojo/use-create-dojo.form";
 import { useConnection } from "../../../application/queries/connection/use-connection.query";
+import { useModels } from "../../../application/queries/connection/use-models.query";
 import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
+import { ModelChip } from "../chat/ModelChip";
+import type { ModelChoice } from "../chat/ModelMenu";
 
 export function Launcher() {
   const headingId = useId();
@@ -21,7 +24,12 @@ export function Launcher() {
   // Locked until the connection is known, so the box never takes input before Claude is connected,
   // and through the first run, which only Continue ends.
   const locked = connection === undefined || connection.inUse === null || firstRun;
+  const { data: models = [] } = useModels();
+  // Until the learner picks, the chip shows Claude's first model at Default.
+  const [picked, setPicked] = useState<ModelChoice | null>(null);
+  const choice = picked ?? { model: models[0]?.id ?? null, effort: null };
   const form = useCreateDojoForm({
+    choice,
     onCreated: (dojo) => void navigate({ to: "/dojos/$dojoId/", params: { dojoId: dojo.id } }),
     onFailed: () => setFailed(true),
   });
@@ -72,7 +80,19 @@ export function Launcher() {
             )}
           </form.Field>
           <div className="flex items-center justify-between px-2.5 pb-2.5">
-            {locked ? <NoModelChip /> : <span />}
+            <div>
+              {locked ? (
+                <NoModelChip />
+              ) : (
+                <ModelChip
+                  models={models}
+                  model={choice.model}
+                  effort={choice.effort}
+                  working={false}
+                  onChange={setPicked}
+                />
+              )}
+            </div>
             <form.Subscribe selector={(state) => !state.canSubmit || state.isSubmitting}>
               {(cannotStart) => <StartButton disabled={locked || cannotStart} />}
             </form.Subscribe>

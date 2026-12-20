@@ -14,6 +14,7 @@ connectionRepositoryConformance((main: MainState) =>
         Ref.set(store.connection, main.connection),
         Ref.set(store.workingApiKeys, main.workingApiKeys),
         Ref.set(store.claudeCodeLogin, main.claudeCodeLogin),
+        Ref.set(store.models, main.models),
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),

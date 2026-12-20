@@ -1,4 +1,4 @@
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -63,7 +63,11 @@ export const dojoRepositoryConformance = (
           const dojos = yield* DojoRepository;
 
           // When
-          const created = yield* dojos.create({ topic: DojoTopic.make("Sourdough") });
+          const created = yield* dojos.create({
+            topic: DojoTopic.make("Sourdough"),
+            model: null,
+            effort: null,
+          });
 
           // Then
           const expected = new Dojo({
@@ -75,6 +79,48 @@ export const dojoRepositoryConformance = (
           expect({ created, after: yield* dojos.list }).toEqual({
             created: expected,
             after: [expected, RUST],
+          });
+        }).pipe(Effect.provide(given({ dojos: [RUST] }))),
+      );
+
+      it.effect("should create it with the model and effort chosen", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+
+          // When
+          const created = yield* dojos.create({
+            topic: DojoTopic.make("Sourdough"),
+            model: ModelId.make("sonnet"),
+            effort: "high",
+          });
+
+          // Then
+          expect({ model: created.model, effort: created.effort }).toEqual({
+            model: "sonnet",
+            effort: "high",
+          });
+        }).pipe(Effect.provide(given({ dojos: [] }))),
+      );
+    });
+
+    describe("given a model and effort for a Dojo", () => {
+      it.effect("should store them on the Dojo", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+
+          // When
+          const chosen = yield* dojos.setModelAndEffort({
+            dojoId: RUST.id,
+            model: ModelId.make("sonnet"),
+            effort: "xhigh",
+          });
+
+          // Then
+          expect({ chosen, after: yield* dojos.list }).toEqual({
+            chosen: { model: "sonnet", effort: "xhigh" },
+            after: [new Dojo({ ...RUST, model: ModelId.make("sonnet"), effort: "xhigh" })],
           });
         }).pipe(Effect.provide(given({ dojos: [RUST] }))),
       );

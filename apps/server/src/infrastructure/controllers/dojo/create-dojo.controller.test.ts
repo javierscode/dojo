@@ -33,7 +33,14 @@ describe("createDojoController", () => {
         const liveSession = Option.getOrThrow(dojos[0]?.liveSession ?? Option.none());
         expect(response).toEqual({
           status: 201,
-          body: { id, name: "Rust para firmware", phase: "planning", turn: "tutor" },
+          body: {
+            id,
+            name: "Rust para firmware",
+            phase: "planning",
+            turn: "tutor",
+            model: null,
+            effort: null,
+          },
         });
         expect({ dojos, sessions }).toEqual({
           dojos: [
@@ -44,6 +51,8 @@ describe("createDojoController", () => {
                 new LiveSession({ id: liveSession.id, nativeId: Option.none() }),
               ),
               createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+              model: Option.none(),
+              effort: Option.none(),
             }),
           ],
           sessions: [
@@ -61,6 +70,7 @@ describe("createDojoController", () => {
                   text: "Today is 2026-12-20. This is the learner's first session, so there are no earlier lessons.\nThe learner wants to learn: Rust para firmware",
                 },
               ],
+              changes: [],
               closed: false,
             },
           ],
@@ -90,6 +100,36 @@ describe("createDojoController", () => {
               : spec.credentials,
           ),
         ).toEqual([{ method: "api-key", apiKey: "sk-ant-good" }]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the launcher's model and effort", () => {
+    it.effect("should store them and open the first session with them", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect(
+          new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+        );
+
+        // When
+        const response = yield* createDojoController({
+          topic: "Rust para firmware",
+          model: "sonnet",
+          effort: "xhigh",
+        });
+
+        // Then
+        const { dojos, sessions } = yield* sideEffects();
+        expect({
+          body: response.body,
+          stored: dojos.map((dojo) => ({ model: dojo.model, effort: dojo.effort })),
+          opened: sessions.map(({ spec }) => ({ model: spec.model, effort: spec.effort })),
+        }).toEqual({
+          body: expect.objectContaining({ model: "sonnet", effort: "xhigh" }),
+          stored: [{ model: Option.some("sonnet"), effort: Option.some("xhigh") }],
+          opened: [{ model: Option.some("sonnet"), effort: Option.some("xhigh") }],
+        });
       }).pipe(Effect.provide(fakes())),
     );
   });

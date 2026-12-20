@@ -1,21 +1,49 @@
-import { ApiKey } from "@dojo/api-schema";
+import { ApiKey, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import { Connection } from "../../../domain/entities/connection.entity";
+import { Model } from "../../../domain/entities/model.entity";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 
-/** What main holds: its connection, the keys Anthropic accepts, and this Mac's Claude Code login. */
+/** What main holds: its connection, the keys Anthropic accepts, this Mac's Claude Code login, and the models Claude offers. */
 export type MainState = {
   connection: Connection;
   workingApiKeys: ReadonlyArray<string>;
   claudeCodeLogin: boolean;
+  models: ReadonlyArray<Model>;
 };
+
+const HAIKU = new Model({
+  id: ModelId.make("haiku"),
+  name: "Haiku 5.5",
+  description: "Fastest",
+  efforts: [],
+});
 
 export const connectionRepositoryConformance = (
   given: (main: MainState) => Layer.Layer<ConnectionRepository>,
 ): void => {
   describe("ConnectionRepository", () => {
+    describe("given the models Claude offers", () => {
+      it.effect("should list them in Claude's order", () =>
+        Effect.gen(function* () {
+          // Given
+          const connections = yield* ConnectionRepository;
+
+          // When
+          const models = yield* connections.listModels;
+
+          // Then
+          expect(models).toEqual([HAIKU]);
+        }).pipe(
+          Effect.provide(
+            given(main({ inUse: "claude-code", hasApiKey: false }, { models: [HAIKU] })),
+          ),
+        ),
+      );
+    });
+
     describe("given nothing in use", () => {
       it.effect("should get no connection in use", () =>
         Effect.gen(function* () {
@@ -180,7 +208,11 @@ export const connectionRepositoryConformance = (
 
 function main(
   connection: ConstructorParameters<typeof Connection>[0],
-  { workingApiKeys = [], claudeCodeLogin = false }: Partial<Omit<MainState, "connection">> = {},
+  {
+    workingApiKeys = [],
+    claudeCodeLogin = false,
+    models = [],
+  }: Partial<Omit<MainState, "connection">> = {},
 ): MainState {
-  return { connection: new Connection(connection), workingApiKeys, claudeCodeLogin };
+  return { connection: new Connection(connection), workingApiKeys, claudeCodeLogin, models };
 }

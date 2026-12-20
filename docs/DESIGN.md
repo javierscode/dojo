@@ -114,7 +114,7 @@ A new role, `application/supervisors/<agg>/<name>.supervisor.ts`. Dojo has one: 
 
 ```ts
 interface ProviderRepository {
-  listModels: Effect<ReadonlyArray<ModelInfo>, InfrastructureException>
+  listModels: (credentials: Credentials) => Effect<ReadonlyArray<ModelInfo>, InfrastructureException>
   checkConnection: (credentials: Credentials) => Effect<ConnectionCheck, InfrastructureException>
   open: (spec: SessionSpec) => Effect<ProviderSession, InfrastructureException, Scope>
 }

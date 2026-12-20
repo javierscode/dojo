@@ -1,10 +1,9 @@
-import { ActivityStatus } from "@dojo/api-schema";
+import { ActivityStatus, type Effort, type ModelId } from "@dojo/api-schema";
 import { Context, type Effect, type Option, Schema, type Scope, type Stream } from "effect";
+import type { ModelInfo } from "../entities/model-info.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
 import type { Credentials } from "../value-objects/credentials.vo";
-import type { Effort } from "../value-objects/effort.vo";
-import type { ModelId } from "../value-objects/model-id.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
 
 export interface SessionSpec {
@@ -51,11 +50,21 @@ export interface ProviderSession {
   /** Single consumer: every event is delivered once. */
   readonly events: Stream.Stream<ProviderEvent, InfrastructureException>;
   readonly send: (message: TutorMessage) => Effect.Effect<void, InfrastructureException>;
+  /** Applies from the tutor's next turn. */
+  readonly setModel: (model: ModelId) => Effect.Effect<void, InfrastructureException>;
+  /** Applies from the tutor's next turn; none goes back to the model's own level. */
+  readonly setEffort: (
+    effort: Option.Option<Effort>,
+  ) => Effect.Effect<void, InfrastructureException>;
 }
 
 export class ProviderRepository extends Context.Service<
   ProviderRepository,
   {
+    /** The models the credentials can use, in the provider's order. */
+    readonly listModels: (
+      credentials: Credentials,
+    ) => Effect.Effect<ReadonlyArray<ModelInfo>, InfrastructureException>;
     readonly checkConnection: (
       credentials: Credentials,
     ) => Effect.Effect<ConnectionCheck, InfrastructureException>;

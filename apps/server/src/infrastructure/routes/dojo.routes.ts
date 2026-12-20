@@ -2,17 +2,22 @@ import type { ManagedRuntime } from "effect";
 import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { ConnectionRepository } from "../../domain/repositories/connection.repository";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
+import type { ProviderRepository } from "../../domain/repositories/provider.repository";
 import { createDojoController } from "../controllers/dojo/create-dojo.controller";
 import { listDojosController } from "../controllers/dojo/list-dojos.controller";
+import { setModelAndEffortController } from "../controllers/dojo/set-model-and-effort.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerDojoRoutes = (
   registry: IpcRegistry,
   runtime: ManagedRuntime.ManagedRuntime<
-    ConnectionRepository | DojoRepository | SessionSupervisor,
+    ConnectionRepository | DojoRepository | ProviderRepository | SessionSupervisor,
     never
   >,
 ): void => {
   registry.register("dojo.create", (body) => runtime.runPromise(createDojoController(body)));
   registry.register("dojo.list", (body) => runtime.runPromise(listDojosController(body)));
+  registry.register("dojo.setModelAndEffort", (body) =>
+    runtime.runPromise(setModelAndEffortController(body)),
+  );
 };
