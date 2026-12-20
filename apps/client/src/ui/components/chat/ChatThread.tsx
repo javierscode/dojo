@@ -1,5 +1,5 @@
 import type { ConnectionMethod, QueuedMessageId } from "@dojo/api-schema";
-import { CircleCheckIcon } from "lucide-react";
+import { CircleCheckIcon, CircleStopIcon } from "lucide-react";
 import { Fragment } from "react";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { ConnectionMethodName } from "../shared/ConnectionMethodName";
@@ -22,8 +22,9 @@ export type ChatThreadProps = {
 /**
  * The conversation: the learner's messages as bubbles, the tutor's as plain text, its tools as
  * quiet lines, and its failed turns as notices; only the last one, on the learner's turn, offers
- * "Try again", or "Reconnect" for an auth failure until the learner reconnected. Messages waiting
- * for the tutor's turn to end follow it, below the spinner.
+ * "Try again", or "Reconnect" for an auth failure until the learner reconnected. A turn cut by
+ * quitting Dojo says so in a quiet line. Messages waiting for the tutor's turn to end follow it,
+ * below the spinner.
  */
 export function ChatThread({
   transcript,
@@ -64,6 +65,14 @@ export function ChatThread({
                 </p>
               ) : null}
             </Fragment>
+          ) : item.kind === "stopped-on-quit" ? (
+            <p
+              key={index}
+              className="flex items-center gap-2 text-[12.5px] leading-snug text-muted-foreground"
+            >
+              <CircleStopIcon aria-hidden className="size-3.5 flex-none" />
+              Stopped when Dojo quit
+            </p>
           ) : item.role === "learner" ? (
             <article
               key={index}

@@ -1,6 +1,10 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type DojoDto,
   DojoId,
+  ModelId,
   QueuedMessageId,
   type SendMessageQueuedResponseDto,
   Seq,
@@ -11,12 +15,15 @@ import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { sendMessageController } from "./send-message.controller";
@@ -242,6 +249,134 @@ describe("sendMessageController", () => {
     );
   });
 
+  describe("given a Dojo with a session from before the app launched", () => {
+    it.effect("should resume it by its native id on the first send, with the stored model", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([
+            { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+            { _tag: "TextDelta", text: "Hola, ¿para qué?" },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(3);
+          const dojos = yield* DojoRepository;
+          const dojo = Option.getOrThrow(yield* dojos.get(dojoId));
+          yield* dojos.save(dojo.withModelAndEffort(ModelId.make("sonnet"), Option.some("high")));
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { openedAtLaunch, response, sessions } = yield* Effect.gen(function* () {
+          yield* connect();
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          const openedAtLaunch = (yield* provider.sessions).length;
+          const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+          return { openedAtLaunch, response, sessions: yield* provider.sessions };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          openedAtLaunch,
+          response,
+          sessions: sessions.map(({ spec, received }) => ({
+            resume: spec.resume,
+            model: spec.model,
+            effort: spec.effort,
+            received,
+          })),
+        }).toEqual({
+          openedAtLaunch: 0,
+          response: { status: 200, body: { seq: 5 } },
+          sessions: [
+            {
+              resume: Option.some("n1"),
+              model: Option.some("sonnet"),
+              effort: Option.some("high"),
+              received: [{ text: "Para un ESP32" }],
+            },
+          ],
+        });
+      }),
+    );
+  });
+
+  describe("given a session to resume that Claude no longer has", () => {
+    it.effect("should start a fresh one with the conversation so far, then the message", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([
+            { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+            searching("running"),
+            searching("done"),
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(4);
+          yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          yield* provider.emit([
+            { _tag: "TextDelta", text: "Hola, ¿para qué?" },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          yield* publishedOnce(8);
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { response, sessions, nativeId } = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([{ _tag: "ResumeFailed" }]);
+          yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n2") }]);
+          const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          yield* publishedOnce(3);
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
+          return {
+            response,
+            sessions: yield* provider.sessions,
+            nativeId: Option.flatMap(dojo.liveSession, (live) => live.nativeId),
+          };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          response,
+          sessions: sessions.map(({ spec, sends, closed }) => ({
+            resume: spec.resume,
+            sends,
+            closed,
+          })),
+          nativeId,
+        }).toEqual({
+          response: { status: 200, body: { seq: 10 } },
+          sessions: [
+            { resume: Option.some("n1"), sends: [[{ text: "Y en no_std?" }]], closed: true },
+            {
+              resume: Option.none(),
+              sends: [
+                [
+                  {
+                    text: "Earlier conversation:\n\nLearner: Para un ESP32\nTutor: Hola, ¿para qué?",
+                  },
+                  { text: "Y en no_std?" },
+                ],
+              ],
+              closed: false,
+            },
+          ],
+          nativeId: Option.some("n2"),
+        });
+      }),
+    );
+  });
+
   describe("given an unknown Dojo", () => {
     it.effect("should fail to send", () =>
       Effect.gen(function* () {
@@ -280,6 +415,16 @@ const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
   { _tag: "TextDelta", text: "Hola" },
 ];
 
+function searching(status: "running" | "done"): ProviderEvent {
+  return {
+    _tag: "ToolActivity",
+    toolUseId: "t1",
+    tool: "WebSearch",
+    input: { query: "esp32 rust" },
+    status,
+  };
+}
+
 // The id main gave a queued message, or a stand-in when it queued none.
 function queuedIdOf(response: { body: unknown }) {
   return (
@@ -299,6 +444,28 @@ function fakes() {
         InMemoryClientEventRepository.layer,
       ),
     ),
+  );
+}
+
+function fsFakes(folder: string) {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+function temporaryFolder() {
+  return Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-send-"))),
+    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
   );
 }
 

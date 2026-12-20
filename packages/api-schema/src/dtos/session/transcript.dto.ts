@@ -11,8 +11,10 @@ import type { ToolActivityChangedDto } from "./tool-activity-changed.dto";
 import { TranscriptActivityDto } from "./transcript-activity.dto";
 import { TranscriptFailureDto } from "./transcript-failure.dto";
 import { TranscriptMessageDto } from "./transcript-message.dto";
+import { TranscriptStoppedOnQuitDto } from "./transcript-stopped-on-quit.dto";
 import type { TurnChangedDto } from "./turn-changed.dto";
 import type { TurnFailedDto } from "./turn-failed.dto";
+import type { TurnStoppedOnQuitDto } from "./turn-stopped-on-quit.dto";
 import type { TutorTextDeltaDto } from "./tutor-text-delta.dto";
 
 /**
@@ -23,7 +25,12 @@ export const TranscriptDto = Schema.Struct({
   seq: Seq,
   turn: Turn,
   items: Schema.Array(
-    Schema.Union([TranscriptMessageDto, TranscriptActivityDto, TranscriptFailureDto]),
+    Schema.Union([
+      TranscriptMessageDto,
+      TranscriptActivityDto,
+      TranscriptFailureDto,
+      TranscriptStoppedOnQuitDto,
+    ]),
   ),
   queued: Schema.Array(QueuedMessageDto),
 });
@@ -41,7 +48,8 @@ export type ConversationEvent =
   | Omit<MessageQueuedDto, "dojoId" | "seq">
   | Omit<QueuedMessageSentDto, "dojoId" | "seq">
   | Omit<QueuedMessageDeletedDto, "dojoId" | "seq">
-  | Omit<TurnFailedDto, "dojoId" | "seq">;
+  | Omit<TurnFailedDto, "dojoId" | "seq">
+  | Omit<TurnStoppedOnQuitDto, "dojoId" | "seq">;
 
 /**
  * The conversation after `event`, the same object when it changes nothing. Main folds its stored
@@ -92,6 +100,8 @@ export function applyToConversation(
         items: [...items, { kind: "failure", failure: event.failure, retryAt: event.retryAt }],
         queued,
       };
+    case "TurnEnded":
+      return { items: [...items, { kind: "stopped-on-quit" }], queued };
   }
 }
 

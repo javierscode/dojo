@@ -55,7 +55,17 @@ export const TurnEnded = Schema.Union([
 ]);
 export type TurnEnded = typeof TurnEnded.Type;
 
-export const ProviderEvent = Schema.Union([SessionStarted, TextDelta, ToolActivity, TurnEnded]);
+/** The session to resume is gone from the provider; the session ends without a turn. */
+export const ResumeFailed = Schema.TaggedStruct("ResumeFailed", {});
+export type ResumeFailed = typeof ResumeFailed.Type;
+
+export const ProviderEvent = Schema.Union([
+  SessionStarted,
+  TextDelta,
+  ToolActivity,
+  TurnEnded,
+  ResumeFailed,
+]);
 export type ProviderEvent = typeof ProviderEvent.Type;
 
 /** A live session with the provider, alive until the scope it was opened in closes. */

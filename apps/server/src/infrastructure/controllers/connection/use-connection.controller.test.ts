@@ -280,6 +280,59 @@ describe("useConnectionController", () => {
     );
   });
 
+  describe("given a working tutor whose resume Claude lost after the connection changed", () => {
+    it.effect("should start fresh on the connection in use, and keep that session open", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(3);
+        yield* useConnectionController({ method: "api-key" });
+        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+
+        // When
+        yield* useConnectionController({ method: "claude-code" });
+        yield* provider.emit([{ _tag: "ResumeFailed" }]);
+        yield* settledClosedSessions([true, true, false]);
+        yield* provider.emit([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n3") },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        yield* publishedOnce(7);
+
+        // Then
+        expect(
+          (yield* provider.sessions).map(({ spec, sends, closed }) => ({
+            resume: spec.resume,
+            credentials: observeCredentials(spec.credentials),
+            sends,
+            closed,
+          })),
+        ).toEqual([
+          {
+            resume: Option.none(),
+            credentials: { method: "claude-code" },
+            sends: [[KICKOFF]],
+            closed: true,
+          },
+          {
+            resume: Option.some("n1"),
+            credentials: { method: "api-key", apiKey: "sk-ant-good" },
+            sends: [[{ text: "¿Y ahora?" }]],
+            closed: true,
+          },
+          {
+            resume: Option.none(),
+            credentials: { method: "claude-code" },
+            sends: [[{ text: "Earlier conversation:\n\nTutor: Hola" }, { text: "¿Y ahora?" }]],
+            closed: false,
+          },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given Anthropic cannot be reached", () => {
     it.effect("should fail to use the API key", () =>
       Effect.gen(function* () {

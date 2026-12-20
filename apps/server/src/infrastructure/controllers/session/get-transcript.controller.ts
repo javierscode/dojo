@@ -1,13 +1,13 @@
 import * as Api from "@dojo/api-schema";
-import { DateTime, Effect, Option, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import {
   getTranscript,
   type TranscriptSnapshot,
 } from "../../../application/use-cases/session/get-transcript.use-case";
-import type { TranscriptEvent } from "../../../domain/entities/transcript-entry.entity";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import type { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
+import { conversationOf } from "../../../domain/services/conversation.service";
 
 export const getTranscriptController = (
   input: unknown,
@@ -43,29 +43,5 @@ export const getTranscriptController = (
 const decodeRequest = Schema.decodeUnknownEffect(Api.GetTranscriptRequestDto);
 
 function toTranscriptDto({ entries, turn }: TranscriptSnapshot): Api.TranscriptDto {
-  return {
-    seq: entries.at(-1)?.seq ?? Api.Seq.make(0),
-    turn,
-    ...entries.reduce<Api.Conversation>(
-      (conversation, { event }) =>
-        Api.applyToConversation(conversation, toConversationEvent(event)),
-      { items: [], queued: [] },
-    ),
-  };
-}
-
-// Main stores a tool's activity under the name the client receives it by.
-function toConversationEvent(event: TranscriptEvent): Api.ConversationEvent {
-  switch (event._tag) {
-    case "ToolActivity":
-      return { ...event, _tag: "ToolActivityChanged" };
-    case "TurnFailed":
-      return {
-        _tag: "TurnFailed",
-        failure: event.failure,
-        retryAt: Option.getOrNull(Option.map(event.retryAt, DateTime.formatIso)),
-      };
-    default:
-      return event;
-  }
+  return { seq: entries.at(-1)?.seq ?? Api.Seq.make(0), turn, ...conversationOf(entries) };
 }

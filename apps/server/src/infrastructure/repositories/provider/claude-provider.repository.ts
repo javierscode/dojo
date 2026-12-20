@@ -34,6 +34,7 @@ import {
   type ProviderEvent,
   ProviderRepository,
   type ProviderSession,
+  ResumeFailed,
   type SessionSpec,
   SessionStarted,
   TextDelta,
@@ -279,6 +280,11 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
         });
       }
       case "result": {
+        if (
+          message.subtype !== "success" &&
+          message.startup_failure_reason === "resume_target_not_found"
+        )
+          return [ResumeFailed.make({})];
         const ended = turnEnded(message, signs);
         signs = noSigns();
         return [ended];

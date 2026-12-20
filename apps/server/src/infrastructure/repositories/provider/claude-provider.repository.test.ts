@@ -19,6 +19,7 @@ import {
   ProviderRepository,
   type SessionSpec,
 } from "../../../domain/repositories/provider.repository";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { layer, type StartQuery } from "./claude-provider.repository";
 import { providerRepositoryConformance } from "./provider.repository.conformance";
 
@@ -372,6 +373,24 @@ describe("ClaudeProviderRepository's session", () => {
         Effect.scoped,
         Effect.provide(layerWith(replayOf([init, executionError("The CLI stopped.")]))),
       ),
+    );
+  });
+
+  describe("given a session to resume that Claude no longer has", () => {
+    it.effect("should say the resume failed", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(
+          spec({ cwd: "/d", resume: Option.some(SessionNativeId.make("n1")) }),
+        );
+        const events = yield* session.events.pipe(Stream.take(1), Stream.runCollect);
+
+        // Then
+        expect(events).toEqual([{ _tag: "ResumeFailed" }]);
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf([resumeTargetNotFound("n1")])))),
     );
   });
 
@@ -943,6 +962,19 @@ function errorResult(text: string): SDKMessage {
     terminal_reason: "api_error",
     uuid: UUID,
     session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+// What the CLI writes, and nothing before it, when --resume names a conversation it cannot find.
+function resumeTargetNotFound(sessionId: string): SDKMessage {
+  return {
+    type: "result",
+    subtype: "error_during_execution",
+    is_error: true,
+    errors: [`No conversation found with session ID: ${sessionId}`],
+    startup_failure_reason: "resume_target_not_found",
+    uuid: UUID,
+    session_id: sessionId,
   } as unknown as SDKMessage;
 }
 

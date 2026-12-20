@@ -28,6 +28,10 @@ export const TurnFailed = Schema.TaggedStruct("TurnFailed", {
   retryAt: Schema.Option(Schema.DateTimeUtc),
 });
 
+export const TurnEnded = Schema.TaggedStruct("TurnEnded", {
+  reason: Schema.Literal("stopped-on-quit"),
+});
+
 export const TranscriptEvent = Schema.Union([
   SessionStarted,
   LearnerMessage,
@@ -38,6 +42,7 @@ export const TranscriptEvent = Schema.Union([
   QueuedMessageSent,
   QueuedMessageDeleted,
   TurnFailed,
+  TurnEnded,
 ]);
 export type TranscriptEvent = typeof TranscriptEvent.Type;
 

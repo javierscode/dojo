@@ -243,13 +243,48 @@ describe("getTranscriptController", () => {
           response: {
             status: 200,
             body: {
-              seq: 4,
+              seq: 5,
               turn: "learner",
-              items: [{ kind: "message", role: "tutor", text: "Hola" }],
+              items: [
+                { kind: "message", role: "tutor", text: "Hola" },
+                { kind: "stopped-on-quit" },
+              ],
               queued: [],
             },
           },
-          last: { seq: 4, event: { _tag: "QueuedMessageDeleted", id } },
+          last: { seq: 5, event: { _tag: "QueuedMessageDeleted", id } },
+        });
+      }),
+    );
+  });
+
+  describe("given the app quit during the tutor's turn", () => {
+    it.effect("should read where the turn stopped on the next launch, on the learner's turn", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script(REPLY.slice(0, 2));
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(2);
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 3,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
+            queued: [],
+          },
         });
       }),
     );

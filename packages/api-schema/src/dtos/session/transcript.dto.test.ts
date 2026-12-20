@@ -181,6 +181,22 @@ describe("applyToConversation", () => {
     });
   });
 
+  describe("given a turn Dojo stopped when it quit", () => {
+    it("should append where it stopped", () => {
+      // Given
+      const event = { _tag: "TurnEnded" as const, reason: "stopped-on-quit" as const };
+
+      // When
+      const items = itemsAfter(ASKED, event);
+
+      // Then
+      expect(items).toEqual([
+        { kind: "message", role: "tutor", text: "Hola" },
+        { kind: "stopped-on-quit" },
+      ]);
+    });
+  });
+
   describe("given an event for a message no longer queued", () => {
     it.each(["QueuedMessageSent", "QueuedMessageDeleted"] as const)(
       "should keep the same conversation on %s",

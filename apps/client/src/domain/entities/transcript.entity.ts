@@ -31,10 +31,15 @@ export const TranscriptFailure = Schema.Struct({
 });
 export type TranscriptFailure = typeof TranscriptFailure.Type;
 
+/** Where Dojo quit while the tutor's turn was open. */
+export const TranscriptStoppedOnQuit = Schema.Struct({ kind: Schema.Literal("stopped-on-quit") });
+export type TranscriptStoppedOnQuit = typeof TranscriptStoppedOnQuit.Type;
+
 export const TranscriptItem = Schema.Union([
   TranscriptMessage,
   TranscriptActivity,
   TranscriptFailure,
+  TranscriptStoppedOnQuit,
 ]);
 export type TranscriptItem = typeof TranscriptItem.Type;
 
@@ -68,7 +73,8 @@ export type TranscriptEvent =
       readonly seq: Seq;
       readonly failure: TurnFailure;
       readonly retryAt: string | null;
-    };
+    }
+  | { readonly _tag: "TurnEnded"; readonly seq: Seq; readonly reason: "stopped-on-quit" };
 
 /** The Dojo's conversation as of `seq`. */
 export class Transcript extends Schema.Class<Transcript, { readonly brand: unique symbol }>(

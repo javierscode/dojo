@@ -868,6 +868,42 @@ describe("InterviewPage's failed turns", () => {
   });
 });
 
+describe("InterviewPage after Dojo quit mid-turn", () => {
+  describe("given a transcript whose tutor's turn Dojo stopped when it quit", () => {
+    it("should say so after what the tutor wrote, with no Try again", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, STOPPED_ON_QUIT]],
+      });
+
+      // When
+      const line = await screen.findByText("Stopped when Dojo quit");
+
+      // Then
+      expect({
+        after: Boolean(
+          screen.getByText("Busco guías.").compareDocumentPosition(line) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+        ...failureState(),
+      }).toEqual({
+        after: true,
+        thread: ["Busco guías."],
+        tryAgain: false,
+        composer: "true",
+      });
+    });
+  });
+});
+
+const STOPPED_ON_QUIT = new Transcript({
+  seq: Seq.make(2),
+  turn: "learner",
+  items: [{ kind: "message", role: "tutor", text: "Busco guías." }, { kind: "stopped-on-quit" }],
+  queued: [],
+});
+
 const SIX_PM = new Date(2026, 11, 20, 18, 0);
 
 const AUTH_FAILED = new Transcript({
