@@ -374,8 +374,9 @@ function fsFakes(folder: string) {
   return SessionSupervisor.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        FsDojoRepository.layer({ root: folder }),
-        FsTranscriptRepository.layer({ root: folder }),
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,

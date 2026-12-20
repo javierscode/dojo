@@ -6,7 +6,8 @@ import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { dojoRepositoryConformance, type MainState } from "./dojo.repository.conformance";
-import { type Invoke, layer } from "./ipc-dojo.repository";
+import type { Invoke } from "../../ipc-transport";
+import { layer } from "./ipc-dojo.repository";
 
 dojoRepositoryConformance((main: MainState) => layer(stubMain(main)));
 

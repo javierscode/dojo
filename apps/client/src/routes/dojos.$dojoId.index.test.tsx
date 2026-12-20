@@ -167,6 +167,39 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given the Dojo list reloads with an older turn after a pushed turn change", () => {
+    it("should keep the learner's turn and let them send", async () => {
+      // Given
+      const { emit, user, reloadDojos } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
+        ],
+        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+      });
+      await focusedComposer();
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(1), turn: "learner" });
+      await waitFor(() => expect(pageState().status).toEqual("Your turn"));
+
+      // When
+      await reloadDojos([
+        new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
+      ]);
+      await user.keyboard("Para un ESP32");
+
+      // Then
+      expect({
+        ...pageState(),
+        send: screen.getByRole("button", { name: "Send" }).hasAttribute("disabled"),
+      }).toEqual({
+        thread: [],
+        status: "Your turn",
+        switcher: ["Planning, your turn"],
+        spinner: false,
+        send: false,
+      });
+    });
+  });
+
   describe("given the tutor uses a tool", () => {
     it("should show its line with a spinner while it runs", async () => {
       // Given
@@ -350,11 +383,12 @@ function renderAt(
       ),
     ]),
   );
+  const queryClient = new QueryClient();
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     trailingSlash: "always",
-    context: { runtime, queryClient: new QueryClient() },
+    context: { runtime, queryClient },
   });
   const user = userEvent.setup();
   render(<RouterProvider router={router} />);
@@ -364,6 +398,13 @@ function renderAt(
     // What main pushes may not decode, so a test can push anything.
     emit: (event: Api.DojoEventDto | Record<string, unknown>) =>
       act(() => events.emit("dojo", event)),
+    // Refetches only the list, as creating a Dojo does, with main answering `dojos`.
+    reloadDojos: async (dojos: ReadonlyArray<Dojo>) => {
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos)),
+      );
+      await act(() => queryClient.refetchQueries({ queryKey: ["dojos"] }));
+    },
     sent: () =>
       runtime.runPromise(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),

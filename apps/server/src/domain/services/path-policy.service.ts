@@ -1,8 +1,10 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { Option } from "effect";
 
 export type PathDecision = "allow" | "deny";
 
-const readTools = new Set(["Read", "Glob", "Grep"]);
+/** The tools that only read, which may reach anywhere inside the Dojo. */
+export const readTools: ReadonlySet<string> = new Set(["Read", "Glob", "Grep"]);
 
 /**
  * Whether a tool may touch a path: reads anywhere inside the Dojo, writes inside it except under
@@ -15,15 +17,19 @@ export const decide = (input: {
   readonly path: string | undefined;
 }): PathDecision => {
   if (input.path === undefined) return "allow";
-  const inside = relative(input.root, resolve(input.root, input.path));
-  if (escapes(inside)) return "deny";
-  if (readTools.has(input.tool)) return "allow";
-  return isAppOwned(inside) ? "deny" : "allow";
+  return Option.match(insideDojo(input.root, input.path), {
+    onNone: () => "deny",
+    onSome: (inside) => (readTools.has(input.tool) || !isAppOwned(inside) ? "allow" : "deny"),
+  });
 };
 
-function escapes(inside: string): boolean {
-  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
-}
+/** `path` relative to the Dojo's `root`, or `None` when it falls outside; resolves only `.` and `..`. */
+export const insideDojo = (root: string, path: string): Option.Option<string> => {
+  const inside = relative(root, resolve(root, path));
+  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)
+    ? Option.none()
+    : Option.some(inside);
+};
 
 // macOS volumes are case-insensitive, so `.DOJO` is the same folder.
 function isAppOwned(inside: string): boolean {

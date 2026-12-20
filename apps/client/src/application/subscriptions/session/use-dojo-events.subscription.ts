@@ -1,5 +1,5 @@
 import * as Api from "@dojo/api-schema";
-import type { DojoId, Turn } from "@dojo/api-schema";
+import type { DojoId } from "@dojo/api-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -20,12 +20,18 @@ export function useDojoEvents(dojoId: DojoId | null) {
     let pending: Array<TranscriptEvent> = [];
     let frame: number | null = null;
 
-    const syncTurn = (turn: Turn) =>
-      queryClient.setQueryData<ReadonlyArray<Dojo>>(["dojos"], (dojos) =>
-        dojos?.some((dojo) => dojo.id === dojoId && dojo.turn !== turn)
-          ? dojos.map((dojo) => (dojo.id === dojoId ? new Dojo({ ...dojo, turn }) : dojo))
-          : dojos,
+    // The transcript is the source of the turn while subscribed, so the list copies it after every
+    // reload of either. Writing only on a difference keeps the list's own update from looping.
+    const syncTurn = () => {
+      const turn = queryClient.getQueryData<Transcript>(key)?.turn;
+      const dojos = queryClient.getQueryData<ReadonlyArray<Dojo>>(["dojos"]);
+      if (turn === undefined || !dojos?.some((dojo) => dojo.id === dojoId && dojo.turn !== turn))
+        return;
+      queryClient.setQueryData(
+        ["dojos"],
+        dojos.map((dojo) => (dojo.id === dojoId ? new Dojo({ ...dojo, turn }) : dojo)),
       );
+    };
 
     const flush = () => {
       if (frame !== null) cancelAnimationFrame(frame);
@@ -54,12 +60,12 @@ export function useDojoEvents(dojoId: DojoId | null) {
       ),
     );
 
-    // Events that came while the snapshot was in flight apply once it lands.
     const unsubscribeCache = queryClient.getQueryCache().subscribe((cacheEvent) => {
-      if (cacheEvent.type !== "updated" || cacheEvent.query.queryHash !== hashOf(key)) return;
-      if (pending.length > 0) flush();
-      const transcript = queryClient.getQueryData<Transcript>(key);
-      if (transcript !== undefined) syncTurn(transcript.turn);
+      if (cacheEvent.type !== "updated") return;
+      const hash = cacheEvent.query.queryHash;
+      // Events that came while the snapshot was in flight apply once it lands.
+      if (hash === hashOf(key) && pending.length > 0) flush();
+      if (hash === hashOf(key) || hash === hashOf(["dojos"])) syncTurn();
     });
 
     return () => {

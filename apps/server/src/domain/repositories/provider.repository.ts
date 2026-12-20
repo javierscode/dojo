@@ -1,3 +1,4 @@
+import { ActivityStatus } from "@dojo/api-schema";
 import { Context, type Effect, type Option, Schema, type Scope, type Stream } from "effect";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
@@ -31,7 +32,7 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
   toolUseId: Schema.String,
   tool: Schema.String,
   input: Schema.Record(Schema.String, Schema.Unknown),
-  status: Schema.Literals(["running", "done", "failed"]),
+  status: ActivityStatus,
 });
 export type ToolActivity = typeof ToolActivity.Type;
 

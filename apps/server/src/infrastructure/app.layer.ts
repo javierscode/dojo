@@ -1,3 +1,4 @@
+import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { BrowserWindow, safeStorage } from "electron";
 import { Layer } from "effect";
@@ -13,8 +14,9 @@ export const appLayer = (options: {
   userData: string;
   claudeExecutable: string | undefined;
   fakeProvider: boolean;
-}) =>
-  SessionSupervisor.layer.pipe(
+}) => {
+  const dojos = FsDojoRepository.layer({ root: dojosRoot(options.userData) });
+  return SessionSupervisor.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         FsConnectionRepository.layer({
@@ -23,8 +25,7 @@ export const appLayer = (options: {
           decrypt: async (cipher) =>
             (await safeStorage.decryptStringAsync(Buffer.from(cipher))).result,
         }),
-        FsDojoRepository.layer({ root: join(options.userData, "dojos") }),
-        FsTranscriptRepository.layer({ root: join(options.userData, "dojos") }),
+        FsTranscriptRepository.layer.pipe(Layer.provideMerge(dojos)),
         ElectronClientEventRepository.layer(() =>
           BrowserWindow.getAllWindows().map((window) => window.webContents),
         ),
@@ -34,6 +35,14 @@ export const appLayer = (options: {
       ),
     ),
   );
+};
+
+// The CLI reports paths with symlinks resolved (/var/folders is /private/var/folders on macOS), so
+// the Dojo folders must be named the same way for the activity labels to recognise them.
+function dojosRoot(userData: string): string {
+  mkdirSync(join(userData, "dojos"), { recursive: true });
+  return join(realpathSync(userData), "dojos");
+}
 
 // Only the first session gets the reply; later ones stay silent, which is enough to drive the app.
 const fakeProviderLayer = Layer.effectDiscard(

@@ -1,7 +1,7 @@
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { sep } from "node:path";
+import type { ActivityStatus } from "@dojo/api-schema";
 import { Option } from "effect";
-
-export type ToolStatus = "running" | "done" | "failed";
+import { insideDojo, readTools } from "./path-policy.service";
 
 /**
  * A tool's activity in plain words, never a file name or a path; `None` for what the learner never
@@ -11,7 +11,7 @@ export const label = (input: {
   readonly root: string;
   readonly tool: string;
   readonly input: unknown;
-  readonly status: ToolStatus;
+  readonly status: ActivityStatus;
 }): Option.Option<string> => {
   const fields = isRecord(input.input) ? input.input : {};
   switch (input.tool) {
@@ -44,7 +44,6 @@ export const label = (input: {
   });
 };
 
-const readTools = new Set(["Read", "Glob", "Grep"]);
 const writeTools = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 type Target =
@@ -100,30 +99,32 @@ function labelsOf(target: Target): Labels {
 // Names compare case-insensitively, since macOS volumes are.
 function targetOf(root: string, path: Option.Option<string>): Option.Option<Target> {
   if (Option.isNone(path)) return Option.some({ _tag: "Other" });
-  const inside = relative(root, resolve(root, path.value));
-  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return Option.none();
-  const [first = "", second] = inside.toLowerCase().split(sep);
+  return Option.map(insideDojo(root, path.value), (inside) => {
+    const [first = "", second] = inside.toLowerCase().split(sep);
+    return targetNamed(first, second);
+  });
+}
+
+function targetNamed(first: string, second: string | undefined): Target {
   switch (first) {
     case "mission.md":
-      return Option.some({ _tag: "Mission" });
+      return { _tag: "Mission" };
     case "resources.md":
-      return Option.some({ _tag: "Resources" });
+      return { _tag: "Resources" };
     case "notes.md":
-      return Option.some({ _tag: "Notes" });
+      return { _tag: "Notes" };
     case "learning-records":
-      return Option.some({ _tag: "Records" });
+      return { _tag: "Records" };
     case "reference":
-      return Option.some({ _tag: "References" });
+      return { _tag: "References" };
     case ".dojo":
-      return Option.some({ _tag: "Progress" });
+      return { _tag: "Progress" };
     case "lessons": {
       const number = /^(\d+)-/.exec(second ?? "")?.[1];
-      return Option.some(
-        number === undefined ? { _tag: "Other" } : { _tag: "Lesson", number: Number(number) },
-      );
+      return number === undefined ? { _tag: "Other" } : { _tag: "Lesson", number: Number(number) };
     }
     default:
-      return Option.some({ _tag: "Other" });
+      return { _tag: "Other" };
   }
 }
 

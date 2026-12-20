@@ -8,12 +8,11 @@ import * as TranscriptEntryMother from "../../../domain/entities/transcript-entr
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import * as FsDojoRepository from "../dojo/fs-dojo.repository";
 import { layer } from "./fs-transcript.repository";
 import { transcriptRepositoryConformance } from "./transcript.repository.conformance";
 
-transcriptRepositoryConformance(
-  Layer.unwrap(Effect.map(temporaryFolder(), (folder) => layer({ root: folder }))),
-);
+transcriptRepositoryConformance(Layer.unwrap(Effect.map(temporaryFolder(), transcriptsIn)));
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const SESSION = SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e");
@@ -24,9 +23,7 @@ describe("FsTranscriptRepository", () => {
       Effect.gen(function* () {
         // Given
         const folder = yield* temporaryFolder();
-        const transcripts = yield* TranscriptRepository.pipe(
-          Effect.provide(layer({ root: folder })),
-        );
+        const transcripts = yield* TranscriptRepository.pipe(Effect.provide(transcriptsIn(folder)));
 
         // When
         yield* transcripts.append(
@@ -73,12 +70,12 @@ describe("FsTranscriptRepository", () => {
         const entry = TranscriptEntryMother.create({ seq: Seq.make(1) });
         yield* TranscriptRepository.use((transcripts) =>
           transcripts.append(RUST, SESSION, entry),
-        ).pipe(Effect.provide(layer({ root: folder })));
+        ).pipe(Effect.provide(transcriptsIn(folder)));
 
         // When
         const entries = yield* TranscriptRepository.use((transcripts) =>
           transcripts.read(RUST, SESSION),
-        ).pipe(Effect.provide(layer({ root: folder })));
+        ).pipe(Effect.provide(transcriptsIn(folder)));
 
         // Then
         expect(entries).toEqual([entry]);
@@ -91,9 +88,7 @@ describe("FsTranscriptRepository", () => {
       Effect.gen(function* () {
         // Given
         const folder = yield* temporaryFolder();
-        const transcripts = yield* TranscriptRepository.pipe(
-          Effect.provide(layer({ root: folder })),
-        );
+        const transcripts = yield* TranscriptRepository.pipe(Effect.provide(transcriptsIn(folder)));
         const entry = TranscriptEntryMother.create({ seq: Seq.make(1) });
         yield* transcripts.append(RUST, SESSION, entry);
         yield* Effect.promise(() =>
@@ -112,6 +107,10 @@ describe("FsTranscriptRepository", () => {
     );
   });
 });
+
+function transcriptsIn(folder: string) {
+  return layer.pipe(Layer.provide(FsDojoRepository.layer({ root: folder })));
+}
 
 function temporaryFolder() {
   return Effect.acquireRelease(

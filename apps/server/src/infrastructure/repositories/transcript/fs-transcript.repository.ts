@@ -4,16 +4,18 @@ import type { DojoId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema } from "effect";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import type { SessionId } from "../../../domain/value-objects/session-id.vo";
 
-/** Each session's transcript is `<root>/<dojoId>/.dojo/sessions/<sessionId>.jsonl`. */
-export const layer = (options: { root: string }) => {
-  const file = (dojoId: DojoId, sessionId: SessionId) =>
-    join(options.root, dojoId, ".dojo", "sessions", `${sessionId}.jsonl`);
-  return Layer.succeed(
-    TranscriptRepository,
-    TranscriptRepository.of({
+/** Each session's transcript is `.dojo/sessions/<sessionId>.jsonl` in its Dojo's folder. */
+export const layer = Layer.effect(
+  TranscriptRepository,
+  Effect.gen(function* () {
+    const dojos = yield* DojoRepository;
+    const file = (dojoId: DojoId, sessionId: SessionId) =>
+      join(dojos.folder(dojoId), ".dojo", "sessions", `${sessionId}.jsonl`);
+    return TranscriptRepository.of({
       append: (dojoId, sessionId, entry) =>
         encodeLine(entry).pipe(
           Effect.flatMap((line) => appendLine(file(dojoId, sessionId), line)),
@@ -28,9 +30,9 @@ export const layer = (options: { root: string }) => {
           ),
           Effect.mapError(toInfrastructureException),
         ),
-    }),
-  );
-};
+    });
+  }),
+);
 
 const TranscriptLine = Schema.fromJsonString(Schema.toCodecJson(TranscriptEntry));
 

@@ -32,7 +32,7 @@ import {
   ToolActivity,
   TurnEnded,
 } from "../../../domain/repositories/provider.repository";
-import { decide } from "../../../domain/services/path-policy.service";
+import { decide, readTools } from "../../../domain/services/path-policy.service";
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
@@ -219,8 +219,6 @@ const PathFields = Schema.Struct({
   path: Schema.optional(Schema.String),
   pattern: Schema.optional(Schema.String),
 });
-
-const readTools = new Set(["Read", "Glob", "Grep"]);
 
 // The CLI reports and writes paths with symlinks resolved (/private/tmp for /tmp), so both the
 // folder and each target are resolved before the policy compares them. Anything the hook cannot

@@ -5,7 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
 import { SessionRepository } from "../../../domain/repositories/session.repository";
-import { type Invoke, layer } from "./ipc-session.repository";
+import type { Invoke } from "../../ipc-transport";
+import { layer } from "./ipc-session.repository";
 import { type MainState, sessionRepositoryConformance } from "./session.repository.conformance";
 
 sessionRepositoryConformance((main: MainState) => layer(stubMain(main)));
