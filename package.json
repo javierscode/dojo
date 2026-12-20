@@ -1,0 +1,48 @@
+{
+  "name": "dojo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "effect-tsgo tsc -b",
+    "lint": "oxlint",
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "smoke": "npm run build && playwright test",
+    "package": "npm run build && electron-builder --mac dir"
+  },
+  "devDependencies": {
+    "@base-ui/react": "~1.10.0",
+    "@effect/tsgo": "~0.79.0",
+    "@effect/vitest": "^4.2.1",
+    "@playwright/test": "~1.66.1",
+    "@tailwindcss/vite": "~4.3.5",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/router-plugin": "^1.170.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "effect": "~4.2.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.1",
+    "electron-vite": "^6.0.0",
+    "happy-dom": "^21.0.4",
+    "oxfmt": "0.83.0",
+    "oxlint": "^1.98.0",
+    "react": "^19.1.10",
+    "react-dom": "^19.1.10",
+    "shadcn": "~4.24.1",
+    "tailwindcss": "~4.3.5",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
