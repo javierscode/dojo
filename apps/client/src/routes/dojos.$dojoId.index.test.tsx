@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, ModelId, Seq } from "@dojo/api-schema";
+import { DojoId, ModelId, QueuedMessageId, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -41,6 +41,7 @@ const ASKED = new Transcript({
   seq: Seq.make(4),
   turn: "learner",
   items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+  queued: [],
 });
 
 describe("InterviewPage", () => {
@@ -51,7 +52,9 @@ describe("InterviewPage", () => {
         dojos: [
           new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
 
       // When
@@ -99,7 +102,9 @@ describe("InterviewPage", () => {
         dojos: [
           new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
 
@@ -189,7 +194,9 @@ describe("InterviewPage", () => {
         dojos: [
           new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await focusedComposer();
       emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(1), turn: "learner" });
@@ -220,7 +227,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
 
@@ -236,7 +245,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
       emit(searched(1, "running"));
@@ -253,7 +264,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
       emit(searched(1, "running"));
@@ -272,7 +285,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
 
@@ -306,6 +321,7 @@ describe("InterviewPage", () => {
                 { kind: "activity", id: "t1", label: "Resources saved", status: "done" },
                 { kind: "message", role: "tutor", text: "He reunido cinco recursos." },
               ],
+              queued: [],
             }),
           ],
         ],
@@ -360,13 +376,13 @@ describe("InterviewPage", () => {
       await waitFor(() => expect(pageState().status).toEqual("Tutor is working"));
       expect({
         ...pageState(),
-        send: screen.getByRole("button", { name: "Send" }).hasAttribute("disabled"),
+        stop: screen.queryByRole("button", { name: "Stop" }) !== null,
       }).toEqual({
         thread: ["Hola, ¿para qué?", "Para un ESP32"],
         status: "Tutor is working",
         switcher: ["Planning, tutor is working"],
         spinner: true,
-        send: true,
+        stop: true,
       });
     });
   });
@@ -518,6 +534,160 @@ describe("InterviewPage", () => {
       expect(menuState(menu).working).toEqual(true);
     });
   });
+  describe("given the tutor is working", () => {
+    it("should queue a message sent meanwhile, with a delete button", async () => {
+      // Given
+      const { user, sent } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.keyboard("a{Enter}");
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+      await user.hover(screen.getByRole("button", { name: "Delete" }));
+      expect({
+        sent: await sent(),
+        thread: threadTexts(),
+        queued: queuedMessages(),
+        tooltip: (await screen.findByText("Delete", { selector: "[data-slot=tooltip-content]" }))
+          .textContent,
+      }).toEqual({
+        sent: [{ dojoId: RUST, message: [{ _tag: "Text", text: "a" }] }],
+        thread: ["Busco guías."],
+        queued: [{ text: "a", status: "Queued", deletable: true }],
+        tooltip: "Delete",
+      });
+    });
+
+    it("should turn the send button into Stop, naming ⌘. in its tooltip", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.hover(screen.getByRole("button", { name: "Stop" }));
+
+      // Then
+      const kbd = await screen.findByText("⌘.", { selector: "kbd" });
+      expect({
+        send: screen.queryByRole("button", { name: "Send" }) !== null,
+        tooltip: kbd.parentElement?.textContent,
+      }).toEqual({ send: false, tooltip: "Stop⌘." });
+    });
+
+    it("should stop the turn on ⌘.", async () => {
+      // Given
+      const { user, stops } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.keyboard("{Meta>}.{/Meta}");
+
+      // Then
+      await waitFor(async () => expect(await stops()).toEqual([RUST]));
+    });
+
+    it("should stop the turn from the Stop button", async () => {
+      // Given
+      const { user, stops } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.click(screen.getByRole("button", { name: "Stop" }));
+
+      // Then
+      await waitFor(async () => expect(await stops()).toEqual([RUST]));
+    });
+  });
+
+  describe("given a message queued", () => {
+    it("should remove it from the thread once deleted", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, QUEUED]],
+      });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      await user.click(screen.getByRole("button", { name: "Delete" }));
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+      expect(threadTexts()).toEqual(["Busco guías."]);
+    });
+
+    it("should show it as the learner's once it went", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), id: QUEUED_A.id, text: "a" });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+      emit({ _tag: "QueuedMessageSent", dojoId: RUST, seq: Seq.make(4), id: QUEUED_A.id });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(5), turn: "tutor" });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+      expect(threadTexts()).toEqual(["Busco guías.", "a"]);
+    });
+
+    it("should drop it once main says it was deleted", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, QUEUED]],
+      });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      emit({ _tag: "QueuedMessageDeleted", dojoId: RUST, seq: Seq.make(3), id: QUEUED_A.id });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+    });
+  });
+});
+
+const WORKING_DOJO = new Dojo({
+  id: RUST,
+  name: "Rust para firmware",
+  phase: "planning",
+  turn: "tutor",
+});
+
+const WRITING = new Transcript({
+  seq: Seq.make(1),
+  turn: "tutor",
+  items: [{ kind: "message", role: "tutor", text: "Busco guías." }],
+  queued: [],
+});
+
+const QUEUED_A = { id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"), text: "a" };
+
+const QUEUED = new Transcript({
+  seq: Seq.make(2),
+  turn: "tutor",
+  items: [{ kind: "message", role: "tutor", text: "Busco guías." }],
+  queued: [QUEUED_A],
 });
 
 function onSonnetHigh(turn: "learner" | "tutor") {
@@ -532,7 +702,9 @@ function onSonnetHigh(turn: "learner" | "tutor") {
         effort: "high",
       }),
     ],
-    transcripts: [[RUST, new Transcript({ seq: Seq.make(4), turn, items: [] })]] as const,
+    transcripts: [
+      [RUST, new Transcript({ seq: Seq.make(4), turn, items: [], queued: [] })],
+    ] as const,
     models: [SONNET, HAIKU],
   };
 }
@@ -641,6 +813,10 @@ function renderAt(
       runtime.runSync(
         InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.choices)),
       ),
+    stops: () =>
+      runtime.runPromise(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.stops)),
+      ),
   };
 }
 
@@ -685,6 +861,19 @@ function activityLines() {
       text: line.textContent,
       spinning: within(line).queryByRole("progressbar") !== null,
       ...(line.dataset.status === "failed" ? { muted: true } : {}),
+    }));
+}
+
+// Each queued message's text, its status, and whether it can still be deleted.
+function queuedMessages() {
+  const list = screen.queryByRole("list", { name: "Queued messages" });
+  if (list === null) return [];
+  return within(list)
+    .queryAllByRole("listitem")
+    .map((item) => ({
+      text: within(item).getByRole("article").textContent,
+      status: within(item).queryByText("Queued")?.textContent,
+      deletable: within(item).queryByRole("button", { name: "Delete" }) !== null,
     }));
 }
 

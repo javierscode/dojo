@@ -13,6 +13,7 @@ import {
 import Anthropic, { AuthenticationError } from "@anthropic-ai/sdk";
 import { type ApiKey, type ConnectionMethod, ModelId } from "@dojo/api-schema";
 import {
+  type Array,
   type Cause,
   Deferred,
   Effect,
@@ -35,6 +36,7 @@ import {
   SessionStarted,
   TextDelta,
   ToolActivity,
+  type TutorMessage,
   TurnEnded,
 } from "../../../domain/repositories/provider.repository";
 import { decide, readTools } from "../../../domain/services/path-policy.service";
@@ -47,7 +49,7 @@ export type StartQuery = (params: {
   prompt: AsyncIterable<SDKUserMessage>;
   options: Options;
 }) => AsyncIterable<SDKMessage> &
-  Pick<Query, "close" | "setModel" | "applyFlagSettings" | "supportedModels">;
+  Pick<Query, "close" | "interrupt" | "setModel" | "applyFlagSettings" | "supportedModels">;
 
 /**
  * Claude through Anthropic's API and the Claude Agent SDK.
@@ -141,11 +143,14 @@ const openSession = (
     return {
       nativeId: Deferred.await(nativeId),
       events: Stream.fromQueue(events),
-      send: (message) => Queue.offer(prompts, userMessage(message.text)).pipe(Effect.asVoid),
+      send: (messages) => Queue.offer(prompts, userMessage(messages)).pipe(Effect.asVoid),
       setModel: (model) => control(() => cli.setModel(model)),
       // Null clears the flag-tier level, which puts the model back on its own default.
       setEffort: (effort) =>
         control(() => cli.applyFlagSettings({ effortLevel: Option.getOrNull(effort) })),
+      interrupt: control(async () => {
+        await cli.interrupt();
+      }),
     };
   });
 
@@ -186,8 +191,13 @@ function credentialsEnv(credentials: Credentials): Record<string, string | undef
     : env;
 }
 
-function userMessage(text: string): SDKUserMessage {
-  return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+// The CLI runs each SDKUserMessage as a turn of its own, so the messages of one turn share one.
+function userMessage(messages: Array.NonEmptyReadonlyArray<TutorMessage>): SDKUserMessage {
+  const content =
+    messages.length === 1
+      ? messages[0].text
+      : messages.map((message) => ({ type: "text" as const, text: message.text }));
+  return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
 }
 
 const ToolInput = Schema.Record(Schema.String, Schema.Unknown);

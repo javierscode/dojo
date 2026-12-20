@@ -1,4 +1,4 @@
-import { ActivityStatus, Seq, Turn } from "@dojo/api-schema";
+import { ActivityStatus, QueuedMessageId, Seq, Turn } from "@dojo/api-schema";
 import { Schema } from "effect";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
 
@@ -13,12 +13,24 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
   status: ActivityStatus,
 });
 
+export const MessageQueued = Schema.TaggedStruct("MessageQueued", {
+  id: QueuedMessageId,
+  text: Schema.String,
+});
+export const QueuedMessageSent = Schema.TaggedStruct("QueuedMessageSent", { id: QueuedMessageId });
+export const QueuedMessageDeleted = Schema.TaggedStruct("QueuedMessageDeleted", {
+  id: QueuedMessageId,
+});
+
 export const TranscriptEvent = Schema.Union([
   SessionStarted,
   LearnerMessage,
   TutorTextDelta,
   TurnChanged,
   ToolActivity,
+  MessageQueued,
+  QueuedMessageSent,
+  QueuedMessageDeleted,
 ]);
 export type TranscriptEvent = typeof TranscriptEvent.Type;
 

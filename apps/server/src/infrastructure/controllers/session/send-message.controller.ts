@@ -9,7 +9,14 @@ export const sendMessageController = (
 ): Effect.Effect<{ status: number; body: unknown }, never, DojoRepository | SessionSupervisor> =>
   decodeRequest(input).pipe(
     Effect.flatMap(sendMessage),
-    Effect.map((seq) => ({ status: 200, body: { seq } satisfies Api.SendMessageResponseDto })),
+    Effect.map((outcome) =>
+      outcome._tag === "Sent"
+        ? { status: 200, body: { seq: outcome.seq } satisfies Api.SendMessageResponseDto }
+        : {
+            status: 202,
+            body: { queued: { id: outcome.id } } satisfies Api.SendMessageQueuedResponseDto,
+          },
+    ),
     Effect.catchTags({
       SchemaError: () =>
         Effect.succeed({
@@ -20,11 +27,6 @@ export const sendMessageController = (
         Effect.succeed({
           status: 404,
           body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto,
-        }),
-      TutorStillWorkingException: () =>
-        Effect.succeed({
-          status: 409,
-          body: { _tag: "TutorStillWorking" } satisfies Api.TutorStillWorkingErrorDto,
         }),
       InfrastructureException: (error) =>
         Effect.logError("session.send failed", error.cause).pipe(

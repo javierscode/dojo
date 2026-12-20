@@ -1,4 +1,10 @@
-import { type DojoDto, DojoId, Seq } from "@dojo/api-schema";
+import {
+  type DojoDto,
+  DojoId,
+  QueuedMessageId,
+  type SendMessageQueuedResponseDto,
+  Seq,
+} from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
@@ -74,32 +80,77 @@ describe("sendMessageController", () => {
   });
 
   describe("given the tutor's turn is still open", () => {
-    it.effect("should fail to send, reaching neither the tutor nor the transcript", () =>
+    it.effect("should queue the message, keeping it from the tutor", () =>
       Effect.gen(function* () {
         // Given
         yield* TestClock.setTime(AT.epochMilliseconds);
         yield* connect();
-        yield* script([
-          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
-          { _tag: "TextDelta", text: "Hola" },
-        ]);
+        yield* script(OPEN_TURN);
         const dojoId = yield* createDojo("Rust para firmware");
         yield* publishedOnce(2);
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
 
         // Then
+        const id = queuedIdOf(response);
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        const clientEvents = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
         expect({
           response,
           received: (yield* provider.sessions).map((session) => session.received),
-          seqs: (yield* Ref.get(transcript.lines)).map((line) => line.entry.seq),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry),
+          pushed: (yield* Ref.get(clientEvents.published)).slice(2),
         }).toEqual({
-          response: { status: 409, body: { _tag: "TutorStillWorking" } },
+          response: { status: 202, body: { queued: { id } } },
           received: [[KICKOFF]],
-          seqs: [1, 2],
+          transcript: [
+            entry(1, { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }),
+            entry(2, { _tag: "TutorTextDelta", text: "Hola" }),
+            entry(3, { _tag: "MessageQueued", id, text: "Y en no_std?" }),
+          ],
+          pushed: [
+            {
+              topic: "dojo",
+              event: { _tag: "MessageQueued", dojoId, seq: 3, id, text: "Y en no_std?" },
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given two messages queued during the tutor's turn", () => {
+    it.effect("should send both, in order and as one turn, when the turn ends", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(OPEN_TURN);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const a = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+        const b = queuedIdOf(yield* sendMessageController({ dojoId, text: "b" }));
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(8);
+
+        // Then
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          received: (yield* provider.sessions).map((session) => session.received),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry).slice(4),
+        }).toEqual({
+          received: [[KICKOFF, { text: "a" }, { text: "b" }]],
+          transcript: [
+            entry(5, { _tag: "TurnChanged", turn: "learner" }),
+            entry(6, { _tag: "QueuedMessageSent", id: a }),
+            entry(7, { _tag: "QueuedMessageSent", id: b }),
+            entry(8, { _tag: "TurnChanged", turn: "tutor" }),
+          ],
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -136,6 +187,20 @@ describe("sendMessageController", () => {
     );
   });
 });
+
+// The tutor's first reply, still being written.
+const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
+  { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+  { _tag: "TextDelta", text: "Hola" },
+];
+
+// The id main gave a queued message, or a stand-in when it queued none.
+function queuedIdOf(response: { body: unknown }) {
+  return (
+    (response.body as Partial<SendMessageQueuedResponseDto>).queued?.id ??
+    QueuedMessageId.make("00000000-0000-4000-8000-000000000000")
+  );
+}
 
 function fakes() {
   return SessionSupervisor.layer.pipe(

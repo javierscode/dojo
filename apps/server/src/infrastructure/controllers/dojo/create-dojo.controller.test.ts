@@ -71,6 +71,7 @@ describe("createDojoController", () => {
                 },
               ],
               changes: [],
+              interrupted: false,
               closed: false,
             },
           ],

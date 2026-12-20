@@ -2,6 +2,10 @@ import * as Schema from "effect/Schema";
 import { Seq } from "../../value-objects/seq.vo";
 import { Turn } from "../../value-objects/turn.vo";
 import type { LearnerMessageDto } from "./learner-message.dto";
+import type { MessageQueuedDto } from "./message-queued.dto";
+import type { QueuedMessageDeletedDto } from "./queued-message-deleted.dto";
+import { QueuedMessageDto } from "./queued-message.dto";
+import type { QueuedMessageSentDto } from "./queued-message-sent.dto";
 import type { SessionStartedDto } from "./session-started.dto";
 import type { ToolActivityChangedDto } from "./tool-activity-changed.dto";
 import { TranscriptActivityDto } from "./transcript-activity.dto";
@@ -9,45 +13,75 @@ import { TranscriptMessageDto } from "./transcript-message.dto";
 import type { TurnChangedDto } from "./turn-changed.dto";
 import type { TutorTextDeltaDto } from "./tutor-text-delta.dto";
 
-/** The conversation as of `seq`, so the client can drop pushed events it already holds. */
+/**
+ * The conversation as of `seq`, so the client can drop pushed events it already holds. `queued`
+ * holds what waits for the tutor's turn to end, in the order sent.
+ */
 export const TranscriptDto = Schema.Struct({
   seq: Seq,
   turn: Turn,
   items: Schema.Array(Schema.Union([TranscriptMessageDto, TranscriptActivityDto])),
+  queued: Schema.Array(QueuedMessageDto),
 });
 export type TranscriptDto = typeof TranscriptDto.Type;
 
-/** A Dojo event as the transcript's items read it, whichever Dojo and `seq` it carries. */
-export type TranscriptItemsEvent =
+export type Conversation = Pick<TranscriptDto, "items" | "queued">;
+
+/** A Dojo event as the conversation reads it, whichever Dojo and `seq` it carries. */
+export type ConversationEvent =
   | Omit<SessionStartedDto, "dojoId" | "seq">
   | Omit<LearnerMessageDto, "dojoId" | "seq">
   | Omit<TutorTextDeltaDto, "dojoId" | "seq">
   | Omit<TurnChangedDto, "dojoId" | "seq">
-  | Omit<ToolActivityChangedDto, "dojoId" | "seq">;
+  | Omit<ToolActivityChangedDto, "dojoId" | "seq">
+  | Omit<MessageQueuedDto, "dojoId" | "seq">
+  | Omit<QueuedMessageSentDto, "dojoId" | "seq">
+  | Omit<QueuedMessageDeletedDto, "dojoId" | "seq">;
 
 /**
- * The items after `event`, the same array when it changes none. Main folds its stored events and
- * the client the pushed ones through this, so both read the conversation alike.
+ * The conversation after `event`, the same object when it changes nothing. Main folds its stored
+ * events and the client the pushed ones through this, so both read the conversation alike.
  */
-export function applyToTranscriptItems(
-  items: TranscriptDto["items"],
-  event: TranscriptItemsEvent,
-): TranscriptDto["items"] {
+export function applyToConversation(
+  conversation: Conversation,
+  event: ConversationEvent,
+): Conversation {
+  const { items, queued } = conversation;
   switch (event._tag) {
     case "SessionStarted":
     case "TurnChanged":
-      return items;
+      return conversation;
     case "LearnerMessage":
-      return [...items, { kind: "message", role: "learner", text: event.text }];
+      return {
+        items: [...items, { kind: "message", role: "learner", text: event.text }],
+        queued,
+      };
     case "TutorTextDelta":
-      return withTutorText(items, event.text);
+      return { items: withTutorText(items, event.text), queued };
     case "ToolActivityChanged":
-      return withActivity(items, {
-        kind: "activity",
-        id: event.id,
-        label: event.label,
-        status: event.status,
-      });
+      return {
+        items: withActivity(items, {
+          kind: "activity",
+          id: event.id,
+          label: event.label,
+          status: event.status,
+        }),
+        queued,
+      };
+    case "MessageQueued":
+      return { items, queued: [...queued, { id: event.id, text: event.text }] };
+    case "QueuedMessageSent": {
+      const sent = queued.find((message) => message.id === event.id);
+      if (sent === undefined) return conversation;
+      return {
+        items: [...items, { kind: "message", role: "learner", text: sent.text }],
+        queued: queued.filter((message) => message !== sent),
+      };
+    }
+    case "QueuedMessageDeleted":
+      return queued.some((message) => message.id === event.id)
+        ? { items, queued: queued.filter((message) => message.id !== event.id) }
+        : conversation;
   }
 }
 

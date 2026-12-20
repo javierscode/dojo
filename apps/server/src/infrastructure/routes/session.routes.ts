@@ -2,8 +2,10 @@ import type { ManagedRuntime } from "effect";
 import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
 import type { TranscriptRepository } from "../../domain/repositories/transcript.repository";
+import { deleteQueuedMessageController } from "../controllers/session/delete-queued-message.controller";
 import { getTranscriptController } from "../controllers/session/get-transcript.controller";
 import { sendMessageController } from "../controllers/session/send-message.controller";
+import { stopTurnController } from "../controllers/session/stop-turn.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerSessionRoutes = (
@@ -17,4 +19,8 @@ export const registerSessionRoutes = (
   registry.register("session.getTranscript", (body) =>
     runtime.runPromise(getTranscriptController(body)),
   );
+  registry.register("session.deleteQueued", (body) =>
+    runtime.runPromise(deleteQueuedMessageController(body)),
+  );
+  registry.register("session.stop", (body) => runtime.runPromise(stopTurnController(body)));
 };

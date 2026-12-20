@@ -57,7 +57,7 @@ describe("InMemoryProviderRepository", () => {
 
         // When
         const session = yield* provider.open(spec).pipe(Scope.provide(scope));
-        yield* session.send({ text: "ping" });
+        yield* session.send([{ text: "ping" }]);
         const events = yield* session.events.pipe(Stream.take(3), Stream.runCollect);
         const whileOpen = yield* store.sessions;
         yield* Scope.close(scope, Exit.void);
@@ -65,8 +65,12 @@ describe("InMemoryProviderRepository", () => {
         // Then
         expect({ events, whileOpen, afterClose: yield* store.sessions }).toEqual({
           events: pong,
-          whileOpen: [{ spec, received: [{ text: "ping" }], changes: [], closed: false }],
-          afterClose: [{ spec, received: [{ text: "ping" }], changes: [], closed: true }],
+          whileOpen: [
+            { spec, received: [{ text: "ping" }], changes: [], interrupted: false, closed: false },
+          ],
+          afterClose: [
+            { spec, received: [{ text: "ping" }], changes: [], interrupted: false, closed: true },
+          ],
         });
       }).pipe(Effect.provide(layer)),
     );
@@ -92,6 +96,71 @@ describe("InMemoryProviderRepository", () => {
 
         // Then
         expect(played).toEqual([pong, second]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+  });
+
+  describe("given events emitted after the session opened", () => {
+    it.effect("should play them after its script", () =>
+      Effect.gen(function* () {
+        // Given
+        const store = yield* InMemoryProviderStore;
+        const provider = yield* ProviderRepository;
+        yield* store.script([SessionStarted.make({ nativeId: SessionNativeId.make("n1") })]);
+        const session = yield* provider.open(spec);
+
+        // When
+        yield* store.emit([TurnEnded.make({ reason: "completed" })]);
+        const events = yield* session.events.pipe(Stream.take(2), Stream.runCollect);
+
+        // Then
+        expect(events).toEqual([
+          { _tag: "SessionStarted", nativeId: "n1" },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+  });
+
+  describe("given two messages sent together", () => {
+    it.effect("should record each, in order", () =>
+      Effect.gen(function* () {
+        // Given
+        const store = yield* InMemoryProviderStore;
+        const provider = yield* ProviderRepository;
+        const session = yield* provider.open(spec);
+
+        // When
+        yield* session.send([{ text: "a" }, { text: "b" }]);
+
+        // Then
+        expect((yield* store.sessions).map((session) => session.received)).toEqual([
+          [{ text: "a" }, { text: "b" }],
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+  });
+
+  describe("given an interrupt during a turn", () => {
+    it.effect("should cut what it had not emitted, end the turn as interrupted and record it", () =>
+      Effect.gen(function* () {
+        // Given
+        const store = yield* InMemoryProviderStore;
+        const provider = yield* ProviderRepository;
+        yield* store.script(pong);
+        const session = yield* provider.open(spec);
+        const before = yield* session.events.pipe(Stream.take(2), Stream.runCollect);
+
+        // When
+        yield* session.interrupt;
+        const after = yield* session.events.pipe(Stream.take(1), Stream.runCollect);
+
+        // Then
+        expect({ before, after, sessions: yield* store.sessions }).toEqual({
+          before: pong.slice(0, 2),
+          after: [{ _tag: "TurnEnded", reason: "interrupted" }],
+          sessions: [{ spec, received: [], changes: [], interrupted: true, closed: false }],
+        });
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
   });

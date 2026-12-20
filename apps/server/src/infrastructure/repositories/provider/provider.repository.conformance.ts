@@ -85,7 +85,7 @@ export const providerRepositoryConformance = (
             });
 
             // When
-            yield* session.send({ text: "Reply with the single word: pong" });
+            yield* session.send([{ text: "Reply with the single word: pong" }]);
             const events = yield* session.events.pipe(
               Stream.takeUntil((event) => event._tag === "TurnEnded"),
               Stream.runCollect,
@@ -106,6 +106,40 @@ export const providerRepositoryConformance = (
               repliedPong: true,
               last: { _tag: "TurnEnded", reason: "completed" },
             });
+          }).pipe(Effect.scoped, Effect.provide(layer)),
+        60_000,
+      );
+
+      it.effect(
+        "should end a turn it interrupts as interrupted",
+        () =>
+          Effect.gen(function* () {
+            // Given
+            const provider = yield* ProviderRepository;
+            const cwd = yield* temporaryFolder;
+            const session = yield* provider.open({
+              cwd,
+              credentials: { method: "claude-code" },
+              systemPrompt: "You are a terse assistant.",
+              model: Option.some(ModelId.make("claude-haiku-5-5")),
+              effort: Option.none(),
+              resume: Option.none(),
+            });
+            yield* session.send([{ text: "Count from 1 to 300, one number per line." }]);
+            yield* session.events.pipe(
+              Stream.takeUntil((event) => event._tag === "TextDelta"),
+              Stream.runDrain,
+            );
+
+            // When
+            yield* session.interrupt;
+            const events = yield* session.events.pipe(
+              Stream.takeUntil((event) => event._tag === "TurnEnded"),
+              Stream.runCollect,
+            );
+
+            // Then
+            expect(events.at(-1)).toEqual({ _tag: "TurnEnded", reason: "interrupted" });
           }).pipe(Effect.scoped, Effect.provide(layer)),
         60_000,
       );

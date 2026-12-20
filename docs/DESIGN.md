@@ -103,8 +103,8 @@ A new role, `application/supervisors/<agg>/<name>.supervisor.ts`. Dojo has one: 
   - publishes the result through `ClientEventRepository`.
 - **Calls.** Use cases call the supervisor as they call a port. The supervisor calls ports and domain services, never a use case.
 - **The rules it holds:**
-  - The queue goes to the tutor when its turn ends.
-  - Stop interrupts the turn, and the next queued message goes at once.
+  - The queue goes to the tutor when its turn ends, as one user message: one turn.
+  - Stop interrupts the turn, and the queue goes at once.
   - `startNextLesson` fails with `TutorStillWorkingException` during the tutor's turn.
   - Archiving closes the Dojo's scope, which stops the turn and the CLI.
 - **Quit.** Main asks the supervisor how many tutors are working and confirms with the learner. It then disposes the runtime, which closes every scope. Each session's finalizer appends "Stopped when Dojo quit" to its transcript when a turn was cut.
@@ -289,3 +289,4 @@ Libraries outside the handbook's stack, added with the learner:
   - The login brings its claude.ai connectors along as MCP tools (`mcp__claude_ai_…`), whatever `tools` and `settingSources` say. `strictMcpConfig: true` keeps them out, and so does `settings: { disableClaudeAiConnectors: true }`. The adapter passes `strictMcpConfig: true`, which still admits the servers in `mcpServers`.
   - The CLI resolves `cwd` through symlinks: a session opened in `/tmp/dojo-recording/dojo` reports `/private/tmp/dojo-recording/dojo`, and the agent writes under `/private/tmp`. The path policy resolves both sides before it compares them.
   - The login probe (plan 02) reads `initializationResult().account` from a session whose prompt never yields. Only `tokenSource: "none"` means no login, and a key in `env` wins over the login, so the key is dropped. It works from the packaged `Dojo.app` once the CLI is unpacked from the asar and passed as `pathToClaudeCodeExecutable`.
+- **User messages pushed back to back: one turn each.** A live probe (Haiku, `settingSources: []`) pushed two `SDKUserMessage`s into the streaming prompt at once, and the CLI answered each in its own turn, with a `result` apiece. Sending a queue that way would end the first turn while the tutor still answers the next, so the learner would get the turn and lose Stop. The adapter sends a queue as one `SDKUserMessage` whose content holds each message as its own text block, in order.

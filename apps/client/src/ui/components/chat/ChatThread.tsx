@@ -1,14 +1,19 @@
+import type { QueuedMessageId } from "@dojo/api-schema";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { ActivityLine } from "./ActivityLine";
+import { QueuedMessage } from "./QueuedMessage";
 import { TurnIndicator } from "./TurnIndicator";
 
-export type ChatThreadProps = { transcript: Transcript };
+export type ChatThreadProps = {
+  transcript: Transcript;
+  onDeleteQueued: (id: QueuedMessageId) => void;
+};
 
 /**
  * The conversation: the learner's messages as bubbles, the tutor's as plain text, and its tools as
- * quiet lines.
+ * quiet lines. Messages waiting for the tutor's turn to end follow it, below the spinner.
  */
-export function ChatThread({ transcript }: ChatThreadProps) {
+export function ChatThread({ transcript, onDeleteQueued }: ChatThreadProps) {
   return (
     <div className="flex flex-col gap-5">
       <div role="log" aria-label="Conversation" className="flex flex-col gap-5 leading-relaxed">
@@ -32,6 +37,17 @@ export function ChatThread({ transcript }: ChatThreadProps) {
         )}
       </div>
       <TurnIndicator turn={transcript.turn} />
+      {transcript.queued.length > 0 ? (
+        <ol aria-label="Queued messages" className="flex flex-col gap-3">
+          {transcript.queued.map((message) => (
+            <QueuedMessage
+              key={message.id}
+              message={message}
+              onDelete={() => onDeleteQueued(message.id)}
+            />
+          ))}
+        </ol>
+      ) : null}
     </div>
   );
 }

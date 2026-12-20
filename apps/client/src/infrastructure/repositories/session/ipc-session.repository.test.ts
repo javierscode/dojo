@@ -1,4 +1,4 @@
-import type * as Api from "@dojo/api-schema";
+import * as Api from "@dojo/api-schema";
 import { DojoId, Seq } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -110,35 +110,76 @@ function stubMain(main: MainState): Invoke {
   const transcripts = new Map<string, Api.TranscriptDto>(
     [...main.transcripts].map(([id, transcript]) => [
       id,
-      { seq: transcript.seq, turn: transcript.turn, items: transcript.items },
+      {
+        seq: transcript.seq,
+        turn: transcript.turn,
+        items: transcript.items,
+        queued: transcript.queued,
+      },
     ]),
   );
+  const dojoNotFound = {
+    status: 404,
+    body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto,
+  };
   return async (channel, body) => {
     switch (channel) {
       case "session.getTranscript": {
         const { dojoId } = body as Api.GetTranscriptRequestDto;
         const transcript = transcripts.get(dojoId);
-        return transcript === undefined
-          ? { status: 404, body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto }
-          : { status: 200, body: transcript };
+        return transcript === undefined ? dojoNotFound : { status: 200, body: transcript };
       }
       case "session.send": {
         const { dojoId, text } = body as Api.SendMessageRequestDto;
         const transcript = transcripts.get(dojoId);
-        if (transcript === undefined)
-          return { status: 404, body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto };
-        if (transcript.turn === "tutor")
+        if (transcript === undefined) return dojoNotFound;
+        if (transcript.turn === "tutor") {
+          const id = Api.QueuedMessageId.make(crypto.randomUUID());
+          transcripts.set(dojoId, {
+            ...transcript,
+            seq: Seq.make(transcript.seq + 1),
+            queued: [...transcript.queued, { id, text }],
+          });
           return {
-            status: 409,
-            body: { _tag: "TutorStillWorking" } satisfies Api.TutorStillWorkingErrorDto,
+            status: 202,
+            body: { queued: { id } } satisfies Api.SendMessageQueuedResponseDto,
           };
+        }
         const seq = Seq.make(transcript.seq + 2);
         transcripts.set(dojoId, {
+          ...transcript,
           seq,
           turn: "tutor",
           items: [...transcript.items, { kind: "message", role: "learner", text }],
         });
         return { status: 200, body: { seq } satisfies Api.SendMessageResponseDto };
+      }
+      case "session.deleteQueued": {
+        const { dojoId, id } = body as Api.DeleteQueuedMessageRequestDto;
+        const transcript = transcripts.get(dojoId);
+        if (transcript === undefined) return dojoNotFound;
+        if (!transcript.queued.some((message) => message.id === id))
+          return {
+            status: 409,
+            body: { _tag: "MessageAlreadySent" } satisfies Api.MessageAlreadySentErrorDto,
+          };
+        transcripts.set(dojoId, {
+          ...transcript,
+          seq: Seq.make(transcript.seq + 1),
+          queued: transcript.queued.filter((message) => message.id !== id),
+        });
+        return { status: 200, body: {} satisfies Api.DeleteQueuedMessageResponseDto };
+      }
+      case "session.stop": {
+        const { dojoId } = body as Api.StopTurnRequestDto;
+        const transcript = transcripts.get(dojoId);
+        if (transcript === undefined) return dojoNotFound;
+        return transcript.turn === "tutor"
+          ? { status: 200, body: {} satisfies Api.StopTurnResponseDto }
+          : {
+              status: 409,
+              body: { _tag: "TutorNotWorking" } satisfies Api.TutorNotWorkingErrorDto,
+            };
       }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };

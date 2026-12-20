@@ -2,7 +2,13 @@ import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Transcript } from "../../../domain/entities/transcript.entity";
-import { SessionRepository } from "../../../domain/repositories/session.repository";
+import { MessageAlreadySentException } from "../../../domain/exceptions/message-already-sent.exception";
+import { TutorNotWorkingException } from "../../../domain/exceptions/tutor-not-working.exception";
+import type { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import {
+  type SendOutcome,
+  SessionRepository,
+} from "../../../domain/repositories/session.repository";
 import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
 
 export const layer = (invoke: Invoke) =>
@@ -31,12 +37,50 @@ export const layer = (invoke: Invoke) =>
             text: Api.MessageText.make(input.message.map((segment) => segment.text).join("")),
           } satisfies Api.SendMessageRequestDto,
           { retry: false },
-        ).pipe(
+        ).pipe(Effect.flatMap(toSendOutcome)),
+      deleteQueued: (input) =>
+        send(invoke, "session.deleteQueued", {
+          dojoId: input.dojoId,
+          id: input.id,
+        } satisfies Api.DeleteQueuedMessageRequestDto).pipe(
           Effect.flatMap((response) =>
-            response.status === 200
-              ? decode(Api.SendMessageResponseDto, response.body).pipe(Effect.map((dto) => dto.seq))
-              : Effect.fail(unexpected(response)),
+            response.status === 409
+              ? decode(Api.MessageAlreadySentErrorDto, response.body).pipe(
+                  Effect.flatMap(() => Effect.fail(new MessageAlreadySentException())),
+                )
+              : toVoid(response),
+          ),
+        ),
+      stop: (dojoId) =>
+        send(invoke, "session.stop", { dojoId } satisfies Api.StopTurnRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 409
+              ? decode(Api.TutorNotWorkingErrorDto, response.body).pipe(
+                  Effect.flatMap(() => Effect.fail(new TutorNotWorkingException())),
+                )
+              : toVoid(response),
           ),
         ),
     }),
   );
+
+const toVoid = (response: { status: number; body: unknown }) =>
+  response.status === 200 ? Effect.void : Effect.fail(unexpected(response));
+
+const toSendOutcome = (response: {
+  status: number;
+  body: unknown;
+}): Effect.Effect<SendOutcome, InfrastructureException> => {
+  switch (response.status) {
+    case 200:
+      return decode(Api.SendMessageResponseDto, response.body).pipe(
+        Effect.map((dto) => ({ _tag: "Sent", seq: dto.seq })),
+      );
+    case 202:
+      return decode(Api.SendMessageQueuedResponseDto, response.body).pipe(
+        Effect.map((dto) => ({ _tag: "Queued", id: dto.queued.id })),
+      );
+    default:
+      return Effect.fail(unexpected(response));
+  }
+};

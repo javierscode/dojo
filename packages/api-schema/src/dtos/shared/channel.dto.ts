@@ -11,5 +11,7 @@ export const Channel = Schema.Literals([
   "dojo.setModelAndEffort",
   "session.send",
   "session.getTranscript",
+  "session.deleteQueued",
+  "session.stop",
 ]);
 export type Channel = typeof Channel.Type;

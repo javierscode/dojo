@@ -1,4 +1,4 @@
-import { ActivityStatus, applyToTranscriptItems, Seq, Turn } from "@dojo/api-schema";
+import { ActivityStatus, applyToConversation, QueuedMessageId, Seq, Turn } from "@dojo/api-schema";
 import * as Schema from "effect/Schema";
 
 export const TranscriptMessage = Schema.Struct({
@@ -19,6 +19,10 @@ export type TranscriptActivity = typeof TranscriptActivity.Type;
 export const TranscriptItem = Schema.Union([TranscriptMessage, TranscriptActivity]);
 export type TranscriptItem = typeof TranscriptItem.Type;
 
+/** A message waiting for the tutor's turn to end, which the learner can still delete. */
+export const QueuedMessage = Schema.Struct({ id: QueuedMessageId, text: Schema.String });
+export type QueuedMessage = typeof QueuedMessage.Type;
+
 /** An event pushed on the Dojo's topic, as the transcript applies it. */
 export type TranscriptEvent =
   | { readonly _tag: "SessionStarted"; readonly seq: Seq }
@@ -31,7 +35,15 @@ export type TranscriptEvent =
       readonly id: string;
       readonly label: string;
       readonly status: ActivityStatus;
-    };
+    }
+  | {
+      readonly _tag: "MessageQueued";
+      readonly seq: Seq;
+      readonly id: QueuedMessageId;
+      readonly text: string;
+    }
+  | { readonly _tag: "QueuedMessageSent"; readonly seq: Seq; readonly id: QueuedMessageId }
+  | { readonly _tag: "QueuedMessageDeleted"; readonly seq: Seq; readonly id: QueuedMessageId };
 
 /** The Dojo's conversation as of `seq`. */
 export class Transcript extends Schema.Class<Transcript, { readonly brand: unique symbol }>(
@@ -40,14 +52,17 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
   seq: Seq,
   turn: Turn,
   items: Schema.Array(TranscriptItem),
+  queued: Schema.Array(QueuedMessage),
 }) {
   /** The transcript after `event`, or this one when it already holds it. */
   apply(event: TranscriptEvent): Transcript {
     if (event.seq <= this.seq) return this;
+    const { items, queued } = applyToConversation(this, event);
     return new Transcript({
       seq: event.seq,
       turn: event._tag === "TurnChanged" ? event.turn : this.turn,
-      items: applyToTranscriptItems(this.items, event),
+      items,
+      queued,
     });
   }
 }

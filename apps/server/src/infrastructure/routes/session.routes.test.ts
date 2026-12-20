@@ -1,4 +1,4 @@
-import { DojoId } from "@dojo/api-schema";
+import { DojoId, type SendMessageQueuedResponseDto } from "@dojo/api-schema";
 import { Effect, Layer, ManagedRuntime, Option, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 import * as SessionSupervisor from "../../application/supervisors/session/session.supervisor";
@@ -24,7 +24,10 @@ describe("sessionRoutes", () => {
         .finally(() => runtime.dispose());
 
       // Then
-      expect(response).toEqual({ status: 200, body: { seq: 0, turn: "tutor", items: [] } });
+      expect(response).toEqual({
+        status: 200,
+        body: { seq: 0, turn: "tutor", items: [], queued: [] },
+      });
     });
 
     it("should reach sendMessageController on session.send", async () => {
@@ -37,7 +40,35 @@ describe("sessionRoutes", () => {
         .finally(() => runtime.dispose());
 
       // Then
-      expect(response).toEqual({ status: 409, body: { _tag: "TutorStillWorking" } });
+      expect(response).toEqual({ status: 202, body: { queued: { id: expect.any(String) } } });
+    });
+
+    it("should reach deleteQueuedMessageController on session.deleteQueued", async () => {
+      // Given
+      const { registry, runtime, dojoId } = await registered();
+      const sent = await registry.invoke("session.send", { dojoId, text: "Para un ESP32" });
+      const { id } = (sent.body as SendMessageQueuedResponseDto).queued;
+
+      // When
+      const response = await registry
+        .invoke("session.deleteQueued", { dojoId, id })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: {} });
+    });
+
+    it("should reach stopTurnController on session.stop", async () => {
+      // Given
+      const { registry, runtime, dojoId } = await registered();
+
+      // When
+      const response = await registry
+        .invoke("session.stop", { dojoId })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: {} });
     });
   });
 });

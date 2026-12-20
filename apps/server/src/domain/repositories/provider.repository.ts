@@ -1,5 +1,13 @@
 import { ActivityStatus, type Effort, type ModelId } from "@dojo/api-schema";
-import { Context, type Effect, type Option, Schema, type Scope, type Stream } from "effect";
+import {
+  type Array,
+  Context,
+  type Effect,
+  type Option,
+  Schema,
+  type Scope,
+  type Stream,
+} from "effect";
 import type { ModelInfo } from "../entities/model-info.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
@@ -49,13 +57,18 @@ export interface ProviderSession {
   readonly nativeId: Effect.Effect<SessionNativeId, InfrastructureException>;
   /** Single consumer: every event is delivered once. */
   readonly events: Stream.Stream<ProviderEvent, InfrastructureException>;
-  readonly send: (message: TutorMessage) => Effect.Effect<void, InfrastructureException>;
+  /** One call is one turn: the messages reach the provider together, in order. */
+  readonly send: (
+    messages: Array.NonEmptyReadonlyArray<TutorMessage>,
+  ) => Effect.Effect<void, InfrastructureException>;
   /** Applies from the tutor's next turn. */
   readonly setModel: (model: ModelId) => Effect.Effect<void, InfrastructureException>;
   /** Applies from the tutor's next turn; none goes back to the model's own level. */
   readonly setEffort: (
     effort: Option.Option<Effort>,
   ) => Effect.Effect<void, InfrastructureException>;
+  /** Stops the turn in progress, which then ends with `TurnEnded("interrupted")`. */
+  readonly interrupt: Effect.Effect<void, InfrastructureException>;
 }
 
 export class ProviderRepository extends Context.Service<

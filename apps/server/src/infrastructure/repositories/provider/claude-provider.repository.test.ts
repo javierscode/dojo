@@ -179,6 +179,23 @@ describe("ClaudeProviderRepository's session", () => {
     );
   });
 
+  describe("given a turn to stop", () => {
+    it.effect("should interrupt the CLI's query once", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        yield* session.interrupt;
+
+        // Then
+        expect(replay.calls.interrupts).toEqual(1);
+      }).pipe(Effect.scoped),
+    );
+  });
+
   describe("given a message to send", () => {
     it.effect("should feed it to the streaming prompt", () =>
       Effect.gen(function* () {
@@ -188,7 +205,7 @@ describe("ClaudeProviderRepository's session", () => {
         const session = yield* provider.open(spec({ cwd: "/d" }));
 
         // When
-        yield* session.send({ text: "hi" });
+        yield* session.send([{ text: "hi" }]);
 
         // Then
         const prompt = replay.calls.prompt?.[Symbol.asyncIterator]();
@@ -196,6 +213,35 @@ describe("ClaudeProviderRepository's session", () => {
         expect(first?.value).toEqual({
           type: "user",
           message: { role: "user", content: "hi" },
+          parent_tool_use_id: null,
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given two messages sent together", () => {
+    it.effect("should feed them as one user message, each its own block, in order", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        yield* session.send([{ text: "a" }, { text: "b" }]);
+
+        // Then
+        const prompt = replay.calls.prompt?.[Symbol.asyncIterator]();
+        const first = yield* Effect.promise(async () => prompt?.next());
+        expect(first?.value).toEqual({
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              { type: "text", text: "a" },
+              { type: "text", text: "b" },
+            ],
+          },
           parent_tool_use_id: null,
         });
       }).pipe(Effect.scoped),
@@ -656,6 +702,7 @@ interface Replay {
     options: Options | undefined;
     starts: number;
     closes: number;
+    interrupts: number;
     /** The control requests the session received, in order. */
     controls: Array<{ setModel: string | undefined } | { applyFlagSettings: unknown }>;
   };
@@ -670,6 +717,7 @@ function replayOf(scenario: string, models: ReadonlyArray<ModelInfo> = []): Repl
     options: undefined,
     starts: 0,
     closes: 0,
+    interrupts: 0,
     controls: [],
   };
   const start: StartQuery = ({ prompt, options }) => {
@@ -690,6 +738,9 @@ function replayOf(scenario: string, models: ReadonlyArray<ModelInfo> = []): Repl
         calls.closes += 1;
         closed = true;
         for (const wake of waiting.splice(0)) wake();
+      },
+      interrupt: async () => {
+        calls.interrupts += 1;
       },
       [Symbol.asyncIterator]: () => {
         let next = 0;

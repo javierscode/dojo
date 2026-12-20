@@ -46,14 +46,15 @@ function toTranscriptDto({ entries, turn }: TranscriptSnapshot): Api.TranscriptD
   return {
     seq: entries.at(-1)?.seq ?? Api.Seq.make(0),
     turn,
-    items: entries.reduce<Api.TranscriptDto["items"]>(
-      (items, { event }) => Api.applyToTranscriptItems(items, toItemsEvent(event)),
-      [],
+    ...entries.reduce<Api.Conversation>(
+      (conversation, { event }) =>
+        Api.applyToConversation(conversation, toConversationEvent(event)),
+      { items: [], queued: [] },
     ),
   };
 }
 
 // Main stores a tool's activity under the name the client receives it by.
-function toItemsEvent(event: TranscriptEvent): Api.TranscriptItemsEvent {
+function toConversationEvent(event: TranscriptEvent): Api.ConversationEvent {
   return event._tag === "ToolActivity" ? { ...event, _tag: "ToolActivityChanged" } : event;
 }
