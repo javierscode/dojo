@@ -1,7 +1,12 @@
+import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
 import { afterEach, describe, expect, it } from "vitest";
+import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import { routeTree } from "../routeTree.gen";
 
 const systemMatchMedia = window.matchMedia;
@@ -115,6 +120,12 @@ async function renderAt(path: string) {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
+    context: {
+      runtime: ManagedRuntime.make(
+        Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryServerEventRepository.layer),
+      ),
+      queryClient: new QueryClient(),
+    },
   });
   render(<RouterProvider router={router} />);
   await screen.findByRole("heading", { name: "What do you want to learn?" });

@@ -20,7 +20,11 @@
     "types": [],
     "plugins": [
       {
-        "name": "@effect/language-service"
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          // The handbook mandates @effect/vitest, which marks its whole API unstable.
+          "unstableApiUsage": "off"
+        }
       }
     ]
   }

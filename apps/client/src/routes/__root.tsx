@@ -1,23 +1,33 @@
 import { TooltipProvider } from "@dojo/ui/components/tooltip";
-import { createRootRoute, Outlet } from "@tanstack/react-router";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import { SelectiveProvider } from "react-selective-context";
+import { type AppRuntime, RuntimeProvider } from "../application/contexts/app/runtime.context";
 import { LayoutContext } from "../application/contexts/layout/layout.context";
 import { initialLayout } from "../domain/states/layout.state";
 import "../styles.css";
 
-export const Route = createRootRoute({
+// The entry passes the runtime and the query client in, so a page test can pass ones over fakes.
+export type RouterContext = { runtime: AppRuntime; queryClient: QueryClient };
+
+export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
 });
 
 function RootLayout() {
+  const { runtime, queryClient } = Route.useRouteContext();
   useSystemAppearance();
   return (
-    <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
-      <TooltipProvider delay={450}>
-        <Outlet />
-      </TooltipProvider>
-    </SelectiveProvider>
+    <RuntimeProvider value={runtime}>
+      <QueryClientProvider client={queryClient}>
+        <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
+          <TooltipProvider delay={450}>
+            <Outlet />
+          </TooltipProvider>
+        </SelectiveProvider>
+      </QueryClientProvider>
+    </RuntimeProvider>
   );
 }
 
