@@ -8,6 +8,7 @@ export const createMainWindow = (): BrowserWindow => {
     title: "Dojo",
     width: 1280,
     height: 800,
+    titleBarStyle: "hiddenInset",
     show: false,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.js"),

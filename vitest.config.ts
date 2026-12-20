@@ -14,6 +14,8 @@ export default defineConfig({
         test: {
           name: "client",
           environment: "happy-dom",
+          // Its ESM build imports without file extensions, which only a bundler resolves.
+          server: { deps: { inline: ["react-selective-context"] } },
           include: ["apps/client/**/*.test.{ts,tsx}"],
         },
       },
