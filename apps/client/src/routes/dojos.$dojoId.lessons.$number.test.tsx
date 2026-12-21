@@ -20,6 +20,7 @@ import type {
 } from "../domain/entities/lesson.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
+import { SessionRepository } from "../domain/repositories/session.repository";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
@@ -32,6 +33,7 @@ import { routeTree } from "../routeTree.gen";
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -104,6 +106,7 @@ const LESSON: Lesson = {
   feedback: null,
   finishedAt: null,
   sessionId: SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f"),
+  closed: false,
   summary: null,
   addedRecords: [],
 };
@@ -234,6 +237,7 @@ const PAST: Lesson = {
   ...REVIEWED,
   finishedAt: "2026-12-20T10:00:00.000Z",
   sessionId: S1,
+  closed: true,
   summary: SUMMARY,
   addedRecords: [7, 8],
 };
@@ -259,10 +263,42 @@ const LIVE = new Transcript({
   turn: "learner",
   items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
   queued: [],
-  previous: { sessionId: S1, lesson: LessonNumber.make(1), messages: 9 },
+  previous: { sessionId: S1, lesson: LessonNumber.make(1) },
 });
 
-const FOLD_ROW = "Lesson 1 conversation · 9 messages";
+// Lesson 1's session holds 3 of the learner's and the tutor's messages.
+const FOLD_ROW = "Lesson 1 conversation · 3 messages";
+
+const LESSON_2_SESSION = new Transcript({
+  seq: Seq.make(11),
+  turn: "learner",
+  items: [
+    { kind: "date", at: "2026-12-20T11:00:00.000Z" },
+    { kind: "message", role: "tutor", text: "Te propongo borrowing." },
+    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "activity", id: "t2", label: "Wrote lesson 2", status: "done" },
+    { kind: "message", role: "tutor", text: "Lista." },
+    { kind: "failure", failure: "connection", retryAt: null },
+    { kind: "message", role: "learner", text: "Gracias." },
+  ],
+  queued: [],
+});
+
+const AUTH_FAILED = new Transcript({
+  ...LIVE,
+  items: [...LIVE.items, { kind: "failure", failure: "auth", retryAt: null }],
+});
+
+const LONG_LIVE = new Transcript({
+  ...LIVE,
+  items: [
+    ...LIVE.items,
+    { kind: "message", role: "learner", text: "¿Con structs?" },
+    { kind: "message", role: "tutor", text: "Sí, y con slices." },
+    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "message", role: "tutor", text: "Empezamos." },
+  ],
+});
 
 const CLOSED_ON_YOUR_TURN = "This conversation is closed. Lesson 2's chat is live, your turn.";
 
@@ -1309,6 +1345,7 @@ describe("LessonPage", () => {
       const { setLive } = renderAt(`/dojos/${RUST}/lessons/1/`, {
         ...answerable(REVIEWED),
         live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+        sessions: new Map([[S1, LESSON_1_SESSION]]),
       });
       const closing = await findClosing();
       await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
@@ -1460,7 +1497,7 @@ describe("LessonPage", () => {
     });
   });
 
-  describe("given lesson 1's session of 9 messages, with lesson 2 being agreed", () => {
+  describe("given lesson 1's session of 3 messages, with lesson 2 being agreed", () => {
     it("should start lesson 2's chat with lesson 1's conversation folded into one row", async () => {
       // Given
       const user = userEvent.setup();
@@ -1522,18 +1559,111 @@ describe("LessonPage", () => {
         ],
         live: new Transcript({
           ...LIVE,
-          previous: { sessionId: S2, lesson: LessonNumber.make(2), messages: 4 },
+          previous: { sessionId: S2, lesson: LessonNumber.make(2) },
         }),
+        sessions: new Map([
+          [S1, LESSON_1_SESSION],
+          [S2, LESSON_2_SESSION],
+        ]),
       });
 
       // Then
       const chat = await findChatHeaded("Tutor");
-      await within(chat).findByRole("button", { name: /conversation/ });
+      await within(chat).findByRole("button", { name: /messages$/ });
       expect(
         within(within(chat).getByRole("log", { name: "Conversation" }))
           .getAllByRole("button")
           .map((button) => button.textContent),
       ).toEqual(["Lesson 2 conversation · 4 messages"]);
+    });
+  });
+
+  describe("given lesson 1 with feedback, and the new session's events arriving before its snapshot", () => {
+    it("should start the new session's chat with the fold row and each new event once, without lesson 1's", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { setLive, holdLive, emit } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...answerable(REVIEWED),
+        live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+        sessions: new Map([[S1, LESSON_1_SESSION]]),
+      });
+      const closing = await findClosing();
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
+      setLive(LIVE);
+      const snapshot = holdLive();
+
+      // When
+      await user.click(nextLesson(closing));
+      await snapshot.reached;
+      await waitFor(() => expect(within(chatOf()).queryByRole("log")).toBeNull());
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(13), turn: "tutor" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(14), text: "¿Empezamos?" });
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: RUST,
+        seq: Seq.make(12),
+        text: "Te propongo borrowing.",
+      });
+      snapshot.release();
+
+      // Then
+      await waitFor(() =>
+        expect(threadOf(chatOf())).toEqual([FOLD_ROW, "Te propongo borrowing.", "¿Empezamos?"]),
+      );
+    });
+  });
+
+  describe("given lesson 2's chat stopped on an auth failure, with lesson 1 finished", () => {
+    it("should keep the composer open after a reconnect, through lesson 1's conversation and back", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/2/`, {
+        ...past(PAST),
+        live: AUTH_FAILED,
+        claudeCodeLogin: true,
+      });
+      const chat = await findChatHeaded("Tutor");
+      await user.click(await within(chat).findByRole("button", { name: "Reconnect" }));
+      const panel = await screen.findByRole("region", { name: "Reconnect Claude" });
+      await user.click(within(panel).getByRole("button", { name: "Check again" }));
+      await within(chat).findByText("Reconnected with your Claude Code login");
+
+      // When
+      await user.click(await within(chat).findByRole("button", { name: FOLD_ROW }));
+      await findChatHeaded("Lesson 1 conversation");
+      await user.click(within(chat).getByRole("button", { name: "Back to live chat" }));
+
+      // Then
+      const composer = await within(chat).findByRole("textbox", { name: "Message your tutor" });
+      expect({
+        editable: composer.getAttribute("contenteditable"),
+        reconnect: within(chat).queryByRole("button", { name: "Reconnect" }) !== null,
+        reconnected: within(chat).queryByText("Reconnected with your Claude Code login") !== null,
+      }).toEqual({ editable: "true", reconnect: false, reconnected: true });
+    });
+  });
+
+  describe("given lesson 2's chat longer than the column, with lesson 1 finished", () => {
+    it("should open each session at its end, wherever the learner had scrolled to", async () => {
+      // Given
+      layOutThreads();
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/2/`, { ...past(PAST), live: LONG_LIVE });
+      const chat = await findChatHeaded("Tutor");
+      const fold = await within(chat).findByRole("button", { name: FOLD_ROW });
+      scrollTo(threadScroll(chat), 0);
+
+      // When
+      await user.click(fold);
+      await findChatHeaded("Lesson 1 conversation");
+      await waitFor(() => expect(threadOf(chat)).toContain(SUMMARY));
+      const closed = hiddenBelow(threadScroll(chat));
+      scrollTo(threadScroll(chat), 0);
+      await user.click(within(chat).getByRole("button", { name: "Back to live chat" }));
+      await within(chat).findByRole("textbox", { name: "Message your tutor" });
+
+      // Then
+      expect({ closed, live: hiddenBelow(threadScroll(chat)) }).toEqual({ closed: 0, live: 0 });
     });
   });
 
@@ -1935,6 +2065,36 @@ function barOf(chat: HTMLElement) {
   };
 }
 
+// happy-dom lays nothing out, so each thread shows 300px, and each item takes 100px plus 1px per
+// character.
+function layOutThreads() {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return Array.from(this.querySelectorAll("[role='log'] > *")).reduce(
+      (height, item) => height + 100 + (item.textContent?.length ?? 0),
+      0,
+    );
+  });
+}
+
+function threadScroll(chat: HTMLElement) {
+  const scroll = within(chat)
+    .getByRole("log", { name: "Conversation" })
+    .closest<HTMLElement>("[data-slot='thread-scroll']");
+  if (scroll === null) throw new Error("The conversation is not in a scrolling thread");
+  return scroll;
+}
+
+// How much of the thread lies below what it shows; a browser clamps an overshoot to 0.
+function hiddenBelow(scroll: HTMLElement) {
+  return Math.max(0, scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop);
+}
+
+function scrollTo(scroll: HTMLElement, top: number) {
+  scroll.scrollTop = top;
+  fireEvent.scroll(scroll);
+}
+
 async function findQuiz(index: number) {
   await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" });
   const quizzes = screen
@@ -2064,13 +2224,47 @@ function renderAt(
     solutions?: ReadonlyMap<string, string>;
     live?: Transcript;
     sessions?: ReadonlyMap<SessionId, Transcript>;
+    claudeCodeLogin?: boolean;
   },
 ) {
+  // While held, main reads the live transcript only once released.
+  let hold: { reached: () => void; released: Promise<void> } | null = null;
+  const holdLive = () => {
+    const reached = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    hold = { reached: reached.resolve, released: released.promise };
+    return {
+      reached: reached.promise,
+      release: () => {
+        hold = null;
+        released.resolve();
+      },
+    };
+  };
+  const heldSessions = Layer.effect(
+    SessionRepository,
+    Effect.gen(function* () {
+      const sessions = yield* SessionRepository;
+      return SessionRepository.of({
+        ...sessions,
+        transcript: (dojoId, sessionId) =>
+          Effect.suspend(() => {
+            const current = sessionId === undefined ? hold : null;
+            if (current === null) return sessions.transcript(dojoId, sessionId);
+            current.reached();
+            return Effect.andThen(
+              Effect.promise(() => current.released),
+              sessions.transcript(dojoId, sessionId),
+            );
+          }),
+      });
+    }),
+  ).pipe(Layer.provideMerge(InMemorySessionRepository.layer));
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
       InMemoryDojoRepository.layer,
-      InMemorySessionRepository.layer,
+      heldSessions,
       InMemoryServerEventRepository.layer,
       InMemoryFilesRepository.layer,
       InMemoryLessonRepository.layer,
@@ -2104,7 +2298,10 @@ function renderAt(
   runtime.runSync(
     Effect.all([
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-        Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+        Effect.all([
+          Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+          Ref.set(store.claudeCodeLogin, main.claudeCodeLogin ?? false),
+        ]),
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
         Ref.set(store.dojos, [
@@ -2187,6 +2384,7 @@ function renderAt(
     setPublished,
     setPhase,
     setLive,
+    holdLive,
     picks,
     saved,
     setUnreadable,

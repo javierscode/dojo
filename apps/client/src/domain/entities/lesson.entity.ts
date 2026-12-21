@@ -72,8 +72,9 @@ export type BlockFeedback = typeof BlockFeedback.Type;
 /**
  * A published lesson, its blocks in order; `duration` is in minutes. `feedback` holds the tutor's
  * verdicts by block id, null until it gives them. `sessionId` is the session that published it,
- * `summary` the tutor's last message after its feedback, and `addedRecords` the numbers of the
- * learning records that name this lesson.
+ * and `closed` says it is no longer the Dojo's live one. Only a closed lesson carries `summary`,
+ * the tutor's last message after its feedback, and `addedRecords`, the numbers of the learning
+ * records that name this lesson.
  */
 export const Lesson = Schema.Struct({
   number: LessonNumber,
@@ -87,6 +88,7 @@ export const Lesson = Schema.Struct({
   /** ISO instant. */
   finishedAt: Schema.NullOr(Schema.String),
   sessionId: SessionId,
+  closed: Schema.Boolean,
   summary: Schema.NullOr(Schema.String),
   addedRecords: Schema.Array(Schema.Int),
 });

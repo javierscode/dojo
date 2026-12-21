@@ -67,8 +67,7 @@ export class SessionSupervisor extends Context.Service<
     readonly start: (dojo: Dojo) => Effect.Effect<void, InfrastructureException>;
     /**
      * Closes the Dojo's session and opens the next, on the stored model and effort, with the
-     * later kickoff; `lastLesson` is when the learner finished the lesson before. The transcript's
-     * seq goes on, so the client reads the new session's events after the old ones.
+     * later kickoff; `lastLesson` is when the learner finished the lesson before.
      */
     readonly startNext: (
       dojo: Dojo,

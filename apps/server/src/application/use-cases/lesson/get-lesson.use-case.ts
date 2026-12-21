@@ -1,6 +1,7 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
 import type { FreeformBlock } from "../../../domain/entities/block.entity";
+import type { Dojo } from "../../../domain/entities/dojo.entity";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
@@ -12,6 +13,7 @@ import { summaryOf } from "../../../domain/services/conversation.service";
 import { learningRecordContract } from "../../../domain/services/learning-record-contract.service";
 import { type ParsedLesson, parse } from "../../../domain/services/lesson-parser.service";
 import { lessonFileName } from "../../../domain/services/lesson-path.service";
+import { isClosed } from "../../../domain/services/session-lesson.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
 import { FreeformBlockNotFoundException } from "../../exceptions/lesson/freeform-block-not-found.exception";
 import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
@@ -20,6 +22,7 @@ import { LessonUnreadableException } from "../../exceptions/lesson/lesson-unread
 export type GetLessonRequest = { readonly dojoId: DojoId; readonly number: LessonNumber };
 
 export type LessonReading = {
+  readonly dojo: Dojo;
   readonly number: LessonNumber;
   readonly lesson: ParsedLesson;
   readonly progress: LessonProgress;
@@ -32,8 +35,8 @@ export type LessonReading = {
 export const readPublishedLesson = Effect.fn("readPublishedLesson")(function* (
   request: GetLessonRequest,
 ) {
-  const dojos = yield* DojoRepository;
-  if (Option.isNone(yield* dojos.get(request.dojoId))) return yield* new DojoNotFoundException();
+  const dojo = yield* (yield* DojoRepository).get(request.dojoId);
+  if (Option.isNone(dojo)) return yield* new DojoNotFoundException();
   const progress = yield* (yield* LessonProgressRepository).get(request.dojoId, request.number);
   if (Option.isNone(progress) || !progress.value.published)
     return yield* new LessonNotFoundException();
@@ -50,6 +53,7 @@ export const readPublishedLesson = Effect.fn("readPublishedLesson")(function* (
   });
   if (result._tag === "Issues") return yield* new LessonUnreadableException();
   return {
+    dojo: dojo.value,
     number: request.number,
     lesson: result.value,
     progress: progress.value,
@@ -72,8 +76,12 @@ export const findFreeform = Effect.fn("findFreeform")(function* (request: {
   return block;
 });
 
-/** A published lesson as its page reads it, with what its session left behind. */
+/**
+ * A published lesson as its page reads it. Once closed, it carries what its session left behind;
+ * an open lesson's session is still talking, so it has neither.
+ */
 export type LessonPageReading = LessonReading & {
+  readonly closed: boolean;
   /** The tutor's last message after its feedback. */
   readonly summary: Option.Option<string>;
   /** The numbers of the learning records that name this lesson, lowest first. */
@@ -83,16 +91,32 @@ export type LessonPageReading = LessonReading & {
 /** A published lesson with its progress, for the learner to read and answer. */
 export const getLesson = Effect.fn("getLesson")(function* (request: GetLessonRequest) {
   const reading = yield* readPublishedLesson(request);
-  const { feedback, sessionId } = reading.progress;
-  const summary = Option.isNone(feedback)
-    ? Option.none<string>()
-    : summaryOf(
-        yield* (yield* TranscriptRepository).read(request.dojoId, sessionId),
-        feedback.value.givenAt,
-      );
+  if (!isClosed(reading.progress, reading.dojo))
+    return {
+      ...reading,
+      closed: false,
+      summary: Option.none(),
+      addedRecords: [],
+    } satisfies LessonPageReading;
+  return {
+    ...reading,
+    closed: true,
+    summary: yield* readSummary(request.dojoId, reading.progress),
+    addedRecords: yield* readAddedRecords(request),
+  } satisfies LessonPageReading;
+});
+
+const readSummary = Effect.fn(function* (dojoId: DojoId, progress: LessonProgress) {
+  const { feedback, sessionId } = progress;
+  if (Option.isNone(feedback)) return Option.none<string>();
+  const entries = yield* (yield* TranscriptRepository).read(dojoId, sessionId);
+  return summaryOf(entries, feedback.value.givenAt);
+});
+
+const readAddedRecords = Effect.fn(function* (request: GetLessonRequest) {
   const records = yield* (yield* LearningRecordRepository).list(request.dojoId);
   const existing = records.map((record) => record.number);
-  const addedRecords = records.flatMap((record) => {
+  return records.flatMap((record) => {
     const result = learningRecordContract({
       text: record.text,
       fileName: record.fileName,
@@ -102,5 +126,4 @@ export const getLesson = Effect.fn("getLesson")(function* (request: GetLessonReq
       ? [result.value.number]
       : [];
   });
-  return { ...reading, summary, addedRecords } satisfies LessonPageReading;
 });

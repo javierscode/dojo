@@ -1,10 +1,12 @@
 import type { DojoId, LessonNumber, SessionId, Turn } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
+import type { Dojo } from "../../../domain/entities/dojo.entity";
+import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import type { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { conversationOf } from "../../../domain/services/conversation.service";
+import { isClosed } from "../../../domain/services/session-lesson.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
 import { SessionNotFoundException } from "../../exceptions/session/session-not-found.exception";
 import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
@@ -15,11 +17,10 @@ export type GetTranscriptRequest = {
   readonly sessionId?: SessionId | undefined;
 };
 
-/** The session of the lesson before the live one; `messages` counts the learner's and the tutor's. */
+/** The session of the latest closed lesson, which the live one follows. */
 export type PreviousSession = {
   readonly sessionId: SessionId;
   readonly lesson: LessonNumber;
-  readonly messages: number;
 };
 
 /**
@@ -48,12 +49,11 @@ export const getTranscript = Effect.fn("getTranscript")(function* (request: GetT
       entries,
       turn: yield* supervisor.turn(dojo.id),
       closed: false,
-      previous: Option.isSome(live) ? yield* previousOf(dojo.id, live.value) : Option.none(),
+      previous: Option.isSome(live) ? yield* previousOf(dojo) : Option.none(),
     } satisfies TranscriptSnapshot;
   }
-  // A session that is no longer live is one that published a lesson.
   const lessons = yield* (yield* LessonProgressRepository).list(dojo.id);
-  if (!lessons.some((lesson) => lesson.sessionId === asked.value))
+  if (!lessons.some((lesson) => lesson.sessionId === asked.value && isClosed(lesson, dojo)))
     return yield* new SessionNotFoundException();
   return {
     entries: yield* transcripts.read(dojo.id, asked.value),
@@ -63,27 +63,18 @@ export const getTranscript = Effect.fn("getTranscript")(function* (request: GetT
   } satisfies TranscriptSnapshot;
 });
 
-const previousOf = Effect.fn(function* (dojoId: DojoId, live: SessionId) {
-  const lessons = yield* (yield* LessonProgressRepository).list(dojoId);
-  const own = lessons.filter((lesson) => lesson.sessionId === live).map((lesson) => lesson.number);
-  // A session that has published nothing yet is agreeing the lesson after the last published.
-  const liveLesson =
-    own.length > 0
-      ? Math.max(...own)
-      : Math.max(
-          0,
-          ...lessons.filter((lesson) => lesson.published).map((lesson) => lesson.number),
-        ) + 1;
-  const previous = lessons.find(
-    (lesson) => lesson.number === liveLesson - 1 && lesson.sessionId !== live,
-  );
-  if (previous === undefined) return Option.none<PreviousSession>();
-  const entries = yield* (yield* TranscriptRepository).read(dojoId, previous.sessionId);
-  return Option.some<PreviousSession>({
-    sessionId: previous.sessionId,
-    lesson: previous.number,
-    messages: conversationOf(entries).items.filter((item) => item.kind === "message").length,
-  });
+const previousOf = Effect.fn(function* (dojo: Dojo) {
+  const lessons = yield* (yield* LessonProgressRepository).list(dojo.id);
+  const latest = lessons
+    .filter((lesson) => isClosed(lesson, dojo))
+    .reduce<LessonProgress | undefined>(
+      (found, lesson) => (found === undefined || lesson.number > found.number ? lesson : found),
+      undefined,
+    );
+  return Option.map(Option.fromUndefinedOr(latest), (lesson): PreviousSession => ({
+    sessionId: lesson.sessionId,
+    lesson: lesson.number,
+  }));
 });
 
 const requireDojo = Effect.fn(function* (id: DojoId) {

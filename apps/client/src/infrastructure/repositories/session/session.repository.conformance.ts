@@ -38,7 +38,7 @@ const AFTER_LESSON_1 = new Transcript({
   turn: "learner",
   items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
   queued: [],
-  previous: { sessionId: S1, lesson: LessonNumber.make(1), messages: 9 },
+  previous: { sessionId: S1, lesson: LessonNumber.make(1) },
 });
 
 const WORKING = new Transcript({
@@ -96,7 +96,7 @@ export const sessionRepositoryConformance = (
           const transcript = yield* sessions.transcript(RUST);
 
           // Then
-          expect(transcript.previous).toEqual({ sessionId: S1, lesson: 1, messages: 9 });
+          expect(transcript.previous).toEqual({ sessionId: S1, lesson: 1 });
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, AFTER_LESSON_1]]) }))),
       );
     });

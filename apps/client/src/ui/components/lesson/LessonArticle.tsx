@@ -22,8 +22,6 @@ import { holdsAnswer, isAnswered, LessonBlocks } from "./LessonBlocks";
 export type LessonArticleProps = {
   dojoId: DojoId;
   lesson: Lesson;
-  /** A later lesson has started, so this one only keeps what it left behind. */
-  closed?: boolean;
 };
 
 /**
@@ -32,7 +30,7 @@ export type LessonArticleProps = {
  * feedback is in, each block shows its verdict, and "Next lesson" opens the next one; once it has,
  * the closing section keeps what the lesson left behind.
  */
-export function LessonArticle({ dojoId, lesson, closed = false }: LessonArticleProps) {
+export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const answerQuiz = useAnswerQuiz();
   const pick = lesson.finished
     ? undefined
@@ -135,7 +133,7 @@ export function LessonArticle({ dojoId, lesson, closed = false }: LessonArticleP
         unsavedOf={unsavedOf}
         footerOf={footerOf}
       />
-      {closed ? (
+      {lesson.closed ? (
         <ClosingSection
           stage="finished"
           dojoId={dojoId}

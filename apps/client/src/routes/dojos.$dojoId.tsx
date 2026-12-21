@@ -97,15 +97,7 @@ function DojoFrame() {
     <AppShell
       sidebar={sidebar}
       chatHeader={<ChatHeader dojo={dojo} closed={closed} />}
-      // A session of its own, so the thread opens at its end.
-      chat={
-        <TutorChat
-          key={closed?.sessionId ?? "live"}
-          dojo={dojo}
-          placement="column"
-          closed={closed}
-        />
-      }
+      chat={<TutorChat dojo={dojo} placement="column" closed={closed} />}
     >
       <Outlet />
     </AppShell>
@@ -137,8 +129,8 @@ function ChatHeader({ dojo, closed }: { dojo: Dojo; closed: ClosedLessonSession 
 
 type ClosedLessonSession = ClosedSession & { readonly number: LessonNumber };
 
-// The chat follows the centre: a finished lesson whose session has closed shows that session,
-// and every other page the live one. The live lesson is the newest, agreed or not.
+// The chat follows the centre: a closed lesson shows its session, and every other page the live
+// one. The live lesson is the newest, agreed or not.
 function useClosedSession(
   id: DojoId | null,
   lessons: ReadonlyArray<LessonSummary>,
@@ -149,9 +141,8 @@ function useClosedSession(
   const centre = lessons.find(
     (lesson) => String(lesson.number) === match?.params.number && lesson.status === "published",
   );
-  const earlier = centre !== undefined && centre.number < liveNumber ? centre.number : null;
-  const { data: lesson } = useLesson(id, earlier);
-  if (id === null || earlier === null || lesson === undefined || !lesson.finished) return null;
+  const { data: lesson } = useLesson(id, centre?.number ?? null);
+  if (id === null || lesson === undefined || !lesson.closed) return null;
   return {
     number: lesson.number,
     sessionId: lesson.sessionId,

@@ -10,6 +10,6 @@ export function useRetryTurn() {
     mutationFn: (dojoId: DojoId) =>
       runtime.runPromise(SessionRepository.use((sessions) => sessions.retry(dojoId))),
     onSuccess: (_result, dojoId) =>
-      queryClient.invalidateQueries({ queryKey: ["transcript", dojoId] }),
+      queryClient.invalidateQueries({ queryKey: ["transcript", dojoId, "live"] }),
   });
 }

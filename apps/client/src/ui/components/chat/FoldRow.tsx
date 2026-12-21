@@ -2,10 +2,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
 import type { PreviousSession } from "../../../domain/entities/transcript.entity";
 
-export type FoldRowProps = { previous: PreviousSession; onOpen: () => void };
+/** `messages` is null until that session's transcript loads. */
+export type FoldRowProps = {
+  previous: PreviousSession;
+  messages: number | null;
+  onOpen: () => void;
+};
 
 /** The previous session folded into one row, which opens its lesson with that conversation. */
-export function FoldRow({ previous, onOpen }: FoldRowProps) {
+export function FoldRow({ previous, messages, onOpen }: FoldRowProps) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -19,11 +24,15 @@ export function FoldRow({ previous, onOpen }: FoldRowProps) {
       >
         <HistoryIcon aria-hidden="true" className="size-4 flex-none" />
         <span className="min-w-0 flex-1 truncate">Lesson {previous.lesson} conversation</span>
-        {/* The row's width parts the two on screen; a screen reader hears them as one name. */}
-        <span className="sr-only"> · </span>
-        <span className="text-xs">
-          {previous.messages} {previous.messages === 1 ? "message" : "messages"}
-        </span>
+        {messages === null ? null : (
+          <>
+            {/* The row's width parts the two on screen; a screen reader hears them as one name. */}
+            <span className="sr-only"> · </span>
+            <span className="text-xs">
+              {messages} {messages === 1 ? "message" : "messages"}
+            </span>
+          </>
+        )}
         <ChevronRightIcon aria-hidden="true" className="size-3.5 flex-none" />
       </TooltipTrigger>
       <TooltipContent>Open lesson {previous.lesson} and its conversation</TooltipContent>

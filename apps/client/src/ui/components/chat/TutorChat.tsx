@@ -1,4 +1,4 @@
-import type { SessionId } from "@dojo/api-schema";
+import type { DojoId, SessionId } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { useConnection } from "../../../application/queries/connection/use-conne
 import { useModels } from "../../../application/queries/connection/use-models.query";
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
+import type { PreviousSession } from "../../../domain/entities/transcript.entity";
 import { open } from "../../../domain/states/settings-panel.state";
 import { DojoStatus } from "../dojo/DojoStatus";
 import { ChatThread } from "./ChatThread";
@@ -47,6 +48,7 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
   const { data: live } = useTranscript(dojo.id);
   const { data: earlier } = useTranscript(dojo.id, closed?.sessionId);
   const transcript = closed === null ? live : earlier;
+  const previousMessages = useMessageCount(dojo.id, live?.previous ?? null);
   const sendMessage = useSendMessage();
   const { data: models = [] } = useModels();
   const setModelAndEffort = useSetModelAndEffort();
@@ -63,7 +65,7 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
   // The thread slides into the column as the mission moves the interview aside.
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
   const unsent = useUnsentMessages((unsent) => unsent);
-  const thread = usePinnedToBottom(transcript);
+  const thread = usePinnedToBottom(transcript, closed?.sessionId ?? "live");
   const navigate = useNavigate();
   return (
     <div
@@ -100,6 +102,7 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
               inUse={inUse}
               reconnectedAt={reconnect.reconnectedAt}
               onReconnect={() => reconnect.start(authFailureAt)}
+              previousMessages={previousMessages}
               onOpenPrevious={(lesson) =>
                 void navigate({
                   to: "/dojos/$dojoId/lessons/$number/",
@@ -149,6 +152,13 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
   );
 }
 
+// Counted from the transcript the lesson's closed view opens, so opening it reads nothing again.
+function useMessageCount(dojoId: DojoId, previous: PreviousSession | null): number | null {
+  const { data } = useTranscript(dojoId, previous?.sessionId);
+  if (previous === null || data === undefined) return null;
+  return data.items.filter((item) => item.kind === "message").length;
+}
+
 // Only a passing check takes the panel out of reconnect, so once it closes, the failure the
 // learner reconnected from no longer blocks them.
 function useReconnect() {
@@ -171,15 +181,21 @@ function useReconnect() {
 const FOLLOWING_WITHIN_PX = 48;
 
 // Keeps the thread at its newest item while the learner follows it, and leaves them where they
-// are once they scroll up. Jumps rather than scrolls smoothly, so reduced motion needs no case.
-function usePinnedToBottom(content: unknown) {
+// are once they scroll up; another session opens at its end. Jumps rather than scrolls smoothly,
+// so reduced motion needs no case.
+function usePinnedToBottom(content: unknown, session: string) {
   const ref = useRef<HTMLDivElement>(null);
   // Only the learner's scrolling unpins: content growing below them does not fire a scroll.
   const pinned = useRef(true);
+  const shown = useRef(session);
 
   useLayoutEffect(() => {
+    if (shown.current !== session) {
+      shown.current = session;
+      pinned.current = true;
+    }
     if (pinned.current && ref.current !== null) toBottom(ref.current);
-  }, [content]);
+  }, [content, session]);
 
   useEffect(() => {
     const scroll = ref.current;

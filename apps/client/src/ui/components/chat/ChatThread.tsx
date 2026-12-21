@@ -23,6 +23,8 @@ export type ChatThreadProps = {
   onReconnect?: () => void;
   /** Opens the lesson whose session the live one follows. */
   onOpenPrevious?: (lesson: LessonNumber) => void;
+  /** How many messages that session holds, null until known. */
+  previousMessages?: number | null;
 };
 
 /**
@@ -41,6 +43,7 @@ export function ChatThread({
   reconnectedAt = null,
   onReconnect,
   onOpenPrevious,
+  previousMessages = null,
 }: ChatThreadProps) {
   const authFailureAt = transcript.authFailureAt;
   const previous = transcript.previous;
@@ -48,7 +51,11 @@ export function ChatThread({
     <div className="flex flex-col gap-5">
       <div role="log" aria-label="Conversation" className="flex flex-col gap-5 leading-relaxed">
         {previous !== null && onOpenPrevious !== undefined ? (
-          <FoldRow previous={previous} onOpen={() => onOpenPrevious(previous.lesson)} />
+          <FoldRow
+            previous={previous}
+            messages={previousMessages}
+            onOpen={() => onOpenPrevious(previous.lesson)}
+          />
         ) : null}
         {transcript.items.map((item, index) =>
           // The transcript only grows, and a tool's line is replaced where it stands, so an item

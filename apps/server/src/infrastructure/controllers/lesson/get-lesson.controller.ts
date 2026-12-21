@@ -66,6 +66,7 @@ function toLessonDto({
   number,
   lesson,
   progress,
+  closed,
   summary,
   addedRecords,
 }: LessonPageReading): Api.LessonDto {
@@ -84,6 +85,7 @@ function toLessonDto({
     }),
     finishedAt: Option.getOrNull(Option.map(progress.finishedAt, DateTime.formatIso)),
     sessionId: progress.sessionId,
+    closed,
     summary: Option.getOrNull(summary),
     addedRecords,
   };

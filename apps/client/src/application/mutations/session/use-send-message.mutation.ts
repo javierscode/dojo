@@ -12,6 +12,6 @@ export function useSendMessage() {
     mutationFn: (input: SendMessageInput) =>
       runtime.runPromise(SessionRepository.use((sessions) => sessions.send(input))),
     onSuccess: (_seq, input) =>
-      queryClient.invalidateQueries({ queryKey: ["transcript", input.dojoId] }),
+      queryClient.invalidateQueries({ queryKey: ["transcript", input.dojoId, "live"] }),
   });
 }

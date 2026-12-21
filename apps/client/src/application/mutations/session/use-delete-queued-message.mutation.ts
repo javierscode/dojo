@@ -12,6 +12,6 @@ export function useDeleteQueuedMessage() {
     mutationFn: (input: DeleteQueuedMessageInput) =>
       runtime.runPromise(SessionRepository.use((sessions) => sessions.deleteQueued(input))),
     onSuccess: (_result, input) =>
-      queryClient.invalidateQueries({ queryKey: ["transcript", input.dojoId] }),
+      queryClient.invalidateQueries({ queryKey: ["transcript", input.dojoId, "live"] }),
   });
 }

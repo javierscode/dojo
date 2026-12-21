@@ -3,6 +3,7 @@ import { DojoId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
+import { LiveSession } from "../../../domain/entities/dojo.entity";
 import { LearningRecord } from "../../../domain/entities/learning-record.entity";
 import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import * as LessonFileMother from "../../../domain/entities/lesson-file.mother";
@@ -22,6 +23,8 @@ const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const LEN = "fn len(s: &str) -> usize { s.len() }";
 
 const S1 = SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f");
+
+const S2 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
 
 const REVIEWED = LessonProgressMother.create({
   sessionId: S1,
@@ -111,6 +114,7 @@ describe("getLessonController", () => {
             feedback: null,
             finishedAt: null,
             sessionId: "5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f",
+            closed: false,
             summary: null,
             addedRecords: [],
           },
@@ -342,49 +346,52 @@ describe("getLessonController", () => {
     );
   });
 
-  describe("given lesson 1 finished, reviewed and summed up, with records from lessons 1 and 2", () => {
-    it.effect("should give when it was finished, its session, the summary and its records", () =>
-      Effect.gen(function* () {
-        // Given
-        yield* seed([LessonFileMother.create()], [REVIEWED]);
-        yield* seedTranscript([
-          ...REVIEW,
-          entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Hoy has " }),
-          entry(6, "2026-12-20T10:04:01Z", {
-            _tag: "TutorTextDelta",
-            text: "entendido los moves…",
-          }),
-          entry(7, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
-        ]);
-        yield* seedRecords([
-          record(6, "0006-pila-y-heap.md", "lesson: 2"),
-          record(7, "0007-asignar-un-string.md", "lesson: 1"),
-          record(8, "0008-mover-o-prestar.md", "lesson: 1"),
-          record(9, "0009-domina-c.md", null),
-          new LearningRecord({ number: 10, fileName: "0010-roto.md", text: "lesson: 1" }),
-        ]);
+  describe("given lesson 1 finished, reviewed and summed up, with records from lessons 1 and 2, and lesson 2's session live", () => {
+    it.effect(
+      "should give it closed, with when it was finished, its session, the summary and its records",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seed([LessonFileMother.create()], [REVIEWED], S2);
+          yield* seedTranscript([
+            ...REVIEW,
+            entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Hoy has " }),
+            entry(6, "2026-12-20T10:04:01Z", {
+              _tag: "TutorTextDelta",
+              text: "entendido los moves…",
+            }),
+            entry(7, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
+          ]);
+          yield* seedRecords([
+            record(6, "0006-pila-y-heap.md", "lesson: 2"),
+            record(7, "0007-asignar-un-string.md", "lesson: 1"),
+            record(8, "0008-mover-o-prestar.md", "lesson: 1"),
+            record(9, "0009-domina-c.md", null),
+            new LearningRecord({ number: 10, fileName: "0010-roto.md", text: "lesson: 1" }),
+          ]);
 
-        // When
-        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+          // When
+          const response = yield* getLessonController({ dojoId: RUST, number: 1 });
 
-        // Then
-        expect(response).toEqual({
-          status: 200,
-          body: expect.objectContaining({
-            finished: true,
-            finishedAt: "2026-12-20T10:00:00.000Z",
-            sessionId: S1,
-            summary: "Hoy has entendido los moves…",
-            addedRecords: [7, 8],
-          }),
-        });
-      }).pipe(Effect.provide(fakes())),
+          // Then
+          expect(response).toEqual({
+            status: 200,
+            body: expect.objectContaining({
+              finished: true,
+              finishedAt: "2026-12-20T10:00:00.000Z",
+              sessionId: S1,
+              closed: true,
+              summary: "Hoy has entendido los moves…",
+              addedRecords: [7, 8],
+            }),
+          });
+        }).pipe(Effect.provide(fakes())),
     );
 
     it.effect("should give the tutor's last message after its feedback as the summary", () =>
       Effect.gen(function* () {
         // Given
-        yield* seed([LessonFileMother.create()], [REVIEWED]);
+        yield* seed([LessonFileMother.create()], [REVIEWED], S2);
         yield* seedTranscript([
           ...REVIEW,
           entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Resumen." }),
@@ -406,11 +413,11 @@ describe("getLessonController", () => {
     );
   });
 
-  describe("given lesson 1 reviewed with no tutor message after its feedback", () => {
+  describe("given lesson 1 reviewed with no tutor message after its feedback, and lesson 2's session live", () => {
     it.effect("should give no summary", () =>
       Effect.gen(function* () {
         // Given
-        yield* seed([LessonFileMother.create()], [REVIEWED]);
+        yield* seed([LessonFileMother.create()], [REVIEWED], S2);
         yield* seedTranscript([
           ...REVIEW,
           entry(5, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
@@ -425,6 +432,41 @@ describe("getLessonController", () => {
           body: expect.objectContaining({ summary: null, addedRecords: [] }),
         });
       }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 reviewed in the live session", () => {
+    it.effect("should give it open, without reading its transcript or the learning records", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([LessonFileMother.create()], [REVIEWED], S1);
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({
+            finished: true,
+            sessionId: S1,
+            closed: false,
+            summary: null,
+            addedRecords: [],
+          }),
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            InMemoryDojoRepository.layer,
+            InMemoryLessonFileRepository.layer,
+            InMemoryLessonProgressRepository.layer,
+            InMemoryReferenceRepository.layer,
+            InMemoryTranscriptRepository.layerFailing,
+            InMemoryLearningRecordRepository.layerFailing,
+          ),
+        ),
+      ),
     );
   });
 
@@ -557,12 +599,19 @@ function record(number: number, fileName: string, lesson: string | null) {
   });
 }
 
+// The Dojo's session is `live`: lesson 1's own, unless a later lesson started.
 const seed = Effect.fn(function* (
   lessons: ReadonlyArray<LessonFile>,
   progress: ReadonlyArray<LessonProgress>,
+  live: SessionId = S1,
 ) {
   yield* InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
-    Ref.set(store.dojos, [DojoMother.create({ id: RUST })]),
+    Ref.set(store.dojos, [
+      DojoMother.create({
+        id: RUST,
+        liveSession: Option.some(new LiveSession({ id: live, nativeId: Option.none() })),
+      }),
+    ]),
   );
   yield* InMemoryLessonFileRepository.InMemoryLessonFileStore.use((store) =>
     Ref.set(store.lessons, new Map([[RUST, lessons]])),

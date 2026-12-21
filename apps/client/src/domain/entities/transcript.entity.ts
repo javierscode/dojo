@@ -72,15 +72,8 @@ export const QueuedMessage = Schema.Struct({
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 
-/**
- * The session before the live one, folded into the live chat's first row; `messages` counts the
- * learner's and the tutor's.
- */
-export const PreviousSession = Schema.Struct({
-  sessionId: SessionId,
-  lesson: LessonNumber,
-  messages: Schema.Int,
-});
+/** The session before the live one, folded into the live chat's first row, and its lesson. */
+export const PreviousSession = Schema.Struct({ sessionId: SessionId, lesson: LessonNumber });
 export type PreviousSession = typeof PreviousSession.Type;
 
 /** An event pushed on the Dojo's topic, as the transcript applies it. */

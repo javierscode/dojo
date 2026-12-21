@@ -169,6 +169,12 @@ function stubMain(main: MainState): Invoke {
             body: { _tag: "LessonNotReviewed" } satisfies Api.LessonNotReviewedErrorDto,
           };
         const number = LessonNumber.make(last.number + 1);
+        published = new Map(published).set(
+          dojoId,
+          (published.get(dojoId) ?? []).map((lesson) =>
+            lesson === last ? { ...lesson, closed: true } : lesson,
+          ),
+        );
         listed = new Map(listed).set(dojoId, [
           ...(listed.get(dojoId) ?? []),
           { number, status: "agreeing" },

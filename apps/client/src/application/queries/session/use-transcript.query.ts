@@ -6,7 +6,7 @@ import { useRuntime } from "../../contexts/app/runtime.context";
 
 /**
  * The Dojo's live conversation, which `useDojoEvents` keeps current between fetches, or with
- * `sessionId`, an earlier session's.
+ * `sessionId`, an earlier session's, which never changes once closed.
  */
 export function useTranscript(dojoId: DojoId, sessionId?: SessionId) {
   const runtime = useRuntime();
@@ -20,6 +20,7 @@ export function useTranscript(dojoId: DojoId, sessionId?: SessionId) {
     // A refetch read before the last pushed events must not undo them.
     structuralSharing: (current, fetched) =>
       newest(current as Transcript | undefined, fetched as Transcript),
+    staleTime: sessionId === undefined ? 0 : Infinity,
     retry: false,
   });
 }
