@@ -1,5 +1,5 @@
 import * as Api from "@dojo/api-schema";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import {
   getLesson,
   type LessonReading,
@@ -65,5 +65,9 @@ function toLessonDto({ number, lesson, progress }: LessonReading): Api.LessonDto
     primarySource: { title: frontmatter.primarySource.title, url: frontmatter.primarySource.url },
     finished: progress.finished,
     blocks: lesson.blocks.map((block) => blockView(block, progress)),
+    feedback: Option.match(progress.feedback, {
+      onNone: () => null,
+      onSome: (feedback) => feedback.items,
+    }),
   };
 }

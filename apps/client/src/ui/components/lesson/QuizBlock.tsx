@@ -24,6 +24,7 @@ export function QuizBlock({ block, number, onPick, footer }: QuizBlockProps) {
   const why = new Map(reveal?.explanations.map(({ option, text }) => [option, text]));
   return (
     <PracticePanel
+      blockId={block.id}
       number={number}
       icon={block.warmup ? <FlameIcon /> : <CircleHelpIcon />}
       label={block.warmup ? "Warm-up" : "Quiz"}

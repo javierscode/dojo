@@ -770,7 +770,11 @@ describe("ClaudeProviderRepository's session", () => {
               headers: { Authorization: "Bearer a1b2" },
             },
           },
-          allowedTools: ["mcp__dojo__propose_lesson", "mcp__dojo__publish_lesson"],
+          allowedTools: [
+            "mcp__dojo__propose_lesson",
+            "mcp__dojo__publish_lesson",
+            "mcp__dojo__give_feedback",
+          ],
         });
       }).pipe(Effect.scoped),
     );

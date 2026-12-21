@@ -34,6 +34,7 @@ export function FreeformBlock({ block, number, onAnswer, onReveal, footer }: Fre
   };
   return (
     <PracticePanel
+      blockId={block.id}
       number={number}
       icon={block.warmup ? <FlameIcon /> : <PencilIcon />}
       label={block.warmup ? "Warm-up" : MODE_LABELS[block.mode]}

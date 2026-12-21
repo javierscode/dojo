@@ -20,6 +20,7 @@ export function CustomBlockShell({ block, number, children, footer }: CustomBloc
   if (block.answer && number !== null)
     return (
       <PracticePanel
+        blockId={block.id}
         number={number}
         icon={<PlayIcon />}
         label="Interactive"

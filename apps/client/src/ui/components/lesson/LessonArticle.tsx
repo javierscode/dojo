@@ -1,11 +1,12 @@
-import type { DojoId } from "@dojo/api-schema";
+import type { DojoId, Verdict } from "@dojo/api-schema";
 import { BookOpenIcon, ClockIcon, LockIcon, TargetIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
 import { useFinishLesson } from "../../../application/mutations/lesson/use-finish-lesson.mutation";
 import { useRevealSolution } from "../../../application/mutations/lesson/use-reveal-solution.mutation";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import { useDojo } from "../../../application/queries/dojo/use-dojo.query";
+import type { Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
 import { ExternalLink } from "../shared/ExternalLink";
 import { BlockFooter } from "./BlockFooter";
 import { ClosingSection } from "./ClosingSection";
@@ -16,7 +17,8 @@ export type LessonArticleProps = { dojoId: DojoId; lesson: Lesson };
 
 /**
  * A published lesson: its title, objective and source, then its blocks in order, answerable until
- * the learner finishes it, then the closing section. ⌘↵ asks to finish it.
+ * the learner finishes it, then the closing section. ⌘↵ asks to finish it. Once the tutor's
+ * feedback is in, each block shows its verdict.
  */
 export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const answerQuiz = useAnswerQuiz();
@@ -45,8 +47,26 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   useFinishKey(askToFinish);
   const answerHolding = lesson.blocks.filter(holdsAnswer);
   const answered = answerHolding.filter(isAnswered).length;
+  const { data: dojo } = useDojo(dojoId);
+  const article = useRef<HTMLElement>(null);
+  const { feedback } = lesson;
+  const verdicts = feedback === null ? [] : answerHolding.flatMap(verdictOf(feedback));
+  const footerOf = (blockId: string) => {
+    if (feedback === null) return lesson.finished ? <BlockFooter status="waiting" /> : undefined;
+    const item = feedback[blockId];
+    if (item !== undefined) return <BlockFooter status={item.verdict} comment={item.comment} />;
+    return verdicts.some((entry) => entry.blockId === blockId) ? (
+      <BlockFooter status="blank" />
+    ) : undefined;
+  };
+  const scrollTo = (blockId: string) => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    article.current
+      ?.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`)
+      ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
   return (
-    <article className="mx-auto max-w-[calc(68ch+152px)] px-19 pt-4 pb-32">
+    <article ref={article} className="mx-auto max-w-[calc(68ch+152px)] px-19 pt-4 pb-32">
       <header className="mb-10">
         <p
           data-slot="lesson-label"
@@ -84,9 +104,16 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         onPick={pick}
         onAnswer={answer}
         onReveal={reveal}
-        footerOf={lesson.finished ? () => <BlockFooter status="waiting" /> : undefined}
+        footerOf={footerOf}
       />
-      {askToFinish === undefined ? (
+      {feedback !== null ? (
+        <ClosingSection
+          stage="ready"
+          verdicts={verdicts}
+          onSelect={scrollTo}
+          tutorWorking={dojo?.turn !== "learner"}
+        />
+      ) : askToFinish === undefined ? (
         <ClosingSection stage="reviewing" />
       ) : (
         <ClosingSection
@@ -109,6 +136,17 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
       />
     </article>
   );
+}
+
+// A block's verdict: the tutor's, or blank when it gave none on a block left unanswered. An
+// answered block the tutor said nothing about has none.
+function verdictOf(feedback: NonNullable<Lesson["feedback"]>) {
+  return (block: LessonBlock): ReadonlyArray<{ blockId: string; verdict: Verdict | "blank" }> => {
+    if (!("id" in block)) return [];
+    const item = feedback[block.id];
+    if (item !== undefined) return [{ blockId: block.id, verdict: item.verdict }];
+    return isAnswered(block) ? [] : [{ blockId: block.id, verdict: "blank" }];
+  };
 }
 
 // ⌘↵ asks to finish, unless a field such as the composer already took the key.

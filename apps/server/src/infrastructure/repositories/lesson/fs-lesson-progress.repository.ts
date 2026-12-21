@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import {
+  Feedback,
   FreeformAnswer,
   LessonProgress,
   QuizAttempts,
@@ -75,7 +76,9 @@ const ProgressFile = Schema.fromJsonString(
     answers: Schema.Record(Schema.String, FreeformAnswer),
     uiState: Schema.Record(Schema.String, Schema.Unknown),
     quizHistory: Schema.Record(Schema.String, QuizAttempts),
-    feedback: Schema.NullOr(Schema.Unknown),
+    feedback: Schema.NullOr(
+      Schema.Struct({ items: Feedback.fields.items, givenAt: Schema.DateTimeUtcFromString }),
+    ),
     // Files written before lessons could finish leave it out.
     finishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtcFromString)),
   }),

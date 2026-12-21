@@ -101,6 +101,7 @@ const LESSON: Lesson = {
     { _tag: "Custom", id: "order", answer: true },
     { _tag: "Custom", id: "stack", answer: false },
   ],
+  feedback: null,
 };
 
 const WRITING = "Your tutor is writing. You can answer once it is published.";
@@ -202,6 +203,23 @@ const ESSAY: FreeformBlock = {
 const GOT: QuizBlock = { ...MOVES, picks: [0], reveal: MOVES_KEY };
 
 const ONE_BLANK = lessonOf(GOT, { ...F1, answer: LEN }, COPIES);
+
+const UNDER_REVIEW: Lesson = {
+  ...lessonOf(GOT, { ...F1, answer: LEN }, { ...COPIES, id: "q2" }),
+  finished: true,
+};
+
+const REVIEWED: Lesson = {
+  ...UNDER_REVIEW,
+  feedback: {
+    w1: { verdict: "correct", comment: "Bien." },
+    f1: { verdict: "partial", comment: "Falta el lifetime." },
+  },
+};
+
+const NOT_ANSWERED = "Not answered. Your tutor takes it up in a later lesson.";
+
+const SUMMED_UP = ["Feedback is in", "Your tutor also summed it up in the chat."];
 
 function lessonOf(...blocks: ReadonlyArray<LessonBlock>): Lesson {
   return { ...LESSON, blocks: [LESSON.blocks[0] as LessonBlock, ...blocks] };
@@ -949,6 +967,120 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 under review, with q2 left blank", () => {
+    it("should show each verdict as its block's footer once the tutor gives feedback", async () => {
+      // Given
+      const { emit, setPublished, setPhase } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(UNDER_REVIEW),
+      );
+      await screen.findByText("Your tutor is reviewing your answers");
+
+      // When
+      setPublished([REVIEWED]);
+      setPhase("ready");
+      emit({ _tag: "FeedbackGiven", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      await screen.findByText("Feedback is in");
+      expect(footers()).toEqual(["Correct. Bien.", "Partial. Falta el lifetime.", NOT_ANSWERED]);
+    });
+  });
+
+  describe("given lesson 1 with feedback on its answered blocks", () => {
+    it("should sum it up with a chip per verdict and Next lesson", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(REVIEWED));
+
+      // Then
+      await screen.findByText("Feedback is in");
+      const closing = await findClosing();
+      expect({
+        closing: closingText(closing),
+        chips: chipsOf(closing),
+        next: nextLesson(closing).disabled,
+      }).toEqual({
+        closing: SUMMED_UP,
+        chips: ["1 correct", "1 partial", "1 blank"],
+        next: false,
+      });
+    });
+
+    it("should scroll to a block with the chip's verdict when the learner clicks it", async () => {
+      // Given
+      const user = userEvent.setup();
+      const scrolled: Array<Element> = [];
+      Object.defineProperty(Element.prototype, "scrollIntoView", {
+        configurable: true,
+        value(this: Element) {
+          scrolled.push(this);
+        },
+      });
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(REVIEWED));
+      await screen.findByText("Feedback is in");
+      const closing = await findClosing();
+
+      // When
+      await user.click(within(closing).getByRole("button", { name: "1 partial" }));
+
+      // Then
+      expect(scrolled).toEqual([await findPanel(1)]);
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+  });
+
+  describe("given lesson 1 with feedback on only one of its answered blocks", () => {
+    it("should show no footer on the answered block the tutor said nothing about", async () => {
+      // When
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable({ ...REVIEWED, feedback: { w1: { verdict: "incorrect", comment: "No." } } }),
+      );
+
+      // Then
+      const closing = await findClosing();
+      await screen.findByText("Feedback is in");
+      expect({ footers: footers(), chips: chipsOf(closing) }).toEqual({
+        footers: ["Incorrect. No.", undefined, NOT_ANSWERED],
+        chips: ["1 incorrect", "1 blank"],
+      });
+    });
+  });
+
+  describe("given lesson 1 under review during the tutor's turn", () => {
+    it("should keep Next lesson disabled until the tutor ends its turn", async () => {
+      // Given
+      const { emit, setPublished, setPhase } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(UNDER_REVIEW),
+      );
+      await screen.findByText("Your tutor is reviewing your answers");
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(2), turn: "tutor" });
+      setPublished([REVIEWED]);
+      setPhase("ready");
+      emit({ _tag: "FeedbackGiven", dojoId: RUST, number: LessonNumber.make(1) });
+      await screen.findByText("Feedback is in");
+      const closing = await findClosing();
+      const working = {
+        closing: closingText(closing),
+        next: nextLesson(closing).disabled,
+      };
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+
+      // Then
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
+      expect({ working, done: closingText(closing) }).toEqual({
+        working: {
+          closing: ["Feedback is in", "Your tutor is updating your learning records"],
+          next: true,
+        },
+        done: SUMMED_UP,
+      });
+    });
+  });
+
   describe("given lesson 1 being written", () => {
     it("should ignore ⌘↵", async () => {
       // Given
@@ -1288,6 +1420,22 @@ function findClosing() {
 
 function closingText(closing: HTMLElement) {
   return [...closing.querySelectorAll("h2, p")].map((node) => node.textContent);
+}
+
+function footers() {
+  return [...screen.getByRole("main").querySelectorAll('[data-slot="practice-panel"]')].map(
+    (panel) => panel.querySelector('[data-slot="block-footer"]')?.textContent,
+  );
+}
+
+function chipsOf(closing: HTMLElement) {
+  return [...closing.querySelectorAll('[data-slot="verdict-chip"]')].map(
+    (chip) => chip.textContent,
+  );
+}
+
+function nextLesson(closing: HTMLElement) {
+  return within(closing).getByRole("button", { name: "Next lesson" }) as HTMLButtonElement;
 }
 
 function dialogOf(dialog: HTMLElement) {

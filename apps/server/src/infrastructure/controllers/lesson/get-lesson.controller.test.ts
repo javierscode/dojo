@@ -1,7 +1,7 @@
 import type * as Api from "@dojo/api-schema";
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Ref } from "effect";
+import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
 import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import * as LessonFileMother from "../../../domain/entities/lesson-file.mother";
@@ -69,6 +69,7 @@ describe("getLessonController", () => {
               },
               { _tag: "Custom", id: "order", answer: true },
             ],
+            feedback: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -223,6 +224,45 @@ describe("getLessonController", () => {
         expect(response).toEqual({
           status: 200,
           body: expect.objectContaining({ number: 1, title: "Ownership and borrowing" }),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a finished lesson with the tutor's feedback", () => {
+    it.effect("should give each verdict and comment by block id", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [LessonFileMother.create()],
+          [
+            LessonProgressMother.create({
+              finished: true,
+              finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00Z")),
+              feedback: Option.some({
+                items: {
+                  w1: { verdict: "correct", comment: "Bien." },
+                  f1: { verdict: "partial", comment: "Falta el lifetime." },
+                },
+                givenAt: DateTime.makeUnsafe("2026-12-20T10:05:00Z"),
+              }),
+            }),
+          ],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({
+            finished: true,
+            feedback: {
+              w1: { verdict: "correct", comment: "Bien." },
+              f1: { verdict: "partial", comment: "Falta el lifetime." },
+            },
+          }),
         });
       }).pipe(Effect.provide(fakes())),
     );

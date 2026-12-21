@@ -65,6 +65,16 @@ const OWNERSHIP: Lesson = {
     },
     { _tag: "Custom", id: "order", answer: true },
   ],
+  feedback: null,
+};
+
+const REVIEWED: Lesson = {
+  ...OWNERSHIP,
+  finished: true,
+  feedback: {
+    w1: { verdict: "correct", comment: "Bien." },
+    f1: { verdict: "partial", comment: "Falta el lifetime." },
+  },
 };
 
 const MOVES: QuizReveal = {
@@ -146,6 +156,24 @@ export const lessonRepositoryConformance = (
           // Then
           expect(lesson).toEqual(OWNERSHIP);
         }).pipe(Effect.provide(layer({ published: new Map([[RUST, [OWNERSHIP]]]) }))),
+      );
+    });
+
+    describe("given a finished lesson with the tutor's feedback", () => {
+      it.effect("should get it with each verdict by block id", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const lesson = yield* lessons.get(RUST, LessonNumber.make(1));
+
+          // Then
+          expect(lesson.feedback).toEqual({
+            w1: { verdict: "correct", comment: "Bien." },
+            f1: { verdict: "partial", comment: "Falta el lifetime." },
+          });
+        }).pipe(Effect.provide(layer({ published: new Map([[RUST, [REVIEWED]]]) }))),
       );
     });
 

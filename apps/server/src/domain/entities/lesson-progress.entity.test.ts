@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
 import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
+import { LessonNotFinishedException } from "../exceptions/lesson-not-finished.exception";
 import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
 import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
 import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
@@ -402,6 +403,85 @@ describe("LessonProgress", () => {
       }),
     );
   });
+
+  describe("given a finished lesson without feedback", () => {
+    it.effect("should keep the tutor's feedback", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          finished: true,
+          finishedAt: Option.some(FINISHED_AT),
+        });
+
+        // When
+        const reviewed = yield* progress.withFeedback(FEEDBACK);
+
+        // Then
+        expect(reviewed).toEqual(
+          LessonProgressMother.create({
+            finished: true,
+            finishedAt: Option.some(FINISHED_AT),
+            feedback: Option.some({
+              items: {
+                w1: { verdict: "correct", comment: "Bien." },
+                f1: { verdict: "partial", comment: "Falta el lifetime." },
+              },
+              givenAt: DateTime.makeUnsafe("2026-12-20T10:30:00.000Z"),
+            }),
+          }),
+        );
+      }),
+    );
+  });
+
+  describe("given a finished lesson with feedback", () => {
+    it.effect("should replace it with the new feedback", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          finished: true,
+          finishedAt: Option.some(FINISHED_AT),
+          feedback: Option.some(FEEDBACK),
+        });
+        const again = {
+          items: { w1: { verdict: "incorrect" as const, comment: "No." } },
+          givenAt: DateTime.makeUnsafe("2026-12-20T11:00:00Z"),
+        };
+
+        // When
+        const reviewed = yield* progress.withFeedback(again);
+
+        // Then
+        expect(Option.getOrThrow(reviewed.feedback)).toEqual({
+          items: { w1: { verdict: "incorrect", comment: "No." } },
+          givenAt: DateTime.makeUnsafe("2026-12-20T11:00:00.000Z"),
+        });
+      }),
+    );
+  });
+
+  describe("given a lesson in progress", () => {
+    it.effect("should fail to take feedback", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create();
+
+        // When
+        const error = yield* Effect.flip(progress.withFeedback(FEEDBACK));
+
+        // Then
+        expect(error).toEqual(new LessonNotFinishedException({ number: LessonNumber.make(1) }));
+      }),
+    );
+  });
 });
 
 const FINISHED_AT = DateTime.makeUnsafe("2026-12-20T10:00:00Z");
+
+const FEEDBACK = {
+  items: {
+    w1: { verdict: "correct" as const, comment: "Bien." },
+    f1: { verdict: "partial" as const, comment: "Falta el lifetime." },
+  },
+  givenAt: DateTime.makeUnsafe("2026-12-20T10:30:00Z"),
+};

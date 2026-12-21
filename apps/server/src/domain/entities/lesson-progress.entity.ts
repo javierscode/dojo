@@ -1,7 +1,8 @@
-import { LessonNumber } from "@dojo/api-schema";
+import { LessonNumber, Verdict } from "@dojo/api-schema";
 import { type DateTime, Effect, Option, Record, Schema } from "effect";
 import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
+import { LessonNotFinishedException } from "../exceptions/lesson-not-finished.exception";
 import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
 import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
 import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
@@ -22,6 +23,13 @@ export const QuizAttempts = Schema.Struct({
   outcome: Schema.NullOr(Schema.Literals(["got-it", "missed"])),
 });
 export type QuizAttempts = typeof QuizAttempts.Type;
+
+/** The tutor's review of a finished lesson: a verdict and a comment by block id. */
+export const Feedback = Schema.Struct({
+  items: Schema.Record(Schema.String, Schema.Struct({ verdict: Verdict, comment: Schema.String })),
+  givenAt: Schema.DateTimeUtc,
+});
+export type Feedback = typeof Feedback.Type;
 
 /** A pick's correction: the reveal comes once the quiz is over. */
 export type QuizResult = {
@@ -46,7 +54,7 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
   answers: Schema.Record(Schema.String, FreeformAnswer),
   uiState: ByBlock,
   quizHistory: Schema.Record(Schema.String, QuizAttempts),
-  feedback: Schema.Option(Schema.Unknown),
+  feedback: Schema.Option(Feedback),
 }) {
   /** A lesson's first publish, with nothing answered yet. */
   static publish(input: { number: LessonNumber; slug: string; sessionId: SessionId }) {
@@ -153,5 +161,11 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
     return Effect.succeed(
       new LessonProgress({ ...this, finished: true, finishedAt: Option.some(now) }),
     );
+  }
+
+  /** Replaces the tutor's feedback, which needs the lesson finished. */
+  withFeedback(feedback: Feedback): Effect.Effect<LessonProgress, LessonNotFinishedException> {
+    if (!this.finished) return Effect.fail(new LessonNotFinishedException({ number: this.number }));
+    return Effect.succeed(new LessonProgress({ ...this, feedback: Option.some(feedback) }));
   }
 }

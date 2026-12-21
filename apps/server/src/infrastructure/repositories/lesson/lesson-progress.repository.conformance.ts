@@ -18,7 +18,10 @@ const SECOND = LessonProgressMother.create({
   slug: "borrowing",
   finished: true,
   finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00Z")),
-  feedback: Option.some({ items: { w1: { verdict: "correct", comment: "Yes." } } }),
+  feedback: Option.some({
+    items: { w1: { verdict: "correct", comment: "Yes." } },
+    givenAt: DateTime.makeUnsafe("2026-12-20T10:30:00Z"),
+  }),
 });
 const TENTH = LessonProgressMother.create({ number: LessonNumber.make(10), slug: "lifetimes" });
 

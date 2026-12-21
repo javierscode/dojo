@@ -72,6 +72,42 @@ describe("FsLessonProgressRepository", () => {
     );
   });
 
+  describe("given a lesson with the tutor's feedback", () => {
+    it.effect("should write each verdict by block, and when it was given as an ISO string", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = yield* LessonProgressRepository;
+        const folder = (yield* DojoRepository).folder(RUST);
+
+        // When
+        yield* progress.save(
+          RUST,
+          LessonProgressMother.create({
+            finished: true,
+            finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00Z")),
+            feedback: Option.some({
+              items: { w1: { verdict: "partial", comment: "Casi." } },
+              givenAt: DateTime.makeUnsafe("2026-12-20T10:30:00Z"),
+            }),
+          }),
+        );
+
+        // Then
+        expect(yield* readFiles(join(folder, ".dojo", "lessons"))).toEqual({
+          "0001-ownership.json": {
+            ...FILE,
+            finished: true,
+            finishedAt: "2026-12-20T10:00:00.000Z",
+            feedback: {
+              items: { w1: { verdict: "partial", comment: "Casi." } },
+              givenAt: "2026-12-20T10:30:00.000Z",
+            },
+          },
+        });
+      }).pipe(Effect.provide(temporaryLayer())),
+    );
+  });
+
   describe("given a progress file written before lessons could finish", () => {
     it.effect("should read it as not finished", () =>
       Effect.gen(function* () {

@@ -52,6 +52,16 @@ const RESOURCES = new Resources({
   ].join("\n"),
 });
 
+const GIVE_FEEDBACK = {
+  name: "give_feedback",
+  arguments: {
+    items: [
+      { blockId: "w1", verdict: "correct", comment: "Bien." },
+      { blockId: "f1", verdict: "partial", comment: "Falta el lifetime." },
+    ],
+  },
+};
+
 const PUBLISH = { name: "publish_lesson", arguments: { path: "lessons/0001-ownership.md" } };
 
 describe("mcpRoutes", () => {
@@ -94,6 +104,12 @@ describe("mcpRoutes", () => {
             type: "object",
             required: ["path"],
             properties: { path: "string" },
+          },
+          {
+            name: "give_feedback",
+            type: "object",
+            required: ["items"],
+            properties: { items: "array" },
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
@@ -591,6 +607,92 @@ describe("mcpRoutes", () => {
             sessionId: SESSION,
           }),
         ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 finished, give_feedback", () => {
+    it.effect("should keep the feedback and tell the client", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        yield* seedProgress([LessonProgressMother.create({ sessionId: SESSION, finished: true })]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(GIVE_FEEDBACK));
+
+        // Then
+        const [progress] = yield* progressOf(RUST);
+        expect({
+          result,
+          items: Option.map(progress?.feedback ?? Option.none(), (feedback) => feedback.items),
+          published: (yield* sideEffects()).published,
+        }).toEqual({
+          result: {
+            content: [
+              {
+                type: "text",
+                text: "Feedback saved. Sum it up in the chat, then update the learning records.",
+              },
+            ],
+          },
+          items: Option.some({
+            w1: { verdict: "correct", comment: "Bien." },
+            f1: { verdict: "partial", comment: "Falta el lifetime." },
+          }),
+          published: [{ topic: "dojo", event: { _tag: "FeedbackGiven", dojoId: RUST, number: 1 } }],
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 not finished, give_feedback", () => {
+    it.effect("should say the learner hasn't finished it, and keep nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        const studying = LessonProgressMother.create({ sessionId: SESSION });
+        yield* seedProgress([studying]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(GIVE_FEEDBACK));
+
+        // Then
+        expect({ result, progress: yield* progressOf(RUST) }).toEqual({
+          result: {
+            content: [{ type: "text", text: "The learner hasn't finished lesson 1 yet." }],
+            isError: true,
+          },
+          progress: [studying],
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given no lesson published in this session, give_feedback", () => {
+    it.effect("should say there is nothing to give feedback on", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedProgress([
+          LessonProgressMother.create({ sessionId: OTHER_SESSION, finished: true }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(GIVE_FEEDBACK));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: "This session hasn't published a lesson, so there is nothing to give feedback on.",
+            },
+          ],
+          isError: true,
+        });
       }).pipe(Effect.scoped, Effect.provide(fakes())),
     );
   });

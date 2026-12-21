@@ -20,6 +20,7 @@ import type { LessonProgressRepository } from "../../domain/repositories/lesson-
 import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
 import type { ResourcesRepository } from "../../domain/repositories/resources.repository";
 import { McpServerRepository } from "../../domain/repositories/mcp-server.repository";
+import { giveFeedbackController } from "../controllers/lesson/give-feedback.controller";
 import { proposeLessonController } from "../controllers/lesson/propose-lesson.controller";
 import { publishLessonController } from "../controllers/lesson/publish-lesson.controller";
 
@@ -166,6 +167,19 @@ export const tools = Layer.effectDiscard(
           "Publish the lesson file you wrote, once the learner agreed the proposal. The app checks it against every rule and answers each issue by line: fix the file and call again. A session publishes one lesson, and may publish it again until the learner finishes it.",
         input: Api.PublishLessonRequestDto,
         handler: publishLessonController,
+      }),
+      registry.register<
+        | DojoRepository
+        | LessonFileRepository
+        | LessonProgressRepository
+        | ReferenceRepository
+        | ClientEventRepository
+      >({
+        name: "give_feedback",
+        description:
+          "Give your feedback on the lesson the learner finished: a verdict and a comment for each block they answered, which the learner reads under that block. Blocks they left blank need none. Then sum it up in the chat and update the learning records. Calling again replaces the feedback.",
+        input: Api.GiveFeedbackRequestDto,
+        handler: giveFeedbackController,
       }),
     ]),
   ),

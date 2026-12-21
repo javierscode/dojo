@@ -1,7 +1,9 @@
 import { Button } from "@dojo/ui/components/button";
 import { Kbd } from "@dojo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
+import { cn } from "@dojo/ui/lib/utils";
 import { TurnMarker } from "../dojo/TurnMarker";
+import { VerdictChips, type VerdictChipsProps } from "./VerdictChips";
 
 export type ClosingSectionProps =
   | {
@@ -12,15 +14,50 @@ export type ClosingSectionProps =
       total: number;
       onFinish(): void;
     }
-  | { stage: "reviewing" };
+  | { stage: "reviewing" }
+  | ({
+      stage: "ready";
+      /** The tutor still writes the learning records and its summary, so the next lesson waits. */
+      tutorWorking: boolean;
+      onNext?: (() => void) | undefined;
+    } & VerdictChipsProps);
 
-/** Where a lesson ends: how much is answered and "I'm done", then how the review goes. */
+const CARD =
+  "mt-10 rounded-(--radius) bg-card px-[22px] py-5 font-sans shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]";
+
+/**
+ * Where a lesson ends: how much is answered and "I'm done", then how the review goes, then the
+ * verdicts and "Next lesson".
+ */
 export function ClosingSection(props: ClosingSectionProps) {
+  if (props.stage === "ready")
+    return (
+      <section data-slot="closing-section" className={CARD}>
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-semibold">Feedback is in</h2>
+            {props.tutorWorking ? (
+              <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
+                <TurnMarker turn="tutor" />
+                Your tutor is updating your learning records
+              </p>
+            ) : (
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Your tutor also summed it up in the chat.
+              </p>
+            )}
+          </div>
+          <Button disabled={props.tutorWorking} onClick={props.onNext}>
+            Next lesson
+          </Button>
+        </div>
+        <div className="mt-4">
+          <VerdictChips verdicts={props.verdicts} onSelect={props.onSelect} />
+        </div>
+      </section>
+    );
   return (
-    <section
-      data-slot="closing-section"
-      className="mt-10 flex items-center gap-4 rounded-(--radius) bg-card px-[22px] py-5 font-sans shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]"
-    >
+    <section data-slot="closing-section" className={cn(CARD, "flex items-center gap-4")}>
       {props.stage === "studying" ? (
         <>
           <div className="min-w-0 flex-1">
