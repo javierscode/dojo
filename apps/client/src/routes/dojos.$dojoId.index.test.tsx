@@ -9,7 +9,7 @@ import {
 } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -1069,6 +1069,179 @@ describe("InterviewPage after Dojo quit mid-turn", () => {
   });
 });
 
+describe("InterviewPage's conversation, longer than the thread", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe("given a Dojo opened on a long conversation", () => {
+    it("should open at the newest item", async () => {
+      // Given
+      layOutThreads();
+
+      // When
+      renderAt(`/dojos/${RUST}/`, { dojos: [LONG_DOJO], transcripts: [[RUST, LONG]] });
+      await screen.findByText("¿Y el reloj?");
+
+      // Then
+      expect(hiddenBelow(threadScroll())).toEqual(0);
+    });
+  });
+
+  describe("given the learner reads at the bottom of the thread", () => {
+    it("should keep the newest tool line, divider and streamed text in view", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+      });
+      await screen.findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+
+      // When
+      emit(searched(7, "running"));
+      const afterTool = hiddenBelow(scroll);
+      emit({
+        _tag: "LessonFinished",
+        dojoId: RUST,
+        seq: Seq.make(8),
+        number: LessonNumber.make(1),
+      });
+      const afterDivider = hiddenBelow(scroll);
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(9), text: "Encontré" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(10), text: " cinco guías." });
+
+      // Then
+      await screen.findByText("Encontré cinco guías.");
+      expect({ afterTool, afterDivider, afterText: hiddenBelow(scroll) }).toEqual({
+        afterTool: 0,
+        afterDivider: 0,
+        afterText: 0,
+      });
+    });
+
+    it("should follow from a few pixels above the bottom", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+      });
+      await screen.findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+      scrollTo(scroll, scroll.scrollHeight - scroll.clientHeight - 20);
+
+      // When
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: RUST,
+        seq: Seq.make(7),
+        text: " ¿Lo tienes?",
+      });
+
+      // Then
+      await screen.findByText("¿Y el reloj? ¿Lo tienes?");
+      expect(hiddenBelow(scroll)).toEqual(0);
+    });
+  });
+
+  describe("given the learner scrolled up to read", () => {
+    it("should leave them where they are as the tutor writes", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+      });
+      await screen.findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+      scrollTo(scroll, 40);
+
+      // When
+      emit(searched(7, "running"));
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: RUST,
+        seq: Seq.make(8),
+        text: "Encontré cinco guías.",
+      });
+
+      // Then
+      await screen.findByText("Encontré cinco guías.");
+      expect(scroll.scrollTop).toEqual(40);
+    });
+
+    it("should bring them to the bottom with their own message", async () => {
+      // Given
+      layOutThreads();
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [LONG_DOJO],
+        transcripts: [[RUST, LONG]],
+      });
+      await focusedComposer();
+      const scroll = threadScroll();
+      scrollTo(scroll, 40);
+
+      // When
+      await user.keyboard("Un DS3231{Enter}");
+
+      // Then
+      await screen.findByText("Un DS3231");
+      expect(hiddenBelow(scroll)).toEqual(0);
+    });
+  });
+});
+
+const LONG_DOJO = new Dojo({
+  id: RUST,
+  name: "Rust para firmware",
+  phase: "planning",
+  turn: "learner",
+});
+
+const LONG = new Transcript({
+  seq: Seq.make(6),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
+    { kind: "message", role: "learner", text: "Para un ESP32" },
+    { kind: "message", role: "tutor", text: "¿Qué quieres que haga?" },
+    { kind: "message", role: "learner", text: "Leer un sensor" },
+    { kind: "message", role: "tutor", text: "¿Cada cuánto?" },
+    { kind: "message", role: "tutor", text: "¿Y el reloj?" },
+  ],
+  queued: [],
+});
+
+// happy-dom lays nothing out, so each thread shows 300px, and each item takes 100px plus 1px per
+// character, which lets a streamed delta grow it too.
+function layOutThreads() {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return Array.from(this.querySelectorAll("[role='log'] > *")).reduce(
+      (height, item) => height + 100 + (item.textContent?.length ?? 0),
+      0,
+    );
+  });
+}
+
+function threadScroll() {
+  const scroll = screen
+    .getByRole("log", { name: "Conversation" })
+    .closest<HTMLElement>("[data-slot='thread-scroll']");
+  if (scroll === null) throw new Error("The conversation is not in a scrolling thread");
+  return scroll;
+}
+
+// How much of the thread lies below what it shows; a browser clamps an overshoot to 0.
+function hiddenBelow(scroll: HTMLElement) {
+  return Math.max(0, scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop);
+}
+
+function scrollTo(scroll: HTMLElement, top: number) {
+  scroll.scrollTop = top;
+  fireEvent.scroll(scroll);
+}
+
 const STOPPED_ON_QUIT = new Transcript({
   seq: Seq.make(2),
   turn: "learner",
@@ -1524,6 +1697,37 @@ describe("OverviewPage", () => {
         bar: within(chat).getByRole("button", { name: "Hide chat" }).parentElement?.textContent,
         tutorLabels: within(chat).getAllByText("Tutor").length,
       }).toEqual({ bar: "TutorPlanningYour turn", tutorLabels: 1 });
+    });
+  });
+
+  describe("given a conversation longer than the chat column", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("should keep the newest item in view as the tutor writes", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor", missionSaved: true })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+        missions: [[RUST, MISSION]],
+      });
+      const chat = await screen.findByRole("complementary", { name: "Chat" });
+      await within(chat).findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+      const opened = hiddenBelow(scroll);
+
+      // When
+      emit({
+        _tag: "LessonFinished",
+        dojoId: RUST,
+        seq: Seq.make(7),
+        number: LessonNumber.make(1),
+      });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(8), text: "Noted." });
+
+      // Then
+      await screen.findByText("Noted.");
+      expect({ opened, written: hiddenBelow(scroll) }).toEqual({ opened: 0, written: 0 });
     });
   });
 

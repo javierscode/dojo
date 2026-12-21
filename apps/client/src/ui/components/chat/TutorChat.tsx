@@ -1,5 +1,5 @@
 import { cn } from "@dojo/ui/lib/utils";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
 import { useUnsentMessages } from "../../../application/contexts/dojo/unsent-messages.context";
 import {
@@ -48,6 +48,7 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
   // The thread slides into the column as the mission moves the interview aside.
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
   const unsent = useUnsentMessages((unsent) => unsent);
+  const thread = usePinnedToBottom(transcript);
   return (
     <div
       data-leaving={leaving ? "" : undefined}
@@ -65,7 +66,7 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
           <DojoStatus phase={dojo.phase} turn={turn} />
         </div>
       ) : null}
-      <div className="overflow-auto">
+      <div ref={thread.ref} data-slot="thread-scroll" className="overflow-auto">
         <div
           className={cn(
             centre ? "mx-auto max-w-[68ch] px-6 pt-6 pb-10" : "px-4 pt-3 pb-6 text-sm",
@@ -96,7 +97,10 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
           disabled={blocked}
           initialText={unsent.get(dojo.id) ?? ""}
           onTextChange={(text) => unsent.set(dojo.id, text)}
-          onSend={(message) => sendMessage.mutate({ dojoId: dojo.id, message })}
+          onSend={(message) => {
+            thread.pin();
+            sendMessage.mutate({ dojoId: dojo.id, message });
+          }}
           onStop={() => stopTurn.mutate(dojo.id)}
           chip={
             <ModelChip
@@ -128,4 +132,53 @@ function useReconnect() {
       setPanel(open("reconnect"));
     },
   };
+}
+
+// Closer to the bottom than this, the learner is still following the conversation rather than
+// reading back.
+const FOLLOWING_WITHIN_PX = 48;
+
+// Keeps the thread at its newest item while the learner follows it, and leaves them where they
+// are once they scroll up. Jumps rather than scrolls smoothly, so reduced motion needs no case.
+function usePinnedToBottom(content: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Only the learner's scrolling unpins: content growing below them does not fire a scroll.
+  const pinned = useRef(true);
+
+  useLayoutEffect(() => {
+    if (pinned.current && ref.current !== null) toBottom(ref.current);
+  }, [content]);
+
+  useEffect(() => {
+    const scroll = ref.current;
+    if (scroll === null) return;
+    const onScroll = () => {
+      pinned.current =
+        scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= FOLLOWING_WITHIN_PX;
+    };
+    // The composer growing, the column showing again or text rewrapping changes the heights
+    // without a new item.
+    const resized = new ResizeObserver(() => {
+      if (pinned.current) toBottom(scroll);
+    });
+    scroll.addEventListener("scroll", onScroll, { passive: true });
+    resized.observe(scroll);
+    if (scroll.firstElementChild !== null) resized.observe(scroll.firstElementChild);
+    return () => {
+      scroll.removeEventListener("scroll", onScroll);
+      resized.disconnect();
+    };
+  }, []);
+
+  return {
+    ref,
+    pin: () => {
+      pinned.current = true;
+      if (ref.current !== null) toBottom(ref.current);
+    },
+  };
+}
+
+function toBottom(scroll: HTMLElement) {
+  scroll.scrollTop = scroll.scrollHeight;
 }

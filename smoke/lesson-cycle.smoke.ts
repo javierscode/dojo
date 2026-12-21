@@ -34,6 +34,8 @@ test.describe("Finishing a lesson", () => {
       await expect(log.getByText("Feedback saved", { exact: true })).toBeVisible();
       await expect(log.getByText("The learner finished lesson")).toHaveCount(0);
       await expect(chat.getByText("Your turn")).toBeVisible();
+      // By now the conversation outgrows the column, and the thread follows it to the bottom.
+      await expect(log.locator(":scope > *").last()).toBeInViewport();
     } finally {
       await app.close();
       await rm(userData, { recursive: true, force: true });
@@ -74,10 +76,12 @@ test.describe("Finishing a lesson", () => {
         window.getByRole("list", { name: "Lessons" }).getByRole("link", { name: "2 Being agreed" }),
       ).toBeVisible();
       // Quitting while the tutor works asks the learner first, which would hold up the close.
-      await expect(
-        chat.getByRole("log", { name: "Conversation" }).getByText(FAKE_NEXT_PROPOSAL),
-      ).toBeVisible();
+      const proposal = chat
+        .getByRole("log", { name: "Conversation" })
+        .getByText(FAKE_NEXT_PROPOSAL);
+      await expect(proposal).toBeVisible();
       await expect(chat.getByText("Your turn")).toBeVisible();
+      await expect(proposal).toBeInViewport();
     } finally {
       await app.close();
       await rm(userData, { recursive: true, force: true });
