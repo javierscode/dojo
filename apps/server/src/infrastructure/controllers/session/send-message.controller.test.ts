@@ -30,6 +30,7 @@ import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { archiveDojoController } from "../dojo/archive-dojo.controller";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { sendMessageController } from "./send-message.controller";
 
@@ -519,6 +520,36 @@ describe("sendMessageController", () => {
             entry(6, { _tag: "TurnFailed", failure: "crash", retryAt: Option.none() }),
             entry(7, { _tag: "TurnChanged", turn: "learner" }),
           ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given an archived Dojo", () => {
+    it.effect("should fail to send, keeping the message from the tutor", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script([...OPEN_TURN, { _tag: "TurnEnded", reason: "completed" }]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(3);
+        yield* archiveDojoController({ dojoId });
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          response,
+          received: (yield* provider.sessions).map((session) => session.received),
+          last: (yield* Ref.get(transcript.lines)).at(-1)?.entry,
+        }).toEqual({
+          response: { status: 409, body: { _tag: "DojoArchived" } },
+          received: [[KICKOFF]],
+          last: entry(3, { _tag: "TurnChanged", turn: "learner" }),
         });
       }).pipe(Effect.provide(fakes())),
     );

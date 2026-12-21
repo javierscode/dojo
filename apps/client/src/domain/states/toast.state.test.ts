@@ -12,28 +12,46 @@ describe("ToastState", () => {
       const toast = initialToast;
 
       // When
-      const next = showArchived({ id: GO, name: "Go" })(toast);
+      const next = showArchived({ id: GO, name: "Go" }, { movedAway: false })(toast);
 
       // Then
-      expect(next).toEqual({ status: "archived", dojoId: GO, name: "Go" });
+      expect(next).toEqual({ status: "archived", dojoId: GO, name: "Go", movedAway: false });
+    });
+  });
+
+  describe("given the open Dojo archived, which the learner moved away from", () => {
+    it("should keep that it moved away, so Undo can go back", () => {
+      // Given
+      const toast = initialToast;
+
+      // When
+      const next = showArchived({ id: GO, name: "Go" }, { movedAway: true })(toast);
+
+      // Then
+      expect(next).toEqual({ status: "archived", dojoId: GO, name: "Go", movedAway: true });
     });
   });
 
   describe("given a Dojo's toast showing", () => {
     it("should replace it with the next Dojo archived", () => {
       // Given
-      const toast: ToastState = { status: "archived", dojoId: RUST, name: "Rust" };
+      const toast: ToastState = {
+        status: "archived",
+        dojoId: RUST,
+        name: "Rust",
+        movedAway: false,
+      };
 
       // When
-      const next = showArchived({ id: GO, name: "Go" })(toast);
+      const next = showArchived({ id: GO, name: "Go" }, { movedAway: false })(toast);
 
       // Then
-      expect(next).toEqual({ status: "archived", dojoId: GO, name: "Go" });
+      expect(next).toEqual({ status: "archived", dojoId: GO, name: "Go", movedAway: false });
     });
 
     it("should dismiss it", () => {
       // Given
-      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go" };
+      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go", movedAway: false };
 
       // When
       const next = dismiss(toast)(toast);
@@ -44,7 +62,7 @@ describe("ToastState", () => {
 
     it("should dismiss it once that Dojo is restored", () => {
       // Given
-      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go" };
+      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go", movedAway: false };
 
       // When
       const next = restored(GO)(toast);
@@ -55,7 +73,7 @@ describe("ToastState", () => {
 
     it("should ignore another Dojo restored", () => {
       // Given
-      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go" };
+      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go", movedAway: false };
 
       // When
       const next = restored(RUST)(toast);
@@ -66,8 +84,8 @@ describe("ToastState", () => {
 
     it("should ignore dismissing the one it replaced", () => {
       // Given
-      const replaced: ToastState = { status: "archived", dojoId: GO, name: "Go" };
-      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go" };
+      const replaced: ToastState = { status: "archived", dojoId: GO, name: "Go", movedAway: false };
+      const toast: ToastState = { status: "archived", dojoId: GO, name: "Go", movedAway: false };
 
       // When
       const next = dismiss(replaced)(toast);

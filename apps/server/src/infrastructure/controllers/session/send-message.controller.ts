@@ -28,6 +28,11 @@ export const sendMessageController = (
           status: 404,
           body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto,
         }),
+      DojoArchivedException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: "DojoArchived" } satisfies Api.DojoArchivedErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError("session.send failed", error.cause).pipe(
           Effect.as({

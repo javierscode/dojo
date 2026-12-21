@@ -31,11 +31,31 @@ import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { archiveDojoController } from "../dojo/archive-dojo.controller";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { retryTurnController } from "./retry-turn.controller";
 import { sendMessageController } from "./send-message.controller";
 
 describe("retryTurnController", () => {
+  describe("given the tutor's turn failed in a Dojo since archived", () => {
+    it.effect("should fail to retry, opening no session", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoWhoseTurnFailed();
+        yield* archiveDojoController({ dojoId });
+
+        // When
+        const response = yield* retryTurnController({ dojoId });
+
+        // Then
+        expect({ response, received: yield* received() }).toEqual({
+          response: { status: 409, body: { _tag: "DojoArchived" } },
+          received: [[KICKOFF]],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given the tutor's turn failed", () => {
     it.effect("should resume the failed session and ask the tutor to continue", () =>
       Effect.gen(function* () {

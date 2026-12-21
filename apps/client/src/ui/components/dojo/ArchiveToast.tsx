@@ -1,30 +1,57 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
+import { useNavigate } from "@tanstack/react-router";
 import { ArchiveIcon } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useSetToast, useToast } from "../../../application/contexts/toast/toast.context";
 import { useRestoreDojo } from "../../../application/mutations/dojo/use-restore-dojo.mutation";
+import { useUndoRequested } from "../../../application/subscriptions/app/use-undo-requested.subscription";
 import { dismiss } from "../../../domain/states/toast.state";
+import { isShortcut } from "../../lib/shortcut";
 
-export type ArchiveToastProps = Record<string, never>;
+export type ArchiveToastProps = {
+  /** The app menu sends Edit › Undo for ⌘Z, so the key itself is left to it. */
+  nativeMenu: boolean;
+};
 
 const SHOWN_MS = 6000;
 
-/** The Dojo just archived, with Undo, by click or ⌘Z, for 6 seconds. */
-export function ArchiveToast(_props: ArchiveToastProps) {
+/** The Dojo just archived, with Undo, by click, ⌘Z or Edit › Undo, for 6 seconds. */
+export function ArchiveToast({ nativeMenu }: ArchiveToastProps) {
   const toast = useToast((toast) => toast);
   const setToast = useSetToast();
-  const restore = useRestoreDojo();
+  const { mutate: restore } = useRestoreDojo();
+  const navigate = useNavigate();
   const undo = useCallback(() => {
     if (toast.status !== "archived") return;
     setToast(dismiss(toast));
-    restore.mutate(toast.dojoId);
-  }, [toast, setToast, restore]);
+    restore(toast.dojoId, {
+      onSuccess: () => {
+        if (toast.movedAway)
+          void navigate({ to: "/dojos/$dojoId/", params: { dojoId: toast.dojoId } });
+      },
+    });
+  }, [toast, setToast, restore, navigate]);
   useEffect(() => {
     if (toast.status !== "archived") return;
     const hide = setTimeout(() => setToast(dismiss(toast)), SHOWN_MS);
     return () => clearTimeout(hide);
   }, [toast, setToast]);
-  useUndoShortcut(toast.status === "archived" ? undo : null);
+  const typed = useTypedSince(toast.status === "archived" ? toast : null);
+  // Archiving the open Dojo moves the focus into the next one's composer, where ⌘Z still undoes
+  // the archive; once the learner typed since the toast showed, ⌘Z in a text field undoes the
+  // typing instead.
+  const undoFrom = useCallback(
+    (target: EventTarget | null) => {
+      if (typed.current && isEditable(target)) return false;
+      undo();
+      return true;
+    },
+    [typed, undo],
+  );
+  const onUndoRequested = useCallback(() => undoFrom(document.activeElement), [undoFrom]);
+  const shown = toast.status === "archived";
+  useUndoShortcut(shown && !nativeMenu ? undoFrom : null);
+  useUndoRequested(shown ? onUndoRequested : null);
   switch (toast.status) {
     case "hidden":
       return null;
@@ -58,19 +85,34 @@ export function ArchiveToast(_props: ArchiveToastProps) {
   }
 }
 
-// In a text field ⌘Z undoes the typing, as the learner expects there, not the archive.
-function useUndoShortcut(undo: (() => void) | null) {
+// Whether the learner typed anywhere since `shown` appeared.
+function useTypedSince(shown: object | null) {
+  const typed = useRef(false);
   useEffect(() => {
-    if (undo === null) return;
+    typed.current = false;
+    if (shown === null) return;
+    const onBeforeInput = (event: InputEvent) => {
+      // Edit › Undo replays the window's own undo, which is no typing.
+      if (!event.inputType.startsWith("history")) typed.current = true;
+    };
+    window.addEventListener("beforeinput", onBeforeInput, true);
+    return () => window.removeEventListener("beforeinput", onBeforeInput, true);
+  }, [shown]);
+  return typed;
+}
+
+// Without the app menu, as in a browser or a test, the renderer sees ⌘Z itself.
+function useUndoShortcut(undoFrom: ((target: EventTarget | null) => boolean) | null) {
+  useEffect(() => {
+    if (undoFrom === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "KeyZ" || !event.metaKey) return;
-      if (event.shiftKey || event.altKey || event.ctrlKey || isEditable(event.target)) return;
-      event.preventDefault();
-      if (!event.repeat) undo();
+      if (!isShortcut(event, "z") || !event.metaKey || event.repeat) return;
+      if (event.shiftKey || event.altKey || event.ctrlKey) return;
+      if (undoFrom(event.target)) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [undo]);
+  }, [undoFrom]);
 }
 
 function isEditable(target: EventTarget | null): boolean {

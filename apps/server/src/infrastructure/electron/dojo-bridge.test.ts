@@ -58,6 +58,19 @@ describe("createDojoBridge", () => {
     });
   });
 
+  describe("given the app menu", () => {
+    it("should report that the renderer runs under it", () => {
+      // Given
+      const ipcRenderer = recordingIpcRenderer();
+
+      // When
+      const bridge = createDojoBridge(ipcRenderer);
+
+      // Then
+      expect(bridge.nativeMenu).toEqual(true);
+    });
+  });
+
   describe("given a topic the app doesn't declare", () => {
     it("should fail to subscribe, listening to nothing", () => {
       // Given

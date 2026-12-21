@@ -44,7 +44,9 @@ void app.whenReady().then(() => {
   registerFilesRoutes(registry, runtime);
   registerLessonRoutes(registry, runtime);
   registerAppRoutes(registry, runtime);
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(runtime)));
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(appMenuTemplate(runtime, () => BrowserWindow.getFocusedWindow())),
+  );
 
   createMainWindow();
   app.on("activate", () => {

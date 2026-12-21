@@ -52,6 +52,7 @@ import { type LessonPath, lessonPathAt } from "../../../domain/services/lesson-p
 import { missionContract } from "../../../domain/services/mission-contract.service";
 import { label } from "../../../domain/services/tool-activity-label.service";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import { DojoArchivedException } from "../../exceptions/dojo/dojo-archived.exception";
 import { MessageAlreadySentException } from "../../exceptions/session/message-already-sent.exception";
 import { MessageNotDeletableException } from "../../exceptions/session/message-not-deletable.exception";
 import { NothingToRetryException } from "../../exceptions/session/nothing-to-retry.exception";
@@ -72,7 +73,10 @@ export class SessionSupervisor extends Context.Service<
     readonly startNext: (
       dojo: Dojo,
       lastLesson: DateTime.Utc,
-    ) => Effect.Effect<void, TutorStillWorkingException | InfrastructureException>;
+    ) => Effect.Effect<
+      void,
+      DojoArchivedException | TutorStillWorkingException | InfrastructureException
+    >;
     /**
      * Sends the learner's message on their turn, or queues it while the tutor works; the queue
      * goes, in order and as one turn, when the tutor's turn ends.
@@ -80,7 +84,7 @@ export class SessionSupervisor extends Context.Service<
     readonly send: (
       id: DojoId,
       message: TutorMessage,
-    ) => Effect.Effect<SendOutcome, InfrastructureException>;
+    ) => Effect.Effect<SendOutcome, DojoArchivedException | InfrastructureException>;
     /** Drops a learner's queued message before it goes; the app's always go. */
     readonly deleteQueued: (
       id: DojoId,
@@ -99,7 +103,10 @@ export class SessionSupervisor extends Context.Service<
      */
     readonly retry: (
       id: DojoId,
-    ) => Effect.Effect<void, NothingToRetryException | InfrastructureException>;
+    ) => Effect.Effect<
+      void,
+      DojoArchivedException | NothingToRetryException | InfrastructureException
+    >;
     /**
      * Opens the Dojo's session again with the stored connection, model and effort, closing any
      * still open; `resume` names the provider's session to go on with, and `firstMessage`, which
@@ -117,6 +124,11 @@ export class SessionSupervisor extends Context.Service<
      * by its native id.
      */
     readonly close: (id: DojoId) => Effect.Effect<void, InfrastructureException>;
+    /**
+     * Sends the app's queued messages, such as a finished lesson's answers, resuming the Dojo's
+     * session, when any waits; a send that fails hands the turn back with Try again.
+     */
+    readonly sendAppQueue: (id: DojoId) => Effect.Effect<void>;
     /** How many Dojos' tutors are working now. */
     readonly countWorking: Effect.Effect<number>;
     /** The learner's, unless the Dojo has a live session whose tutor is working. */
@@ -219,6 +231,12 @@ export const layer = Layer.effect(
       Effect.flatMap(dojos.get(id), (dojo) =>
         Option.match(dojo, { onNone: () => notStored, onSome: Effect.succeed }),
       );
+
+    // Callers hold the Dojo's lock, which archiving takes to close the session after it sets the
+    // flag, so nothing sent after the flag reaches the tutor.
+    const requireActive = Effect.fn("SessionSupervisor.requireActive")(function* (id: DojoId) {
+      if ((yield* storedDojo(id)).archived) return yield* new DojoArchivedException();
+    });
 
     // A Dojo whose session the app has not opened since it launched is read back from its
     // transcript, on the learner's turn. What was still queued when the app quit, the learner's
@@ -616,6 +634,7 @@ export const layer = Layer.effect(
     ) {
       const { lock } = yield* loadLive(dojo.id);
       yield* Effect.gen(function* () {
+        yield* requireActive(dojo.id);
         const live = yield* liveOf(dojo.id);
         if (!Option.exists(dojo.liveSession, (session) => session.id === live.sessionId)) return;
         if (live.turn === "tutor") return yield* new TutorStillWorkingException();
@@ -782,6 +801,7 @@ export const layer = Layer.effect(
     const send = Effect.fn("SessionSupervisor.send")(function* (id: DojoId, message: TutorMessage) {
       const { lock } = yield* loadLive(id);
       return yield* Effect.gen(function* () {
+        yield* requireActive(id);
         // Read again under the lock: the tutor's events may have moved the turn meanwhile.
         const live = yield* liveOf(id);
         if (live.turn === "tutor") {
@@ -812,6 +832,7 @@ export const layer = Layer.effect(
     const retry = Effect.fn("SessionSupervisor.retry")(function* (id: DojoId) {
       const { lock } = yield* loadLive(id);
       yield* Effect.gen(function* () {
+        yield* requireActive(id);
         const live = yield* liveOf(id);
         const entries = yield* transcripts.read(id, live.sessionId);
         if (live.turn === "tutor" || !endsInFailure(entries))
@@ -913,22 +934,25 @@ export const layer = Layer.effect(
       return stillQueued(entries).some(({ from }) => from === "app");
     });
 
-    // The app's messages left over tell the tutor what the learner did, such as finishing a
-    // lesson, and the learner may never write again to carry them: they go at launch, resuming
-    // the session. A send that fails hands the turn back with Try again, which sends them.
-    const sendLeftOverQueue = Effect.fn("SessionSupervisor.sendLeftOverQueue")(function* (
-      id: DojoId,
-    ) {
+    // The app's messages tell the tutor what the learner did, such as finishing a lesson, and the
+    // learner may never write again to carry them: they go at launch and on restore, resuming the
+    // session. A send that fails hands the turn back with Try again, which sends them. A working
+    // tutor gets them when its turn ends.
+    const sendAppQueue = Effect.fn("SessionSupervisor.sendAppQueue")(function* (id: DojoId) {
+      if (Option.isNone((yield* storedDojo(id)).liveSession)) return;
       const { lock } = yield* loadLive(id);
       yield* Effect.gen(function* () {
-        const lead = yield* reopenLocked(id, yield* storedNativeId(id));
-        yield* beginTurn(id, { lead, learner: Option.none() });
-      }).pipe(
-        Effect.catchCause((cause) =>
-          failTurn(id, "connection", cause, "Sending the app's queue left over failed"),
-        ),
-        Semaphore.withPermit(lock),
-      );
+        const { queue, turn } = yield* liveOf(id);
+        if (turn === "tutor" || !queue.some(({ message }) => senderOf(message) === "app")) return;
+        yield* Effect.gen(function* () {
+          const lead = yield* reopenLocked(id, yield* storedNativeId(id));
+          yield* beginTurn(id, { lead, learner: Option.none() });
+        }).pipe(
+          Effect.catchCause((cause) =>
+            failTurn(id, "connection", cause, "Sending the app's queue failed"),
+          ),
+        );
+      }).pipe(Semaphore.withPermit(lock));
     });
 
     // A Dojo that cannot be read must keep neither the app from starting nor the others' queues.
@@ -940,9 +964,9 @@ export const layer = Layer.effect(
           all,
           (dojo) =>
             hasAppQueue(dojo).pipe(
-              // An archived Dojo's tutor stays idle; the queue goes once the learner writes there.
+              // An archived Dojo's tutor stays idle; the queue goes once it is restored.
               Effect.flatMap((appQueued) =>
-                appQueued && !dojo.archived ? sendLeftOverQueue(dojo.id) : Effect.void,
+                appQueued && !dojo.archived ? sendAppQueue(dojo.id) : Effect.void,
               ),
               Effect.catchCause(leftOverFailed),
             ),
@@ -961,6 +985,10 @@ export const layer = Layer.effect(
       retry,
       reopen,
       close,
+      sendAppQueue: (id) =>
+        sendAppQueue(id).pipe(
+          Effect.catchCause((cause) => Effect.logError("Sending the app's queue failed", cause)),
+        ),
       connectionChanged,
       countWorking: Effect.map(
         Ref.get(lives),

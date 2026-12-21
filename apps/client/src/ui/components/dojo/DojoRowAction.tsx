@@ -12,8 +12,8 @@ import { restored, showArchived } from "../../../domain/states/toast.state";
 
 export type DojoRowActionProps = {
   dojo: Dojo;
-  /** The open Dojo, which archiving leaves for the newest active one. */
-  current: DojoId;
+  /** The open Dojo, which archiving leaves for the newest active one; null at the launcher. */
+  current: DojoId | null;
 };
 
 /** A menu row's action: Archive on an active Dojo, Restore on an archived one. */
@@ -38,8 +38,9 @@ export function DojoRowAction({ dojo, current }: DojoRowActionProps) {
   // callbacks, so what follows awaits the mutation instead.
   const archiveIt = async () => {
     await archive.mutateAsync(dojo.id);
-    setToast(showArchived(dojo));
-    if (dojo.id !== current) return;
+    const movedAway = dojo.id === current;
+    setToast(showArchived(dojo, { movedAway }));
+    if (!movedAway) return;
     const next = dojos.find((other) => !other.archived && other.id !== dojo.id);
     await (next === undefined
       ? navigate({ to: "/" })

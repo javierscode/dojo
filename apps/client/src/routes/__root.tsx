@@ -9,6 +9,10 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SelectiveProvider } from "react-selective-context";
 import { type AppRuntime, RuntimeProvider } from "../application/contexts/app/runtime.context";
+import {
+  type UnsentMessages,
+  UnsentMessagesContext,
+} from "../application/contexts/dojo/unsent-messages.context";
 import { LayoutContext } from "../application/contexts/layout/layout.context";
 import {
   type UnsentAnswers,
@@ -30,26 +34,30 @@ import { ArchiveToast } from "../ui/components/dojo/ArchiveToast";
 import "../styles.css";
 
 // The entry passes the runtime and the query client in, so a page test can pass ones over fakes.
-export type RouterContext = { runtime: AppRuntime; queryClient: QueryClient };
+// `nativeMenu` says the app menu runs above the renderer and sends Edit › Undo for ⌘Z.
+export type RouterContext = { runtime: AppRuntime; queryClient: QueryClient; nativeMenu?: boolean };
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
 });
 
 function RootLayout() {
-  const { runtime, queryClient } = Route.useRouteContext();
-  useSystemAppearance();
+  const { runtime, queryClient, nativeMenu = false } = Route.useRouteContext();
+  const [unsent] = useState<UnsentMessages>(() => new Map());
   const [unsentAnswers] = useState<UnsentAnswers>(() => new Map());
+  useSystemAppearance();
   return (
     <RuntimeProvider value={runtime}>
       <QueryClientProvider client={queryClient}>
         <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
           <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
-            <SelectiveProvider context={UnsentAnswersContext} initialState={unsentAnswers}>
-              <SelectiveProvider context={ToastContext} initialState={initialToast}>
-                <TooltipProvider delay={450}>
-                  <AppFrame />
-                </TooltipProvider>
+            <SelectiveProvider context={ToastContext} initialState={initialToast}>
+              <SelectiveProvider context={UnsentMessagesContext} initialState={unsent}>
+                <SelectiveProvider context={UnsentAnswersContext} initialState={unsentAnswers}>
+                  <TooltipProvider delay={450}>
+                    <AppFrame nativeMenu={nativeMenu} />
+                  </TooltipProvider>
+                </SelectiveProvider>
               </SelectiveProvider>
             </SelectiveProvider>
           </SelectiveProvider>
@@ -60,14 +68,14 @@ function RootLayout() {
 }
 
 // The hooks that need the providers above run here, below them.
-function AppFrame() {
+function AppFrame({ nativeMenu }: { nativeMenu: boolean }) {
   useAppEvents();
   useFirstRun();
   useOpenNewestDojo();
   return (
     <>
       <Outlet />
-      <ArchiveToast />
+      <ArchiveToast nativeMenu={nativeMenu} />
     </>
   );
 }

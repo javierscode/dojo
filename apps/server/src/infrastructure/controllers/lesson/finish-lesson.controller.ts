@@ -37,6 +37,11 @@ export const finishLessonController = (
           status: 404,
           body: { _tag: "LessonNotFound" } satisfies Api.LessonNotFoundErrorDto,
         }),
+      DojoArchivedException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: "DojoArchived" } satisfies Api.DojoArchivedErrorDto,
+        }),
       LessonFinishedException: () =>
         Effect.succeed({
           status: 409,

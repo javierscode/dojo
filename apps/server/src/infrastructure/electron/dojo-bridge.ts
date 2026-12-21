@@ -12,6 +12,9 @@ export interface BridgeIpcRenderer {
 
 /** Builds `window.dojo`, the renderer's only way into main. */
 export const createDojoBridge = (ipcRenderer: BridgeIpcRenderer) => ({
+  // Main sets the app menu, whose accelerators may take a key before the renderer sees it, so the
+  // renderer acts on the menu's events instead.
+  nativeMenu: true,
   invoke: (channel: unknown, body: unknown): Promise<{ status: number; body: unknown }> => {
     if (!isChannel(channel))
       return Promise.reject(new Error(`Unknown channel: ${String(channel)}`));

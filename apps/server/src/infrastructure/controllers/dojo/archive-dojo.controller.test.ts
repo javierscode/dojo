@@ -22,6 +22,7 @@ import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { getTranscriptController } from "../session/get-transcript.controller";
 import { archiveDojoController } from "./archive-dojo.controller";
 import { createDojoController } from "./create-dojo.controller";
 import { listDojosController } from "./list-dojos.controller";
@@ -67,6 +68,30 @@ describe("archiveDojoController", () => {
             },
           ],
         });
+      }).pipe(Effect.provide(fakes(InMemoryDojoRepository.layer))),
+    );
+  });
+
+  describe("given a tool still running when the Dojo is archived", () => {
+    it.effect("should show that tool failed in the conversation", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* workingDojo([...OPEN_TURN, SEARCHING], 3);
+
+        // When
+        yield* archiveDojoController({ dojoId });
+
+        // Then
+        const response = yield* getTranscriptController({ dojoId });
+        expect((response.body as { items: ReadonlyArray<unknown> }).items).toEqual([
+          { kind: "message", role: "tutor", text: "Hola" },
+          {
+            kind: "activity",
+            id: "t1",
+            label: "Searched the web for esp32 rust",
+            status: "failed",
+          },
+        ]);
       }).pipe(Effect.provide(fakes(InMemoryDojoRepository.layer))),
     );
   });
@@ -197,8 +222,20 @@ function fakes<ROut>(dojos: Layer.Layer<ROut>) {
   );
 }
 
-// A Dojo whose tutor is still writing its first reply.
-const workingDojo = Effect.fn(function* () {
+const SEARCHING: ProviderEvent = {
+  _tag: "ToolActivity",
+  toolUseId: "t1",
+  tool: "WebSearch",
+  input: { query: "esp32 rust" },
+  status: "running",
+};
+
+// A Dojo whose tutor is still writing its first reply, having played `events`, which push
+// `published` client events.
+const workingDojo = Effect.fn(function* (
+  events: ReadonlyArray<ProviderEvent> = OPEN_TURN,
+  published = 2,
+) {
   yield* TestClock.setTime(AT.epochMilliseconds);
   const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
   yield* Ref.set(
@@ -206,9 +243,9 @@ const workingDojo = Effect.fn(function* () {
     new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
   );
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
-  yield* provider.script(OPEN_TURN);
+  yield* provider.script(events);
   const response = yield* createDojoController({ topic: "Rust para firmware" });
-  yield* InMemoryClientEventRepository.awaitPublished(2);
+  yield* InMemoryClientEventRepository.awaitPublished(published);
   return DojoId.make((response.body as DojoDto).id);
 });
 

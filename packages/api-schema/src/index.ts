@@ -1,6 +1,7 @@
 export * from "./dtos/app/open-external-request.dto";
 export * from "./dtos/app/open-external-response.dto";
 export * from "./dtos/app/settings-toggle-requested.dto";
+export * from "./dtos/app/undo-requested.dto";
 export * from "./dtos/connection/claude-code-login.dto";
 export * from "./dtos/connection/connection.dto";
 export * from "./dtos/connection/invalid-api-key-error.dto";
@@ -10,6 +11,7 @@ export * from "./dtos/connection/save-api-key-request.dto";
 export * from "./dtos/connection/use-connection-request.dto";
 export * from "./dtos/dojo/archive-dojo-request.dto";
 export * from "./dtos/dojo/create-dojo-request.dto";
+export * from "./dtos/dojo/dojo-archived-error.dto";
 export * from "./dtos/dojo/dojo-not-found-error.dto";
 export * from "./dtos/dojo/dojo.dto";
 export * from "./dtos/dojo/effort-not-supported-error.dto";

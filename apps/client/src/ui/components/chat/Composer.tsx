@@ -161,8 +161,8 @@ function useStopShortcut(working: boolean, onStop: () => void) {
   useEffect(() => {
     if (!working) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "." || !event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
+      // ⇧ is let through: AZERTY types the period with it.
+      if (event.key !== "." || !event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       if (!event.repeat) onStop();
     };

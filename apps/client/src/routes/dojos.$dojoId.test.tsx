@@ -3,7 +3,7 @@ import { DojoId, LessonNumber, Seq, type Turn } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -262,6 +262,61 @@ describe("DojoSwitcher", () => {
     });
   });
 
+  describe("given ⌘ with the key that types N where the layout puts it", () => {
+    it("should open the launcher, whatever key sits there on QWERTY", async () => {
+      // Given
+      const { router } = renderAt(GO, [rust(), go()]);
+      await switcher("Go");
+
+      // When
+      fireEvent.keyDown(window, { key: "n", code: "KeyB", metaKey: true });
+
+      // Then
+      await screen.findByText("What do you want to learn?");
+      expect(router.state.location.pathname).toBe("/");
+    });
+  });
+
+  describe("given text typed in a Dojo's composer, then ⌘N", () => {
+    it("should keep the text for when the learner comes back", async () => {
+      // Given
+      const { user, router } = renderAt(GO, [rust(), go()]);
+      await focusedComposer();
+      await user.keyboard("Para un servidor");
+      await user.keyboard("{Meta>}n{/Meta}");
+      await screen.findByText("What do you want to learn?");
+
+      // When
+      await act(() => router.navigate({ to: "/dojos/$dojoId/", params: { dojoId: GO } }));
+
+      // Then
+      await waitFor(() =>
+        expect(screen.getByRole("textbox", { name: "Message your tutor" }).textContent).toBe(
+          "Para un servidor",
+        ),
+      );
+    });
+  });
+
+  describe("given the menu open over the Settings panel", () => {
+    it("should close only the menu on Esc", async () => {
+      // Given
+      const { user } = renderAt(GO, [rust(), go()]);
+      await user.click(await switcher("Go"));
+      await user.click(within(await menu()).getByRole("button", { name: /Settings/ }));
+      await screen.findByRole("region", { name: "Claude" });
+      await user.click(await switcher("Go"));
+      await menu();
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dojos" })).toBeNull());
+      expect(screen.queryByRole("region", { name: "Claude" })).not.toBeNull();
+    });
+  });
+
   describe("given New Dojo picked in the menu", () => {
     it("should open the launcher", async () => {
       // Given
@@ -377,9 +432,13 @@ describe("DojoArchive", () => {
       await user.click(within(await findToast()).getByRole("button", { name: "Undo" }));
 
       // Then
-      await waitFor(() => expect(toast()).toBeNull());
-      if (screen.queryByRole("dialog", { name: "Dojos" }) === null)
-        await user.click(await switcher("Rust"));
+      await waitFor(() =>
+        expect({ toast: toast(), menu: screen.queryByRole("dialog", { name: "Dojos" }) }).toEqual({
+          toast: null,
+          menu: null,
+        }),
+      );
+      await user.click(await switcher("Rust"));
       await waitFor(async () =>
         expect(menuState(await menu()).dojos.map((dojo) => dojo.text)).toEqual([
           "Rust · Studying",
@@ -408,6 +467,185 @@ describe("DojoArchive", () => {
           dojos: menuState(await menu()).dojos.map((dojo) => dojo.text),
         }).toEqual({ toast: null, dojos: ["Rust · Studying", "Go · Planning"] }),
       );
+    });
+  });
+
+  describe("given ⌘ with the key where Z sits on QWERTY but that types another letter", () => {
+    it("should ignore it, leaving the Dojo archived", async () => {
+      // Given
+      const { user, dojosInMain } = renderAt(RUST, [rust(), go()]);
+      await archiveFromMenu(user, "Rust", "Go");
+      await findToast();
+
+      // When
+      const notPrevented = fireEvent.keyDown(window, { key: "w", code: "KeyZ", metaKey: true });
+
+      // Then
+      await act(nextTick);
+      expect({
+        notPrevented,
+        toast: toast() !== null,
+        archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+      }).toEqual({
+        notPrevented: true,
+        toast: true,
+        archived: [
+          ["Rust", false],
+          ["Go", true],
+        ],
+      });
+    });
+  });
+
+  describe("given ⌘Z typed where the layout puts Z", () => {
+    it("should put the Dojo back, whatever key sits there on QWERTY", async () => {
+      // Given
+      const { user, dojosInMain } = renderAt(RUST, [rust(), go()]);
+      await archiveFromMenu(user, "Rust", "Go");
+      await findToast();
+
+      // When
+      fireEvent.keyDown(window, { key: "z", code: "KeyY", metaKey: true });
+
+      // Then
+      await waitFor(() =>
+        expect({
+          toast: toast(),
+          archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+        }).toEqual({
+          toast: null,
+          archived: [
+            ["Rust", false],
+            ["Go", false],
+          ],
+        }),
+      );
+    });
+  });
+
+  describe("given the open Dojo archived, the next Dojo's composer taking the focus", () => {
+    it("should undo on ⌘Z, back on the Dojo archived", async () => {
+      // Given
+      const { user, router } = renderAt(GO, [rust(), go()]);
+      await archiveFromMenu(user, "Go", "Go");
+      await findToast();
+      await switcher("Rust");
+      await focusedComposer();
+
+      // When
+      await user.keyboard("{Meta>}z{/Meta}");
+
+      // Then
+      await switcher("Go");
+      expect({ path: router.state.location.pathname, toast: toast() }).toEqual({
+        path: `/dojos/${GO}/`,
+        toast: null,
+      });
+    });
+
+    it("should leave ⌘Z to the composer once the learner typed there", async () => {
+      // Given
+      const { user, dojosInMain } = renderAt(GO, [rust(), go()]);
+      await archiveFromMenu(user, "Go", "Go");
+      await findToast();
+      await switcher("Rust");
+      await focusedComposer();
+      await user.keyboard("Hola");
+
+      // When
+      await user.keyboard("{Meta>}z{/Meta}");
+
+      // Then
+      await act(nextTick);
+      expect({
+        toast: toast() !== null,
+        archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+      }).toEqual({
+        toast: true,
+        archived: [
+          ["Rust", false],
+          ["Go", true],
+        ],
+      });
+    });
+  });
+
+  describe("given Edit › Undo chosen in the app menu while the toast shows", () => {
+    it("should put the Dojo back in the list", async () => {
+      // Given
+      const { user, emitApp, dojosInMain } = renderAt(RUST, [rust(), go()], { nativeMenu: true });
+      await archiveFromMenu(user, "Rust", "Go");
+      await findToast();
+
+      // When
+      emitApp({ _tag: "UndoRequested" });
+
+      // Then
+      await waitFor(() =>
+        expect({
+          toast: toast(),
+          archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+        }).toEqual({
+          toast: null,
+          archived: [
+            ["Rust", false],
+            ["Go", false],
+          ],
+        }),
+      );
+    });
+
+    it("should ignore it once the learner typed in the composer", async () => {
+      // Given
+      const { user, emitApp, dojosInMain } = renderAt(GO, [rust(), go()], { nativeMenu: true });
+      await archiveFromMenu(user, "Go", "Go");
+      await findToast();
+      await switcher("Rust");
+      await focusedComposer();
+      await user.keyboard("Hola");
+
+      // When
+      emitApp({ _tag: "UndoRequested" });
+
+      // Then
+      await act(nextTick);
+      expect({
+        toast: toast() !== null,
+        archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+      }).toEqual({
+        toast: true,
+        archived: [
+          ["Rust", false],
+          ["Go", true],
+        ],
+      });
+    });
+  });
+
+  describe("given ⌘Z under the app menu, which sends Edit › Undo itself", () => {
+    it("should leave the key to the menu, undoing nothing on it", async () => {
+      // Given
+      const { user, dojosInMain } = renderAt(RUST, [rust(), go()], { nativeMenu: true });
+      await archiveFromMenu(user, "Rust", "Go");
+      await findToast();
+
+      // When
+      const notPrevented = fireEvent.keyDown(window, { key: "z", code: "KeyZ", metaKey: true });
+
+      // Then
+      await act(nextTick);
+      expect({
+        notPrevented,
+        toast: toast() !== null,
+        archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+      }).toEqual({
+        notPrevented: true,
+        toast: true,
+        archived: [
+          ["Rust", false],
+          ["Go", true],
+        ],
+      });
     });
   });
 
@@ -505,7 +743,11 @@ describe("DojoArchive", () => {
   });
 });
 
-function renderAt(dojoId: DojoId, dojos: ReadonlyArray<Dojo>) {
+function renderAt(
+  dojoId: DojoId,
+  dojos: ReadonlyArray<Dojo>,
+  options: { readonly nativeMenu?: boolean } = {},
+) {
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
@@ -541,7 +783,7 @@ function renderAt(dojoId: DojoId, dojos: ReadonlyArray<Dojo>) {
     routeTree,
     history: createMemoryHistory({ initialEntries: [`/dojos/${dojoId}/`] }),
     trailingSlash: "always",
-    context: { runtime, queryClient },
+    context: { runtime, queryClient, nativeMenu: options.nativeMenu ?? false },
   });
   const user = userEvent.setup();
   render(<RouterProvider router={router} />);
@@ -554,6 +796,7 @@ function renderAt(dojoId: DojoId, dojos: ReadonlyArray<Dojo>) {
         InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.dojos)),
       ),
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
+    emitApp: (event: unknown) => act(() => events.emit("app", event)),
     // Main lists the Dojos as they are now; the page learns of it only from a pushed event.
     setDojos: (next: ReadonlyArray<Dojo>) =>
       runtime.runSync(
@@ -587,6 +830,19 @@ async function switcher(name: string) {
   return within(await screen.findByRole("navigation")).findByRole("button", {
     name: new RegExp(`^${name}\\b`),
   });
+}
+
+// Archives `name` from the menu of the switcher named `open`.
+async function archiveFromMenu(user: UserEvent, open: string, name: string) {
+  await user.click(await switcher(open));
+  await user.hover(row(await menu(), name));
+  await user.click(within(row(await menu(), name)).getByRole("button", { name: "Archive" }));
+}
+
+async function focusedComposer() {
+  const composer = await screen.findByRole("textbox", { name: "Message your tutor" });
+  await waitFor(() => expect(document.activeElement).toBe(composer));
+  return composer;
 }
 
 function menu() {

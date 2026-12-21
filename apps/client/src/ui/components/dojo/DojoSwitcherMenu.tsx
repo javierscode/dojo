@@ -12,7 +12,8 @@ import { TurnMarker } from "./TurnMarker";
 export type DojoSwitcherMenuProps = {
   /** Every Dojo, newest first, the archived ones included. */
   dojos: ReadonlyArray<Dojo>;
-  current: DojoId;
+  /** The open Dojo; null at the launcher, where none is. */
+  current: DojoId | null;
   /** What a row shows in place of its phase while hovered or focused within. */
   rowAction?: ((dojo: Dojo) => ReactNode) | undefined;
   /** Called once a row is picked, so the menu can close. */

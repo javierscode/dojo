@@ -12,7 +12,11 @@ const router = createRouter({
   history: createHashHistory(),
   // A Dojo's pages nest under it, so its own page is /dojos/<id>/ and its views sit beside it.
   trailingSlash: "always",
-  context: { runtime: ManagedRuntime.make(appLayer), queryClient: createQueryClient() },
+  context: {
+    runtime: ManagedRuntime.make(appLayer),
+    queryClient: createQueryClient(),
+    nativeMenu: window.dojo.nativeMenu,
+  },
 });
 
 declare module "@tanstack/react-router" {

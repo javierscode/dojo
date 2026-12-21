@@ -76,6 +76,26 @@ const NUDGE = { text: "Please continue where you left off." };
 type Stage = "studying" | "reviewing" | "ready";
 
 describe("startNextLessonController", () => {
+  describe("given lesson 1 reviewed in a Dojo since archived", () => {
+    it.effect("should fail to start lesson 2, opening no session", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* withLesson("ready", TURN_ENDED);
+        yield* (yield* DojoRepository).update(dojoId, (dojo) => dojo.archive());
+
+        // When
+        const response = yield* startNextLessonController({ dojoId });
+
+        // Then
+        const sessions = yield* (yield* InMemoryProviderRepository.InMemoryProviderStore).sessions;
+        expect({ response, sessions: sessions.length }).toEqual({
+          response: { status: 409, body: { _tag: "DojoArchived" } },
+          sessions: 1,
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given lesson 1 reviewed on the learner's turn", () => {
     it.effect("should start lesson 2 in a new session with the later kickoff", () =>
       Effect.gen(function* () {
