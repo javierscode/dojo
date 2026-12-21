@@ -1,6 +1,6 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import type { FreeformBlock } from "../../../domain/entities/block.entity";
+import type { CustomBlock, FreeformBlock } from "../../../domain/entities/block.entity";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
@@ -15,6 +15,7 @@ import { type ParsedLesson, parse } from "../../../domain/services/lesson-parser
 import { lessonFileName } from "../../../domain/services/lesson-path.service";
 import { isClosed } from "../../../domain/services/session-lesson.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+import { CustomBlockNotFoundException } from "../../exceptions/lesson/custom-block-not-found.exception";
 import { FreeformBlockNotFoundException } from "../../exceptions/lesson/freeform-block-not-found.exception";
 import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
 import { LessonUnreadableException } from "../../exceptions/lesson/lesson-unreadable.exception";
@@ -73,6 +74,22 @@ export const findFreeform = Effect.fn("findFreeform")(function* (request: {
   );
   if (block === undefined)
     return yield* new FreeformBlockNotFoundException({ blockId: request.blockId });
+  return block;
+});
+
+/** The published lesson's `custom` block that `request` names, figure or answer block. */
+export const findCustom = Effect.fn("findCustom")(function* (request: {
+  readonly dojoId: DojoId;
+  readonly number: LessonNumber;
+  readonly blockId: string;
+}) {
+  const { lesson } = yield* readPublishedLesson(request);
+  const block = lesson.blocks.find(
+    (candidate): candidate is CustomBlock =>
+      candidate._tag === "CustomBlock" && candidate.id === request.blockId,
+  );
+  if (block === undefined)
+    return yield* new CustomBlockNotFoundException({ blockId: request.blockId });
   return block;
 });
 

@@ -6,6 +6,8 @@ import * as SessionSupervisor from "../../application/supervisors/session/sessio
 import { Connection } from "../../domain/entities/connection.entity";
 import type { LessonFile } from "../../domain/entities/lesson-file.entity";
 import * as LessonFileMother from "../../domain/entities/lesson-file.mother";
+import type { LessonProgress } from "../../domain/entities/lesson-progress.entity";
+import * as LessonProgressMother from "../../domain/entities/lesson-progress.mother";
 import type { ProviderEvent } from "../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../domain/value-objects/session-native-id.vo";
 import { createDojoController } from "../controllers/dojo/create-dojo.controller";
@@ -49,6 +51,71 @@ describe("handleDojoBlock", () => {
     );
   });
 
+  describe("given lesson 1 finished, its answer block answered and a figure with a UI state", () => {
+    it.effect("should start the answer block with its answer and state, read-only", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([WITH_FIGURE]);
+        yield* seedProgress([FINISHED]);
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${RUST}/1/order` });
+
+        // Then
+        expect((yield* read(response)).body).toEqual(
+          page(
+            '<div id="app"></div>',
+            '{"answerable":true,"answer":[3,1,0,2],"state":{"step":2},"readOnly":true}',
+          ),
+        );
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should start the figure with its state, live, and unable to answer", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([WITH_FIGURE]);
+        yield* seedProgress([FINISHED]);
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${RUST}/1/fig` });
+
+        // Then
+        expect((yield* read(response)).body).toEqual(
+          page(
+            "<canvas></canvas>",
+            '{"answerable":false,"answer":null,"state":{"zoom":2},"readOnly":false}',
+          ),
+        );
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given an answer that holds markup", () => {
+    it.effect("should keep it from closing the script it starts the block with", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([WITH_FIGURE]);
+        yield* seedProgress([
+          LessonProgressMother.create({
+            answers: { order: { value: "</script><script>alert(1)</script>" } },
+          }),
+        ]);
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${RUST}/1/order` });
+
+        // Then
+        expect((yield* read(response)).body).toEqual(
+          page(
+            '<div id="app"></div>',
+            '{"answerable":true,"answer":"\\u003c/script>\\u003cscript>alert(1)\\u003c/script>","state":null,"readOnly":false}',
+          ),
+        );
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a URL that names no block", () => {
     for (const [what, path] of [
       ["a block lesson 1 lacks", "1/missing"],
@@ -84,7 +151,10 @@ describe("handleDojoBlock", () => {
           status: 200,
           contentType: "text/html; charset=utf-8",
           csp: CSP,
-          body: page("<canvas></canvas>"),
+          body: page(
+            "<canvas></canvas>",
+            '{"answerable":false,"answer":null,"state":null,"readOnly":false}',
+          ),
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -105,6 +175,20 @@ describe("handleDojoBlock", () => {
   });
 });
 
+// The example lesson, whose `order` block records an answer, with a figure after it.
+const WITH_FIGURE = LessonFileMother.create({
+  text: `${LessonFileMother.EXAMPLE}\n\`\`\`custom id=fig\n<canvas></canvas>\n\`\`\`\n`,
+});
+
+const FINISHED = LessonProgressMother.create({
+  finished: true,
+  answers: { order: { value: [3, 1, 0, 2] } },
+  uiState: { order: { step: 2 }, fig: { zoom: 2 } },
+});
+
+// A block with nothing saved, as one of a lesson without progress or a draft starts.
+const UNTOUCHED = '{"answerable":true,"answer":null,"state":null,"readOnly":false}';
+
 const DRAFT = [
   "---",
   "title: Borrowing",
@@ -124,8 +208,8 @@ const DRAFT = [
   "<p>Still being",
 ].join("\n");
 
-function page(html: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${BLOCK_THEME_CSS}</style><script>${BLOCK_BRIDGE_SCRIPT}</script></head><body>${html}</body></html>`;
+function page(html: string, start: string = UNTOUCHED): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${BLOCK_THEME_CSS}</style><script type="application/json" id="dojo-start">${start}</script><script>${BLOCK_BRIDGE_SCRIPT}</script></head><body>${html}</body></html>`;
 }
 
 const read = (response: Response) =>
@@ -158,6 +242,12 @@ function fakes() {
 const seedLessons = Effect.fn(function* (lessons: ReadonlyArray<LessonFile>) {
   yield* InMemoryLessonFileRepository.InMemoryLessonFileStore.use((store) =>
     Ref.set(store.lessons, new Map([[RUST, lessons]])),
+  );
+});
+
+const seedProgress = Effect.fn(function* (progress: ReadonlyArray<LessonProgress>) {
+  yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
+    Ref.set(store.progress, new Map([[RUST, progress]])),
   );
 });
 

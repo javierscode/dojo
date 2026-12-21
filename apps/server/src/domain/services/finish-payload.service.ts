@@ -1,4 +1,5 @@
 import type { LessonNumber } from "@dojo/api-schema";
+import type { Schema } from "effect";
 import type { Block } from "../entities/block.entity";
 import type { LessonProgress } from "../entities/lesson-progress.entity";
 
@@ -16,7 +17,7 @@ export type FinishEntry =
       readonly text: string;
       readonly revealed: boolean;
     }
-  | { readonly id: string; readonly type: "custom"; readonly answer: unknown }
+  | { readonly id: string; readonly type: "custom"; readonly answer: Schema.Json }
   | {
       readonly id: string;
       readonly type: "quiz" | "freeform" | "custom";
@@ -44,14 +45,17 @@ export const finishPayload = (
         ];
       }
       case "FreeformBlock": {
-        const answer = progress.answers[block.id];
+        const answer = progress.freeformAnswerOf(block.id);
         if (answer === undefined || answer.text.trim() === "")
           return [{ id: block.id, type: "freeform", unanswered: true }];
         return [{ id: block.id, type: "freeform", text: answer.text, revealed: answer.revealed }];
       }
-      case "CustomBlock":
-        // Plan 11 stores what a custom block records; until then it has nothing to send.
-        return block.answer ? [{ id: block.id, type: "custom", unanswered: true }] : [];
+      case "CustomBlock": {
+        if (!block.answer) return [];
+        const answer = progress.customAnswerOf(block.id);
+        if (answer === undefined) return [{ id: block.id, type: "custom", unanswered: true }];
+        return [{ id: block.id, type: "custom", answer: answer.value }];
+      }
       case "ProseBlock":
       case "CodeBlock":
         return [];

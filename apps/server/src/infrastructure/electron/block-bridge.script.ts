@@ -1,7 +1,7 @@
 /**
  * The script every `custom` block runs ahead of its own: it speaks the bridge with the lesson
- * over `postMessage`, as `{ dojo: <kind>, … }`, applies the theme, reports the body's height and
- * any uncaught error, and gives the block `window.dojo`.
+ * over `postMessage`, as `{ dojo: <kind>, … }`, gives the block the `dojo` API, applies the theme,
+ * and reports the body's height and any uncaught error.
  * It runs in the block's opaque origin, so it is plain JavaScript and trusts only its parent.
  */
 export const BLOCK_BRIDGE_SCRIPT = `(() => {
@@ -12,8 +12,52 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const reportHeight = () =>
     post({ dojo: "height", value: Math.ceil(document.body.getBoundingClientRect().height) });
+  // Main writes what the block starts with ahead of this script, so the block's own scripts read
+  // it as they run; init only arrives once the page has loaded.
+  const start = JSON.parse(document.getElementById("dojo-start")?.textContent || "{}");
+  const answerable = start.answerable === true;
+  let answer = start.answer ?? null;
+  let state = start.state ?? null;
+  let readOnly = start.readOnly === true;
+  // Kept as the JSON the lesson stores, so the block reads back what it gets on its next load.
+  const asJson = (value) => {
+    const json = JSON.stringify(value);
+    if (json === undefined) throw new TypeError("A block can save only a JSON value.");
+    return JSON.parse(json);
+  };
+  Object.defineProperty(window, "dojo", {
+    value: Object.freeze({
+      get answer() {
+        return answer;
+      },
+      get state() {
+        return state;
+      },
+      get readOnly() {
+        return readOnly;
+      },
+      setAnswer(value) {
+        if (!answerable) throw new Error("This block isn't marked answer, so it records no answer.");
+        if (readOnly) throw new Error("The lesson is finished, so this block's answer is frozen.");
+        answer = asJson(value);
+        post({ dojo: "answer", value: answer });
+      },
+      setState(value) {
+        state = asJson(value);
+        post({ dojo: "state", value: state });
+      },
+      ask(text) {
+        post({ dojo: "ask", text: String(text) });
+      },
+    }),
+  });
   const fromHost = {
-    init: (message) => setTheme(message.theme),
+    init: (message) => {
+      answer = message.answer;
+      state = message.state;
+      readOnly = message.readOnly;
+      setTheme(message.theme);
+    },
   };
   addEventListener("message", (event) => {
     const message = event.data;
@@ -23,11 +67,24 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   addEventListener("error", (event) =>
     post({ dojo: "error", message: event.error == null ? event.message : String(event.error) }),
   );
-  window.dojo = {
-    ask: (text) => post({ dojo: "ask", text: String(text) }),
-  };
   addEventListener("load", () => {
     reportHeight();
     new ResizeObserver(reportHeight).observe(document.body);
   });
 })();`;
+
+/** What a `custom` block starts with, as main knows it when it serves the block's page. */
+export type BlockStart = {
+  /** Marked `answer`, so it can record one. */
+  readonly answerable: boolean;
+  readonly answer: unknown;
+  readonly state: unknown;
+  readonly readOnly: boolean;
+};
+
+/** The element that carries `start` into the page, ahead of the bridge script that reads it. */
+export function blockStartScript(start: BlockStart): string {
+  // A "<" escaped in the JSON can't close the element, whatever the block saved.
+  const json = JSON.stringify(start).replaceAll("<", "\\u003c");
+  return `<script type="application/json" id="dojo-start">${json}</script>`;
+}

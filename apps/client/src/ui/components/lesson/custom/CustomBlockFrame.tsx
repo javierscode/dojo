@@ -1,11 +1,12 @@
 import { cn } from "@dojo/ui/lib/utils";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   useBlockHeights,
   useSetBlockHeights,
 } from "../../../../application/contexts/lesson/block-heights.context";
 import { useDarkTheme } from "../../../../application/hooks/app/use-dark-theme.hook";
 import { useAskAboutSelection } from "../../../../application/hooks/chat/use-ask-about-selection.hook";
+import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
 import { heightOf, reported } from "../../../../domain/states/block-heights.state";
 import { type PassageSource, passageOf } from "../../../../domain/value-objects/message.vo";
 import { type BlockBridge, createBlockBridge } from "./BlockBridge";
@@ -15,24 +16,35 @@ const SILENCE_MS = 5000;
 
 const SILENT = "The block didn't report its size within 5 seconds.";
 
+const SAVE_STATE_AFTER_MS = 300;
+
 export type CustomBlockFrameProps = {
   /** The block's page, `dojo-block://<dojoId>/<lesson>/<blockId>`. */
   src: string;
   title: string;
   /** Where what the block asks about, or the error it broke with, comes from in the composer. */
   source: PassageSource;
-  /** Sent in `init`: a block that can't record an answer any more. */
+  /** Sent in `init`: the answer the block recorded, null for none. */
+  answer?: CustomBlock["value"];
+  /** Sent in `init`: the block's UI state, null for none. */
+  state?: CustomBlock["state"];
+  /** Sent in `init`: a block that can't record an answer any more. Changing it reloads the block. */
   readOnly?: boolean;
+  /** Saves the answer the block records; without it, the block's answers are dropped. */
+  onAnswer?: ((value: CustomBlock["value"]) => void) | undefined;
+  /** Saves the block's UI state once it pauses; without it, its state is dropped. */
+  onState?: ((value: CustomBlock["state"]) => void) | undefined;
 };
 
 /**
  * A `custom` block's page in a sandboxed frame, as tall as the block reports and never scrolling
  * inside. A skeleton of its last height holds its place while it loads, and a theme change loads it
- * afresh in the new theme. A block that breaks, or stays silent 5 seconds after loading, gives way
+ * afresh in the new theme, as a change to `readOnly` does. A block that breaks, or stays silent 5 seconds after loading, gives way
  * to a notice that can reload it or tell the tutor. Remount it to reload it.
  */
 export function CustomBlockFrame({ source, ...props }: CustomBlockFrameProps) {
   const theme = useDarkTheme() ? "dark" : "light";
+  const readOnly = props.readOnly ?? false;
   const [loads, setLoads] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const askAboutSelection = useAskAboutSelection();
@@ -52,19 +64,31 @@ export function CustomBlockFrame({ source, ...props }: CustomBlockFrameProps) {
       />
     );
   return (
-    <Frame key={`${theme}:${loads}`} theme={theme} {...props} onAsk={ask} onFailure={setFailure} />
+    <Frame
+      key={`${theme}:${readOnly}:${loads}`}
+      {...props}
+      theme={theme}
+      readOnly={readOnly}
+      onAsk={ask}
+      onFailure={setFailure}
+    />
   );
 }
 
 function Frame({
   src,
   title,
-  readOnly = false,
+  answer = null,
+  state = null,
+  readOnly,
+  onAnswer,
+  onState,
   onFailure,
   onAsk,
   theme,
 }: Omit<CustomBlockFrameProps, "source"> & {
   theme: "light" | "dark";
+  readOnly: boolean;
   onAsk: (text: string) => void;
   /** The block broke, or never reported its height. */
   onFailure: (message: string) => void;
@@ -76,6 +100,8 @@ function Frame({
   const setHeights = useSetBlockHeights();
   const fail = useEffectEvent((message: string) => onFailure(message));
   const ask = useEffectEvent((text: string) => onAsk(text));
+  const saveAnswer = useEffectEvent((value: CustomBlock["value"]) => onAnswer?.(value));
+  const scheduleState = useDebouncedState(onState);
 
   useEffect(() => {
     if (iframe.current === null) return;
@@ -87,11 +113,13 @@ function Frame({
     });
     opened.onMessage("error", ({ message }) => fail(message));
     opened.onMessage("ask", ({ text }) => ask(text));
+    opened.onMessage("answer", ({ value }) => saveAnswer(value));
+    opened.onMessage("state", ({ value }) => scheduleState(value));
     return () => {
       opened.dispose();
       bridge.current = null;
     };
-  }, [src, setHeights]);
+  }, [src, setHeights, scheduleState]);
 
   useEffect(() => {
     const frame = iframe.current;
@@ -127,9 +155,7 @@ function Frame({
         src={src}
         title={title}
         sandbox="allow-scripts"
-        onLoad={() =>
-          bridge.current?.send({ dojo: "init", answer: null, state: null, readOnly, theme })
-        }
+        onLoad={() => bridge.current?.send({ dojo: "init", answer, state, readOnly, theme })}
         style={{ height: `${height}px` }}
         className={cn(
           "block w-full border-0 bg-transparent",
@@ -138,5 +164,33 @@ function Frame({
         )}
       />
     </div>
+  );
+}
+
+// A block may set its state on every frame of a drag, so only the last one in a pause is saved.
+// One still waiting goes at once when the frame unmounts, such as on a reload.
+function useDebouncedState(save: ((value: CustomBlock["state"]) => void) | undefined) {
+  const pending = useRef<{
+    value: CustomBlock["state"];
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const saveRef = useRef(save);
+  useLayoutEffect(() => {
+    saveRef.current = save;
+  });
+  const flush = useCallback(() => {
+    if (pending.current === null) return;
+    clearTimeout(pending.current.timer);
+    const { value } = pending.current;
+    pending.current = null;
+    saveRef.current?.(value);
+  }, []);
+  useEffect(() => flush, [flush]);
+  return useCallback(
+    (value: CustomBlock["state"]) => {
+      if (pending.current !== null) clearTimeout(pending.current.timer);
+      pending.current = { value, timer: setTimeout(flush, SAVE_STATE_AFTER_MS) };
+    },
+    [flush],
   );
 }

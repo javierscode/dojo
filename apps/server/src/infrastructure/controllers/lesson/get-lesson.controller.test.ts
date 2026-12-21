@@ -111,7 +111,7 @@ describe("getLessonController", () => {
                 answer: "",
                 solution: null,
               },
-              { _tag: "Custom", id: "order", answer: true },
+              { _tag: "Custom", id: "order", answer: true, value: null, state: null },
             ],
             feedback: null,
             finishedAt: null,
@@ -257,6 +257,36 @@ describe("getLessonController", () => {
           prompt: "Write a function that takes a `&str` and returns its length.",
           answer: LEN,
           solution: null,
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given an answer block with an answer and a UI state", () => {
+    it.effect("should give both with the block", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [LessonFileMother.create()],
+          [
+            LessonProgressMother.create({
+              answers: { order: { value: [0, 1, 2, 3] } },
+              uiState: { order: { step: 2 } },
+            }),
+          ],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        const { blocks } = response.body as Api.LessonDto;
+        expect(blocks.find((block) => block._tag === "Custom")).toEqual({
+          _tag: "Custom",
+          id: "order",
+          answer: true,
+          value: [0, 1, 2, 3],
+          state: { step: 2 },
         });
       }).pipe(Effect.provide(fakes())),
     );

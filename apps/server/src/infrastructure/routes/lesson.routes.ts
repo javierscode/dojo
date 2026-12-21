@@ -12,6 +12,8 @@ import { finishLessonController } from "../controllers/lesson/finish-lesson.cont
 import { getLessonController } from "../controllers/lesson/get-lesson.controller";
 import { listLessonsController } from "../controllers/lesson/list-lessons.controller";
 import { revealSolutionController } from "../controllers/lesson/reveal-solution.controller";
+import { saveBlockAnswerController } from "../controllers/lesson/save-block-answer.controller";
+import { saveBlockStateController } from "../controllers/lesson/save-block-state.controller";
 import { startNextLessonController } from "../controllers/lesson/start-next-lesson.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
@@ -36,6 +38,12 @@ export const registerLessonRoutes = (
   );
   registry.register("lesson.revealSolution", (body) =>
     runtime.runPromise(revealSolutionController(body)),
+  );
+  registry.register("lesson.saveBlockAnswer", (body) =>
+    runtime.runPromise(saveBlockAnswerController(body)),
+  );
+  registry.register("lesson.saveBlockState", (body) =>
+    runtime.runPromise(saveBlockStateController(body)),
   );
   registry.register("lesson.finish", (body) => runtime.runPromise(finishLessonController(body)));
   registry.register("lesson.startNext", (body) =>

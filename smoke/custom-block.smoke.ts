@@ -1,4 +1,4 @@
-import { appendFile, readdir, rm } from "node:fs/promises";
+import { appendFile, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { launchApp, test } from "./launch-app";
@@ -42,7 +42,61 @@ test.describe("Custom blocks", () => {
       await rm(userData, { recursive: true, force: true });
     }
   });
+
+  test("should bring an answer block back with its answer and state after a reload", async () => {
+    // Given
+    const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
+
+    try {
+      await publishLesson(window);
+      await appendFile(await lessonFile(userData), RESTORING_BLOCK);
+      await window.reload();
+      await openLesson(window);
+      const block = window.frameLocator('iframe[title="Interactive: order"]');
+      await expect(block.locator("#seen")).toHaveText('{"answer":null,"state":null}');
+      await block.getByRole("button", { name: "Answer" }).click();
+      const panel = window.getByRole("main").locator('[data-slot="practice-panel"]', {
+        has: window.locator('iframe[title="Interactive: order"]'),
+      });
+      await expect(panel.locator('[data-slot="practice-panel-head"]')).toContainText("Answered");
+      // The state is saved once the block pauses, so the reload waits for it.
+      await expect
+        .poll(async () => {
+          const progress = JSON.parse(await readFile(await progressFile(userData), "utf8"));
+          return { answer: progress.answers.order, state: progress.uiState.order };
+        })
+        .toEqual({ answer: { value: [3, 1, 0, 2] }, state: { step: 2 } });
+
+      // When
+      await window.reload();
+      await openLesson(window);
+
+      // Then
+      await expect(block.locator("#seen")).toHaveText('{"answer":[3,1,0,2],"state":{"step":2}}');
+    } finally {
+      await app.close();
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
 });
+
+// Reads what it starts with as its script runs, as the prototype's blocks do, and records an answer
+// and a state on a click.
+const RESTORING_BLOCK = [
+  "",
+  "```custom id=order answer",
+  '<p id="seen"></p>',
+  '<button id="answer">Answer</button>',
+  "<script>",
+  '  document.getElementById("seen").textContent = JSON.stringify({ answer: dojo.answer, state: dojo.state });',
+  '  document.getElementById("answer").onclick = () => {',
+  "    dojo.setAnswer([3, 1, 0, 2]);",
+  "    dojo.setState({ step: 2 });",
+  "  };",
+  "</script>",
+  "```",
+  "",
+].join("\n");
 
 const CUSTOM_BLOCKS = [
   "",
@@ -69,6 +123,17 @@ async function lessonFile(userData: string): Promise<string> {
   const [id] = await readdir(root);
   if (id === undefined) throw new Error("No Dojo was created");
   return join(root, id, "lessons", "0001-reading-your-starter.md");
+}
+
+async function progressFile(userData: string): Promise<string> {
+  const root = join(userData, "dojos");
+  const [id] = await readdir(root);
+  if (id === undefined) throw new Error("No Dojo was created");
+  return join(root, id, ".dojo", "lessons", "0001-reading-your-starter.json");
+}
+
+async function openLesson(window: Page) {
+  await window.getByRole("list", { name: "Lessons" }).getByRole("link", { name: /^1\b/ }).click();
 }
 
 // Walks the fake tutor from the first message to lesson 1, published.

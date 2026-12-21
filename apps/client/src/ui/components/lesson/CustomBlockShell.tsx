@@ -13,6 +13,12 @@ export type CustomBlockShellProps = {
   number: number | null;
   /** How the lesson names it in a passage, as "interactive 02" or "figure". */
   label: string;
+  /** The lesson is finished, which freezes a block marked `answer`. */
+  finished?: boolean | undefined;
+  /** Saves the answer the block records; without it, as in a draft, nothing is saved. */
+  onAnswer?: ((value: CustomBlock["value"]) => void) | undefined;
+  /** Saves the block's UI state; without it, as in a draft, nothing is saved. */
+  onState?: ((value: CustomBlock["state"]) => void) | undefined;
   footer?: ReactNode;
 };
 
@@ -26,6 +32,9 @@ export function CustomBlockShell({
   lesson,
   number,
   label,
+  finished,
+  onAnswer,
+  onState,
   footer,
 }: CustomBlockShellProps) {
   const src = `dojo-block://${dojoId}/${lesson}/${block.id}`;
@@ -39,11 +48,14 @@ export function CustomBlockShell({
     return (
       <CustomAnswerPanel
         src={src}
-        blockId={block.id}
+        block={block}
         number={number}
         source={source}
+        finished={finished}
+        onAnswer={onAnswer}
+        onState={onState}
         footer={footer}
       />
     );
-  return <CustomFigure src={src} blockId={block.id} source={source} />;
+  return <CustomFigure src={src} block={block} source={source} onState={onState} />;
 }

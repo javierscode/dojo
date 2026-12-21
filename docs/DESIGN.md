@@ -178,7 +178,7 @@ Rejected:
 ### `custom` blocks
 
 - **Where the HTML comes from.** Main registers the `dojo-block` scheme as `standard` and `secure`, and serves each block with `protocol.handle` at `dojo-block://<dojoId>/<lesson>/<blockId>`. It serves only blocks of existing lessons, and a draft's closed blocks from the supervisor.
-- **What it serves.** The response is the app's theme CSS, the bridge script and the block's HTML, with the block's own CSP:
+- **What it serves.** The response is the app's theme CSS, the block's start, the bridge script and the block's HTML, with the block's own CSP:
 
   ```
   default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:;
@@ -189,6 +189,7 @@ Rejected:
 - **Why not `srcdoc`.** An `srcdoc` iframe inherits its parent's CSP. The app's strict CSP would block the block's scripts and CDNs, and loosening it would expose the renderer, which holds the bridge to the server.
 - **The iframe.** It is `sandbox="allow-scripts"` without `allow-same-origin`, so its origin is opaque.
 - **The bridge.** It speaks `postMessage`. The client sends `init` with `answer`, `state`, `readOnly` and the theme. The block sends `height`, `answer`, `state`, `ask` and `error`. Each message is decoded with a Schema, and the client accepts only messages whose `source` is its own iframe's `contentWindow`.
+- **What a block starts with.** `init` arrives only once the page has loaded, after the block's own scripts ran, so a block reading `dojo.answer` as it starts would see nothing. Main therefore also writes the block's start into the page, as a JSON `<script>` ahead of the bridge: whether it is marked `answer`, its saved answer and state, and `readOnly`. `init` then replaces the answer, state and `readOnly`, and the bridge alone knows from the start whether `setAnswer` may run.
 
 ## Client
 

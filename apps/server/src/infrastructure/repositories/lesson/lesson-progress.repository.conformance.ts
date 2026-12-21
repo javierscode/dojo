@@ -9,7 +9,10 @@ const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const BREAD = DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d");
 
 const FIRST = LessonProgressMother.create({
-  answers: { f1: { text: "fn len(s: &str) -> usize { s.len() }", revealed: true } },
+  answers: {
+    f1: { text: "fn len(s: &str) -> usize { s.len() }", revealed: true },
+    order: { value: [3, 1, 0, 2] },
+  },
   uiState: { order: { tab: 1 } },
   quizHistory: { w1: { picks: [2, 0] } },
 });

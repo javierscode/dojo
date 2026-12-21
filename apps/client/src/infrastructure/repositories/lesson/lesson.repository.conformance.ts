@@ -72,7 +72,7 @@ const OWNERSHIP: Lesson = {
       answer: "",
       solution: null,
     },
-    { _tag: "Custom", id: "order", answer: true },
+    { _tag: "Custom", id: "order", answer: true, value: null, state: null },
   ],
   feedback: null,
   finishedAt: null,
@@ -122,6 +122,16 @@ const ANSWERED: MainState = {
       ],
     ],
   ]),
+};
+
+const FIGURE = { _tag: "Custom", id: "stack", answer: false, value: null, state: null } as const;
+
+const WITH_FIGURE: MainState = {
+  published: new Map([[RUST, [{ ...OWNERSHIP, blocks: [...OWNERSHIP.blocks, FIGURE] }]]]),
+};
+
+const FINISHED: MainState = {
+  published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]),
 };
 
 export const lessonRepositoryConformance = (
@@ -333,6 +343,120 @@ export const lessonRepositoryConformance = (
       );
     });
 
+    describe("given an untouched answer block", () => {
+      it.effect("should save the answer it records and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.saveBlockAnswer({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "order",
+            value: [3, 1, 0, 2],
+          });
+
+          // Then
+          expect(customOf(yield* lessons.get(RUST, LessonNumber.make(1)), "order")).toEqual({
+            _tag: "Custom",
+            id: "order",
+            answer: true,
+            value: [3, 1, 0, 2],
+            state: null,
+          });
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+
+      it.effect("should save its UI state and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.saveBlockState({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "order",
+            value: { step: 2 },
+          });
+
+          // Then
+          expect(customOf(yield* lessons.get(RUST, LessonNumber.make(1)), "order")).toEqual({
+            _tag: "Custom",
+            id: "order",
+            answer: true,
+            value: null,
+            state: { step: 2 },
+          });
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
+
+    describe("given a figure", () => {
+      it.effect("should fail to save an answer for it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(
+            lessons.saveBlockAnswer({
+              dojoId: RUST,
+              number: LessonNumber.make(1),
+              blockId: "stack",
+              value: 1,
+            }),
+          );
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(Effect.provide(layer(WITH_FIGURE))),
+      );
+    });
+
+    describe("given a finished lesson with an answer block", () => {
+      it.effect("should fail to save an answer", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(
+            lessons.saveBlockAnswer({
+              dojoId: RUST,
+              number: LessonNumber.make(1),
+              blockId: "order",
+              value: [3, 1, 0, 2],
+            }),
+          );
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(Effect.provide(layer(FINISHED))),
+      );
+
+      it.effect("should still save its UI state and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.saveBlockState({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "order",
+            value: { step: 3 },
+          });
+
+          // Then
+          expect(customOf(yield* lessons.get(RUST, LessonNumber.make(1)), "order")).toEqual(
+            expect.objectContaining({ state: { step: 3 } }),
+          );
+        }).pipe(Effect.provide(layer(FINISHED))),
+      );
+    });
+
     describe("given a published lesson in progress", () => {
       it.effect("should finish it", () =>
         Effect.gen(function* () {
@@ -361,11 +485,7 @@ export const lessonRepositoryConformance = (
 
           // Then
           expect(error._tag).toEqual("InfrastructureException");
-        }).pipe(
-          Effect.provide(
-            layer({ published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]) }),
-          ),
-        ),
+        }).pipe(Effect.provide(layer(FINISHED))),
       );
     });
 
@@ -425,6 +545,10 @@ export const lessonRepositoryConformance = (
 
 function freeformOf(lesson: Lesson) {
   return lesson.blocks.find((block) => block._tag === "Freeform");
+}
+
+function customOf(lesson: Lesson, id: string) {
+  return lesson.blocks.find((block) => block._tag === "Custom" && block.id === id);
 }
 
 function quizOf(lesson: Lesson) {

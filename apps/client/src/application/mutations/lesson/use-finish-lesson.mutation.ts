@@ -33,8 +33,9 @@ export function useFinishLesson() {
         ),
       );
     },
-    // useAnswerBlock's scope: the finish waits for every save made before it, so none is refused.
-    scope: { id: "freeform-answers" },
+    // useAnswerBlock's and useSaveBlockAnswer's scope: the finish waits for every save made before
+    // it, so none is refused.
+    scope: { id: "lesson-answers" },
     onSuccess: (answers, { dojoId, number }) => {
       for (const answer of answers) unsent.delete(unsentAnswerKey(answer));
       queryClient.setQueryData<Lesson>(["lesson", dojoId, number], (lesson) => {

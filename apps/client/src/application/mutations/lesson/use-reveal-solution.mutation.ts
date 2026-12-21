@@ -29,7 +29,7 @@ export function useRevealSolution() {
       );
     },
     // useAnswerBlock's scope: the reveal waits for the save made just before it.
-    scope: { id: "freeform-answers" },
+    scope: { id: "lesson-answers" },
     onSuccess: ({ solution, answers }, input) => {
       unsent.delete(unsentAnswerKey(input));
       queryClient.setQueryData<Lesson>(["lesson", input.dojoId, input.number], (lesson) => {

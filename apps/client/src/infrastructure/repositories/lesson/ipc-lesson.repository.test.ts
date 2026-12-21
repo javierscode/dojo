@@ -139,6 +139,43 @@ function stubMain(main: MainState): Invoke {
         replaceBlock(dojoId, number, blockId, (block) => ({ ...block, solution }));
         return { status: 200, body: { solution } satisfies Api.SolutionDto };
       }
+      case "lesson.saveBlockAnswer":
+      case "lesson.saveBlockState": {
+        const { dojoId, number, blockId, value } = body as Api.SaveBlockAnswerRequestDto;
+        const lesson = published.get(dojoId)?.find((candidate) => candidate.number === number);
+        const block = lesson?.blocks.find(
+          (candidate) => candidate._tag === "Custom" && candidate.id === blockId,
+        );
+        if (lesson === undefined || block?._tag !== "Custom")
+          return {
+            status: 400,
+            body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          };
+        const isAnswer = channel === "lesson.saveBlockAnswer";
+        if (isAnswer && !block.answer)
+          return {
+            status: 409,
+            body: { _tag: "BlockNotAnswerable" } satisfies Api.BlockNotAnswerableErrorDto,
+          };
+        if (isAnswer && lesson.finished)
+          return {
+            status: 409,
+            body: { _tag: "LessonFinished" } satisfies Api.LessonFinishedErrorDto,
+          };
+        const saved = isAnswer ? { ...block, value } : { ...block, state: value };
+        published = new Map(published).set(
+          dojoId,
+          (published.get(dojoId) ?? []).map((candidate) =>
+            candidate === lesson
+              ? {
+                  ...lesson,
+                  blocks: lesson.blocks.map((other) => (other === block ? saved : other)),
+                }
+              : candidate,
+          ),
+        );
+        return { status: 200, body: {} };
+      }
       case "lesson.finish": {
         const { dojoId, number } = body as Api.FinishLessonRequestDto;
         const lesson = published.get(dojoId)?.find((candidate) => candidate.number === number);

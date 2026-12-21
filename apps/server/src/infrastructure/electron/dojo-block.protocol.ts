@@ -2,10 +2,14 @@ import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, type ManagedRuntime, Option, Schema } from "effect";
 import type { CustomScheme, Protocol } from "electron";
 import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
-import { getBlockHtml } from "../../application/use-cases/lesson/get-block-html.use-case";
+import {
+  type BlockHtml,
+  getBlockHtml,
+} from "../../application/use-cases/lesson/get-block-html.use-case";
 import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import { BlockId } from "../../domain/value-objects/block-id.vo";
-import { BLOCK_BRIDGE_SCRIPT } from "./block-bridge.script";
+import { BLOCK_BRIDGE_SCRIPT, blockStartScript } from "./block-bridge.script";
 import { BLOCK_THEME_CSS } from "./block-theme.css";
 
 const SCHEME = "dojo-block";
@@ -29,7 +33,10 @@ const BLOCK_CSP =
 /** Serves `dojo-block://<dojoId>/<lesson>/<blockId>`, each `custom` block's page. */
 export const registerDojoBlockProtocol = (
   protocol: Pick<Protocol, "handle">,
-  runtime: ManagedRuntime.ManagedRuntime<LessonFileRepository | SessionSupervisor, never>,
+  runtime: ManagedRuntime.ManagedRuntime<
+    LessonFileRepository | LessonProgressRepository | SessionSupervisor,
+    never
+  >,
 ): void => {
   protocol.handle(SCHEME, (request) => runtime.runPromise(handleDojoBlock(request)));
 };
@@ -37,7 +44,11 @@ export const registerDojoBlockProtocol = (
 /** A block's page under its CSP, or 404 for any URL that names no block whole. */
 export const handleDojoBlock = (request: {
   readonly url: string;
-}): Effect.Effect<Response, never, LessonFileRepository | SessionSupervisor> =>
+}): Effect.Effect<
+  Response,
+  never,
+  LessonFileRepository | LessonProgressRepository | SessionSupervisor
+> =>
   Option.match(blockAt(request.url), {
     onNone: () => Effect.succeed(notFound()),
     onSome: (block) =>
@@ -68,8 +79,9 @@ const decodeDojoId = Schema.decodeUnknownOption(DojoId);
 const decodeLessonNumber = Schema.decodeUnknownOption(LessonNumber);
 const decodeBlockId = Schema.decodeUnknownOption(BlockId);
 
-function page(html: string): Response {
-  const body = `<!doctype html><html><head><meta charset="utf-8"><style>${BLOCK_THEME_CSS}</style><script>${BLOCK_BRIDGE_SCRIPT}</script></head><body>${html}</body></html>`;
+// The block's scripts read what it starts with as they run, before the lesson's init can arrive.
+function page({ html, ...start }: BlockHtml): Response {
+  const body = `<!doctype html><html><head><meta charset="utf-8"><style>${BLOCK_THEME_CSS}</style>${blockStartScript(start)}<script>${BLOCK_BRIDGE_SCRIPT}</script></head><body>${html}</body></html>`;
   return new Response(body, {
     status: 200,
     headers: {

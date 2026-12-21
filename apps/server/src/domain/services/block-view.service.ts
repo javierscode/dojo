@@ -6,7 +6,7 @@ import type { LessonProgress } from "../entities/lesson-progress.entity";
 /**
  * A block as the learner may see it: no option says whether it is correct and no explanation
  * goes out until `progress` says the quiz is over, no solution until the learner revealed it, and
- * no custom HTML. A draft has no progress.
+ * no custom HTML, which carries only what the block saved. A draft has no progress.
  */
 export function blockView(block: Block, progress: LessonProgress | null): Api.LessonBlockDto {
   switch (block._tag) {
@@ -28,7 +28,7 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
       };
     }
     case "FreeformBlock": {
-      const answer = progress?.answers[block.id];
+      const answer = progress?.freeformAnswerOf(block.id);
       return {
         _tag: "Freeform",
         id: block.id,
@@ -41,7 +41,13 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
       };
     }
     case "CustomBlock":
-      return { _tag: "Custom", id: block.id, answer: block.answer };
+      return {
+        _tag: "Custom",
+        id: block.id,
+        answer: block.answer,
+        value: progress?.customAnswerOf(block.id)?.value ?? null,
+        state: progress?.uiState[block.id] ?? null,
+      };
   }
 }
 

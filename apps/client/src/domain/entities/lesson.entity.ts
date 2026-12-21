@@ -49,10 +49,15 @@ export const FreeformBlock = Schema.TaggedStruct("Freeform", {
 });
 export type FreeformBlock = typeof FreeformBlock.Type;
 
-/** `answer` makes it a practice panel; without it, it is a figure. */
+/**
+ * `answer` makes it a practice panel; without it, it is a figure. `value` is the answer it
+ * recorded and `state` its UI state, each null until it sets one.
+ */
 export const CustomBlock = Schema.TaggedStruct("Custom", {
   id: Schema.String,
   answer: Schema.Boolean,
+  value: Schema.Json,
+  state: Schema.Json,
 });
 export type CustomBlock = typeof CustomBlock.Type;
 

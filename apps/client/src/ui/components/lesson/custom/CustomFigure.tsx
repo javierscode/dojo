@@ -1,23 +1,37 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { PlayIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
+import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
 import type { PassageSource } from "../../../../domain/value-objects/message.vo";
 import { CustomBlockFrame } from "./CustomBlockFrame";
 
 export type CustomFigureProps = {
   /** The block's page, `dojo-block://<dojoId>/<lesson>/<blockId>`. */
   src: string;
-  blockId: string;
+  block: CustomBlock;
   source: PassageSource;
+  /** Saves the block's UI state; without it, as in a draft, nothing is saved. */
+  onState?: ((value: CustomBlock["state"]) => void) | undefined;
 };
 
-/** A `custom` block that only shows something: a plain card, captioned under it, with Reload. */
-export function CustomFigure({ src, blockId, source }: CustomFigureProps) {
+/**
+ * A `custom` block that only shows something: a plain card, captioned under it, with Reload. It
+ * records no answer, so it stays live once the lesson is finished.
+ */
+export function CustomFigure({ src, block, source, onState }: CustomFigureProps) {
   const [loads, setLoads] = useState(0);
   return (
     <figure className="my-7 font-sans">
       <div className="rounded-(--radius) bg-card p-4 ring-1 ring-border">
-        <CustomBlockFrame key={loads} src={src} title={`Interactive: ${blockId}`} source={source} />
+        <CustomBlockFrame
+          key={loads}
+          src={src}
+          title={`Interactive: ${block.id}`}
+          source={source}
+          answer={null}
+          state={block.state}
+          onState={onState}
+        />
       </div>
       <figcaption
         data-slot="custom-figure"

@@ -83,6 +83,28 @@ describe("finishPayload", () => {
       ]);
     });
   });
+
+  describe("given an answer block that recorded an answer and a figure", () => {
+    it("should give the answer it recorded, and nothing for the figure", () => {
+      // Given
+      const lesson = {
+        blocks: [
+          new CustomBlock({ id: BlockId.make("order"), answer: true, html: "<div></div>" }),
+          new CustomBlock({ id: BlockId.make("stack"), answer: false, html: "<div></div>" }),
+        ],
+      };
+      const progress = LessonProgressMother.create({
+        answers: { order: { value: [3, 1, 0, 2] } },
+        uiState: { order: { step: 2 }, stack: { zoom: 2 } },
+      });
+
+      // When
+      const payload = finishPayload(lesson, progress);
+
+      // Then
+      expect(payload).toEqual([{ id: "order", type: "custom", answer: [3, 1, 0, 2] }]);
+    });
+  });
 });
 
 describe("finishMessage", () => {

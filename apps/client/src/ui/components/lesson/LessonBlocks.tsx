@@ -1,6 +1,6 @@
 import type { DojoId } from "@dojo/api-schema";
 import type { ReactNode } from "react";
-import type { LessonBlock } from "../../../domain/entities/lesson.entity";
+import type { CustomBlock, LessonBlock } from "../../../domain/entities/lesson.entity";
 import { CodeBlock } from "./CodeBlock";
 import { CustomBlockShell } from "./CustomBlockShell";
 import { FreeformBlock } from "./FreeformBlock";
@@ -14,6 +14,8 @@ export type LessonBlocksProps = {
   blocks: ReadonlyArray<LessonBlock>;
   /** Each block lands as the tutor writes it, as a part of the draft. */
   drafting?: boolean;
+  /** The lesson is finished, which freezes the custom blocks marked `answer`. */
+  finished?: boolean | undefined;
   /** Picks a quiz's option, from 0; without it, no quiz can be answered. */
   onPick?: ((blockId: string, option: number) => void) | undefined;
   /** Saves a freeform block's answer; without it, no freeform block can be written in. */
@@ -21,6 +23,10 @@ export type LessonBlocksProps = {
   onReveal?: ((blockId: string) => void) | undefined;
   /** A freeform block's text whose save failed when it last left the page, by block id. */
   unsavedOf?: ((blockId: string) => string | undefined) | undefined;
+  /** Saves the answer a custom block records; without it, none is saved. */
+  onBlockAnswer?: ((blockId: string, value: CustomBlock["value"]) => void) | undefined;
+  /** Saves a custom block's UI state; without it, none is saved. */
+  onBlockState?: ((blockId: string, value: CustomBlock["state"]) => void) | undefined;
   /** What each answer-holding block shows across its bottom, by block id. */
   footerOf?: ((blockId: string) => ReactNode) | undefined;
 };
@@ -31,10 +37,13 @@ export function LessonBlocks({
   lesson,
   blocks,
   drafting = false,
+  finished,
   onPick,
   onAnswer,
   onReveal,
   unsavedOf,
+  onBlockAnswer,
+  onBlockState,
   footerOf,
 }: LessonBlocksProps) {
   const numbers = practiceNumbers(blocks);
@@ -55,10 +64,13 @@ export function LessonBlocks({
         lesson={lesson}
         block={block}
         number={numbers[index] ?? null}
+        finished={finished}
         onPick={onPick}
         onAnswer={onAnswer}
         onReveal={onReveal}
         unsavedOf={unsavedOf}
+        onBlockAnswer={onBlockAnswer}
+        onBlockState={onBlockState}
         footerOf={footerOf}
       />
     ),
@@ -70,17 +82,29 @@ function Block({
   lesson,
   block,
   number,
+  finished,
   onPick,
   onAnswer,
   onReveal,
   unsavedOf,
+  onBlockAnswer,
+  onBlockState,
   footerOf,
 }: {
   block: LessonBlock;
   number: number | null;
 } & Pick<
   LessonBlocksProps,
-  "dojoId" | "lesson" | "onPick" | "onAnswer" | "onReveal" | "unsavedOf" | "footerOf"
+  | "dojoId"
+  | "lesson"
+  | "finished"
+  | "onPick"
+  | "onAnswer"
+  | "onReveal"
+  | "unsavedOf"
+  | "onBlockAnswer"
+  | "onBlockState"
+  | "footerOf"
 >) {
   switch (block._tag) {
     case "Prose":
@@ -117,6 +141,13 @@ function Block({
           lesson={lesson}
           number={number}
           label={labelOf(block, number)}
+          finished={finished}
+          onAnswer={
+            onBlockAnswer === undefined ? undefined : (value) => onBlockAnswer(block.id, value)
+          }
+          onState={
+            onBlockState === undefined ? undefined : (value) => onBlockState(block.id, value)
+          }
           footer={block.answer ? footerOf?.(block.id) : undefined}
         />
       );
@@ -168,10 +199,11 @@ export function holdsAnswer(block: LessonBlock): boolean {
 
 /**
  * Whether the learner has answered the block: a quiz once picked, a freeform block once its text
- * isn't blank. A custom block records no answer yet.
+ * isn't blank, a custom block marked `answer` once it recorded an answer.
  */
 export function isAnswered(block: LessonBlock): boolean {
   if (block._tag === "Quiz") return block.picks.length > 0;
   if (block._tag === "Freeform") return block.answer.trim() !== "";
+  if (block._tag === "Custom") return block.answer && block.value !== null;
   return false;
 }
