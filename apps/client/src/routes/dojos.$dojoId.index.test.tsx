@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, ModelId, QueuedMessageId, Seq } from "@dojo/api-schema";
+import { DojoId, ModelId, QueuedMessageId, ReferenceSlug, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -11,7 +11,9 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import type { LearningRecord } from "../domain/entities/learning-record.entity";
 import type { Mission, ValidMission } from "../domain/entities/mission.entity";
+import type { Reference } from "../domain/entities/reference.entity";
 import type { Resources } from "../domain/entities/resources.entity";
 import { Model } from "../domain/entities/model.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
@@ -1450,6 +1452,67 @@ describe("OverviewPage", () => {
       await waitFor(() => expect(sidebarState().views.Resources).toEqual("enabled"));
     });
   });
+
+  describe("given a studying Dojo with eight learning records and two references", () => {
+    it("should show the latest three records still current, with See all", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, STUDYING);
+
+      // When
+      const latest = await screen.findByRole("region", { name: "Latest learning records" });
+
+      // Then
+      expect({
+        subheading: overviewState().subheading,
+        records: within(latest)
+          .getAllByRole("article")
+          .map((card) => within(card).getByRole("heading", { level: 3 }).textContent),
+        seeAll: [within(latest).getByRole("link", { name: "See all 8" }).getAttribute("href")],
+      }).toEqual({
+        subheading: "8 learning records",
+        records: ["Registro 8", "Registro 7", "Registro 5"],
+        seeAll: [`/dojos/${RUST}/records/`],
+      });
+    });
+
+    it("should list the references in their tile, each opening in the reader, with See all", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, STUDYING);
+
+      // When
+      const tile = await screen.findByRole("region", { name: "References" });
+
+      // Then
+      expect(
+        within(tile)
+          .getAllByRole("link")
+          .map((link) => [link.textContent, link.getAttribute("href")]),
+      ).toEqual([
+        ["See all", `/dojos/${RUST}/references/`],
+        ["glossary", `/dojos/${RUST}/references/glossary/`],
+        ["Ownership cheat sheet", `/dojos/${RUST}/references/ownership/`],
+      ]);
+    });
+
+    it("should count the records and references in the sidebar, both enabled", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, STUDYING);
+
+      // When
+      await screen.findByRole("region", { name: "Latest learning records" });
+
+      // Then
+      await waitFor(() =>
+        expect(sidebarState().views).toEqual({
+          Overview: "enabled",
+          Mission: "enabled",
+          Resources: "disabled",
+          "Learning records 8": "enabled",
+          "References 2": "enabled",
+        }),
+      );
+    });
+  });
 });
 
 const MISSION: ValidMission = {
@@ -1481,6 +1544,41 @@ const RESOURCES: Resources = {
   ],
   stillMissing: "A paragraph on what the tutor couldn't find yet.",
 };
+
+// Records 1 to 8, newest first, where 8 supersedes 6.
+const RECORDS: ReadonlyArray<LearningRecord> = [8, 7, 6, 5, 4, 3, 2, 1].map((number) => ({
+  number,
+  kind: "understood",
+  lesson: 1,
+  title: `Registro ${number}`,
+  body: `Lo que mostró en el registro ${number}.`,
+  supersededBy: number === 6 ? 8 : null,
+}));
+
+const REFERENCES: ReadonlyArray<Exclude<Reference, { kind: "missing" }>> = [
+  { kind: "raw", slug: ReferenceSlug.make("glossary"), markdown: "Some terms." },
+  {
+    kind: "valid",
+    slug: ReferenceSlug.make("ownership"),
+    title: "Ownership cheat sheet",
+    markdown: "Any Markdown.",
+  },
+];
+
+const STUDYING = {
+  dojos: [
+    new Dojo({
+      id: RUST,
+      name: "Rust para firmware en ESP32",
+      phase: "studying",
+      turn: "learner",
+    }),
+  ],
+  transcripts: [[RUST, ASKED]],
+  missions: [[RUST, MISSION]],
+  learningRecords: [[RUST, RECORDS]],
+  references: [[RUST, REFERENCES]],
+} satisfies Parameters<typeof renderAt>[1];
 
 // Where the conversation is, the Overview's heading, and whether the Mission tile flashes.
 function moveState() {
@@ -1544,7 +1642,8 @@ function sidebarState() {
       within(within(sidebar).getByRole("list", { name: "This Dojo" }))
         .getAllByRole("link")
         .map((link) => [
-          link.textContent,
+          // The label and its count are separate words to the eye.
+          [...link.children].map((part) => part.textContent).join(" ") || link.textContent,
           link.getAttribute("aria-disabled") === "true" ? "disabled" : "enabled",
         ]),
     ),
@@ -1572,6 +1671,10 @@ function renderAt(
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
     missions?: ReadonlyArray<readonly [DojoId, Mission]>;
     resources?: ReadonlyArray<readonly [DojoId, Resources]>;
+    learningRecords?: ReadonlyArray<readonly [DojoId, ReadonlyArray<LearningRecord>]>;
+    references?: ReadonlyArray<
+      readonly [DojoId, ReadonlyArray<Exclude<Reference, { kind: "missing" }>>]
+    >;
     models?: ReadonlyArray<Model>;
     failedModelLists?: number;
     connection?: Connection;
@@ -1609,6 +1712,8 @@ function renderAt(
         Effect.all([
           Ref.set(store.missions, new Map(main.missions ?? [])),
           Ref.set(store.resources, new Map(main.resources ?? [])),
+          Ref.set(store.learningRecords, new Map(main.learningRecords ?? [])),
+          Ref.set(store.references, new Map(main.references ?? [])),
         ]),
       ),
     ]),

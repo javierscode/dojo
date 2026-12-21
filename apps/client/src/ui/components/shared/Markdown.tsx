@@ -1,5 +1,8 @@
 import { cn } from "@dojo/ui/lib/utils";
+import { Link as RouterLink, useParams } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
+import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
 import { ExternalLink } from "./ExternalLink";
 
@@ -10,7 +13,10 @@ export type MarkdownProps = {
   className?: string;
 };
 
-/** GFM the tutor wrote; web links open in the system browser. */
+/**
+ * GFM the tutor wrote; web links open in the system browser, and a relative link to a reference
+ * opens it in the reader.
+ */
 export function Markdown({ children, inline = false, className }: MarkdownProps) {
   const markdown = (
     <ReactMarkdown
@@ -23,16 +29,37 @@ export function Markdown({ children, inline = false, className }: MarkdownProps)
   return inline ? markdown : <div className={cn(PROSE, className)}>{markdown}</div>;
 }
 
-const REMARK_PLUGINS = [remarkGfm];
+// A learning record that breaks its contract still shows as Markdown, and its frontmatter would
+// read as a rule and a heading.
+const REMARK_PLUGINS = [remarkGfm, remarkFrontmatter];
 
-const Link: Components["a"] = ({ href, children }) =>
-  href === undefined ? (
-    <>{children}</>
-  ) : (
-    <ExternalLink href={href} className="text-primary underline-offset-2 hover:underline">
+const LINK = "text-primary underline-offset-2 hover:underline";
+
+const Link: Components["a"] = ({ href, children }) => {
+  if (href === undefined) return <>{children}</>;
+  const slug = REFERENCE_LINK.exec(href)?.[1];
+  return slug === undefined ? (
+    <ExternalLink href={href} className={LINK}>
       {children}
     </ExternalLink>
+  ) : (
+    <ReferenceLink slug={slug}>{children}</ReferenceLink>
   );
+};
+
+// Lessons sit in `lessons/` and link to `../reference/<slug>.md`; a file at the Dojo's root would
+// write `reference/<slug>.md`. The reader decides whether the slug names a reference.
+const REFERENCE_LINK = /^(?:\.{1,2}\/)?reference\/([^/]+)\.md$/;
+
+function ReferenceLink({ slug, children }: { slug: string; children: ReactNode }) {
+  const { dojoId } = useParams({ strict: false });
+  if (dojoId === undefined) return <>{children}</>;
+  return (
+    <RouterLink to="/dojos/$dojoId/references/$slug/" params={{ dojoId, slug }} className={LINK}>
+      {children}
+    </RouterLink>
+  );
+}
 
 const Code: Components["code"] = ({ className, children }) => (
   <code className={cn("rounded bg-muted px-1 font-mono text-[0.88em]", className)}>{children}</code>

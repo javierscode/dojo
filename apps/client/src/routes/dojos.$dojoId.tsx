@@ -10,7 +10,9 @@ import {
 } from "../application/contexts/dojo/mission-arrival.context";
 import { useSetLayout } from "../application/contexts/layout/layout.context";
 import { useDojo } from "../application/queries/dojo/use-dojo.query";
+import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
 import { useMission } from "../application/queries/files/use-mission.query";
+import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
 import type { Mission } from "../domain/entities/mission.entity";
@@ -40,6 +42,8 @@ function DojoFrame() {
   const { data: dojo } = useDojo(id);
   const { data: mission, isPending } = useMission(id);
   const { data: resources } = useResources(id);
+  const { data: records } = useLearningRecords(id);
+  const { data: references } = useReferences(id);
   const leaving = useMoveOnArrival(id, mission?.kind);
   const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
@@ -58,8 +62,8 @@ function DojoFrame() {
         views={{
           mission: mission !== undefined && mission.kind !== "missing",
           resources: resources !== undefined && resources.kind !== "missing",
-          learningRecords: false,
-          references: false,
+          learningRecords: records?.length ?? 0,
+          references: references?.length ?? 0,
         }}
       />
     );

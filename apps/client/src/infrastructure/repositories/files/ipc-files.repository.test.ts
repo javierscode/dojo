@@ -43,6 +43,29 @@ function stubMain(main: MainState): Invoke {
         const resources: Api.ResourcesDto = main.resources?.get(dojoId) ?? { kind: "missing" };
         return { status: 200, body: resources };
       }
+      case "files.listLearningRecords": {
+        const { dojoId } = body as Api.ListLearningRecordsRequestDto;
+        const records: ReadonlyArray<Api.LearningRecordDto> =
+          main.learningRecords?.get(dojoId) ?? [];
+        return { status: 200, body: records };
+      }
+      case "files.listReferences": {
+        const { dojoId } = body as Api.ListReferencesRequestDto;
+        const references: ReadonlyArray<Api.ReferenceSummaryDto> = (
+          main.references?.get(dojoId) ?? []
+        ).map((reference) => ({
+          slug: reference.slug,
+          title: reference.kind === "valid" ? reference.title : null,
+        }));
+        return { status: 200, body: references };
+      }
+      case "files.getReference": {
+        const { dojoId, slug } = body as Api.GetReferenceRequestDto;
+        const reference: Api.ReferenceDto = main.references
+          ?.get(dojoId)
+          ?.find((written) => written.slug === slug) ?? { kind: "missing" };
+        return { status: 200, body: reference };
+      }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
     }

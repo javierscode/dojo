@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import * as DojoMother from "../../domain/entities/dojo.mother";
 import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
+import * as InMemoryReferenceRepository from "../repositories/files/in-memory-reference.repository";
 import * as InMemoryResourcesRepository from "../repositories/files/in-memory-resources.repository";
 import { registerFilesRoutes } from "./files.routes";
 
@@ -37,6 +39,45 @@ describe("filesRoutes", () => {
       // Then
       expect(response).toEqual({ status: 200, body: { kind: "missing" } });
     });
+
+    it("should reach listLearningRecordsController on files.listLearningRecords", async () => {
+      // Given
+      const { registry, runtime } = await registered();
+
+      // When
+      const response = await registry
+        .invoke("files.listLearningRecords", { dojoId: RUST })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: [] });
+    });
+
+    it("should reach listReferencesController on files.listReferences", async () => {
+      // Given
+      const { registry, runtime } = await registered();
+
+      // When
+      const response = await registry
+        .invoke("files.listReferences", { dojoId: RUST })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: [] });
+    });
+
+    it("should reach getReferenceController on files.getReference", async () => {
+      // Given
+      const { registry, runtime } = await registered();
+
+      // When
+      const response = await registry
+        .invoke("files.getReference", { dojoId: RUST, slug: "ownership" })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: { kind: "missing" } });
+    });
   });
 });
 
@@ -47,6 +88,8 @@ async function registered() {
       InMemoryDojoRepository.layer,
       InMemoryMissionRepository.layer,
       InMemoryResourcesRepository.layer,
+      InMemoryLearningRecordRepository.layer,
+      InMemoryReferenceRepository.layer,
     ),
   );
   await runtime.runPromise(

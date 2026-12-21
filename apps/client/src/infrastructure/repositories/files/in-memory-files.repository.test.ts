@@ -10,6 +10,8 @@ filesRepositoryConformance((main: MainState) =>
       Effect.all([
         Ref.set(store.missions, main.missions ?? new Map()),
         Ref.set(store.resources, main.resources ?? new Map()),
+        Ref.set(store.learningRecords, main.learningRecords ?? new Map()),
+        Ref.set(store.references, main.references ?? new Map()),
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),

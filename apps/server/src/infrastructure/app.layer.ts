@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { BrowserWindow, safeStorage, shell } from "electron";
 import { ModelId } from "@dojo/api-schema";
 import { Effect, Layer, Ref } from "effect";
@@ -62,8 +62,8 @@ function dojosRoot(userData: string): string {
 }
 
 // Only the first session gets the greeting. The learner's first answers, after the kickoff, have the
-// fake write a mission and then resources, so the views fill in without Claude; every answer ends
-// the tutor's turn.
+// fake write a mission, resources, a learning record and a reference, so the views fill in without
+// Claude; every answer ends the tutor's turn.
 const fakeProviderLayer = Layer.effect(
   ProviderRepository,
   Effect.gen(function* () {
@@ -82,7 +82,8 @@ const fakeProviderLayer = Layer.effect(
           ]);
         const path = join(cwd, file.name);
         yield* Effect.tryPromise({
-          try: () => writeFile(path, file.text),
+          try: () =>
+            mkdir(dirname(path), { recursive: true }).then(() => writeFile(path, file.text)),
           catch: (cause) => new InfrastructureException({ cause }),
         });
         yield* store.emit([
@@ -167,6 +168,26 @@ const FAKE_RESOURCES = [
   "",
 ].join("\n");
 
+const FAKE_RECORD = [
+  "---",
+  "kind: prior",
+  "---",
+  "# Already feeds a starter",
+  "",
+  "Keeps a rye starter alive with daily feeds, so the lessons can start from shaping.",
+  "",
+].join("\n");
+
+const FAKE_REFERENCE = [
+  "# Reading your starter",
+  "",
+  "| Sign | What it means |",
+  "| --- | --- |",
+  "| Doubled, domed | Ready to mix |",
+  "| Fallen, sour smell | Past its peak: feed it again |",
+  "",
+].join("\n");
+
 const FAKE_FILES = [
   {
     name: "MISSION.md",
@@ -174,4 +195,14 @@ const FAKE_FILES = [
     reply: "I saved your mission. Next, I look for resources.",
   },
   { name: "RESOURCES.md", text: FAKE_RESOURCES, reply: "I found a few sources." },
+  {
+    name: "learning-records/0001-feeds-a-starter.md",
+    text: FAKE_RECORD,
+    reply: "I noted that you already feed a starter.",
+  },
+  {
+    name: "reference/starter.md",
+    text: FAKE_REFERENCE,
+    reply: "I wrote a cheat sheet on reading your starter.",
+  },
 ];

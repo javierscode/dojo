@@ -16,6 +16,7 @@ import { Route as DojosDojoIdMissionRouteImport } from './routes/dojos.$dojoId.m
 import { Route as DojosDojoIdRecordsRouteImport } from './routes/dojos.$dojoId.records'
 import { Route as DojosDojoIdResourcesRouteImport } from './routes/dojos.$dojoId.resources'
 import { Route as DojosDojoIdReferencesIndexRouteImport } from './routes/dojos.$dojoId.references.index'
+import { Route as DojosDojoIdReferencesSlugRouteImport } from './routes/dojos.$dojoId.references.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -53,6 +54,12 @@ const DojosDojoIdReferencesIndexRoute =
     path: '/references/',
     getParentRoute: () => DojosDojoIdRoute,
   } as any)
+const DojosDojoIdReferencesSlugRoute =
+  DojosDojoIdReferencesSlugRouteImport.update({
+    id: '/references/$slug',
+    path: '/references/$slug',
+    getParentRoute: () => DojosDojoIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +68,7 @@ export interface FileRoutesByFullPath {
   '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
   '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
   '/dojos/$dojoId/references/': typeof DojosDojoIdReferencesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +77,7 @@ export interface FileRoutesByTo {
   '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
   '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
   '/dojos/$dojoId/references': typeof DojosDojoIdReferencesIndexRoute
 }
 export interface FileRoutesById {
@@ -79,6 +88,7 @@ export interface FileRoutesById {
   '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
   '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
   '/dojos/$dojoId/references/': typeof DojosDojoIdReferencesIndexRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +100,7 @@ export interface FileRouteTypes {
     | '/dojos/$dojoId/records'
     | '/dojos/$dojoId/resources'
     | '/dojos/$dojoId/'
+    | '/dojos/$dojoId/references/$slug'
     | '/dojos/$dojoId/references/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -98,6 +109,7 @@ export interface FileRouteTypes {
     | '/dojos/$dojoId/records'
     | '/dojos/$dojoId/resources'
     | '/dojos/$dojoId'
+    | '/dojos/$dojoId/references/$slug'
     | '/dojos/$dojoId/references'
   id:
     | '__root__'
@@ -107,6 +119,7 @@ export interface FileRouteTypes {
     | '/dojos/$dojoId/records'
     | '/dojos/$dojoId/resources'
     | '/dojos/$dojoId/'
+    | '/dojos/$dojoId/references/$slug'
     | '/dojos/$dojoId/references/'
   fileRoutesById: FileRoutesById
 }
@@ -166,6 +179,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DojosDojoIdReferencesIndexRouteImport
       parentRoute: typeof DojosDojoIdRoute
     }
+    '/dojos/$dojoId/references/$slug': {
+      id: '/dojos/$dojoId/references/$slug'
+      path: '/references/$slug'
+      fullPath: '/dojos/$dojoId/references/$slug'
+      preLoaderRoute: typeof DojosDojoIdReferencesSlugRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
   }
 }
 
@@ -174,6 +194,7 @@ interface DojosDojoIdRouteChildren {
   DojosDojoIdRecordsRoute: typeof DojosDojoIdRecordsRoute
   DojosDojoIdResourcesRoute: typeof DojosDojoIdResourcesRoute
   DojosDojoIdIndexRoute: typeof DojosDojoIdIndexRoute
+  DojosDojoIdReferencesSlugRoute: typeof DojosDojoIdReferencesSlugRoute
   DojosDojoIdReferencesIndexRoute: typeof DojosDojoIdReferencesIndexRoute
 }
 
@@ -182,6 +203,7 @@ const DojosDojoIdRouteChildren: DojosDojoIdRouteChildren = {
   DojosDojoIdRecordsRoute: DojosDojoIdRecordsRoute,
   DojosDojoIdResourcesRoute: DojosDojoIdResourcesRoute,
   DojosDojoIdIndexRoute: DojosDojoIdIndexRoute,
+  DojosDojoIdReferencesSlugRoute: DojosDojoIdReferencesSlugRoute,
   DojosDojoIdReferencesIndexRoute: DojosDojoIdReferencesIndexRoute,
 }
 

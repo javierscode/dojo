@@ -5,12 +5,12 @@ import { useId } from "react";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import { DojoSwitcherCard } from "./DojoSwitcherCard";
 
-/** Which of the Dojo's files exist, so their views can open. */
+/** Which of the Dojo's files exist, so their views can open; records and references are counted. */
 export type DojoViews = {
   mission: boolean;
   resources: boolean;
-  learningRecords: boolean;
-  references: boolean;
+  learningRecords: number;
+  references: number;
 };
 
 export type DojoSidebarProps = { dojo: Dojo; views: DojoViews };
@@ -39,14 +39,16 @@ export function DojoSidebar({ dojo, views }: DojoSidebarProps) {
           <ViewLink
             to="/dojos/$dojoId/records/"
             dojoId={dojo.id}
-            ready={views.learningRecords}
+            ready={views.learningRecords > 0}
             label="Learning records"
+            count={views.learningRecords}
           />
           <ViewLink
             to="/dojos/$dojoId/references/"
             dojoId={dojo.id}
-            ready={views.references}
+            ready={views.references > 0}
             label="References"
+            count={views.references}
           />
         </ul>
         <div>
@@ -75,11 +77,21 @@ type ViewLinkProps = {
   dojoId: DojoId;
   ready: boolean;
   label: string;
+  count?: number;
 };
 
 const ITEM = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-[13px]";
 
-function ViewLink({ to, dojoId, ready, label }: ViewLinkProps) {
+function ViewLink({ to, dojoId, ready, label, count }: ViewLinkProps) {
+  const content =
+    count === undefined || count === 0 ? (
+      label
+    ) : (
+      <>
+        <span>{label}</span>
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
+      </>
+    );
   return (
     <li>
       {ready ? (
@@ -90,12 +102,12 @@ function ViewLink({ to, dojoId, ready, label }: ViewLinkProps) {
           className={cn(ITEM, "hover:bg-sidebar-accent/60")}
           activeProps={{ className: "bg-sidebar-accent font-medium" }}
         >
-          {label}
+          {content}
         </Link>
       ) : (
         // A link with no target yet: still named and listed, but not focusable or followed.
         <a role="link" aria-disabled="true" className={cn(ITEM, "text-muted-foreground/60")}>
-          {label}
+          {content}
         </a>
       )}
     </li>

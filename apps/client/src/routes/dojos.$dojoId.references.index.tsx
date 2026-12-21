@@ -1,6 +1,18 @@
+import { DojoId } from "@dojo/api-schema";
 import { createFileRoute } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+import { useReferences } from "../application/queries/files/use-references.query";
+import { ReferencesView } from "../ui/components/dojo/ReferencesView";
 
-// The sidebar links here already; the view itself comes with the next tasks of this plan.
 export const Route = createFileRoute("/dojos/$dojoId/references/")({
-  component: () => null,
+  component: ReferencesPage,
 });
+
+function ReferencesPage() {
+  const { dojoId } = Route.useParams();
+  const id = Schema.is(DojoId)(dojoId) ? dojoId : null;
+  const { data: references } = useReferences(id);
+  return id === null || references === undefined ? null : (
+    <ReferencesView dojoId={id} references={references} />
+  );
+}
