@@ -14,6 +14,8 @@ export type ViewPageProps = {
   what: string;
   /** Where a passage selected in the content comes from; without it, the view offers no asking. */
   source?: PassageSource | null;
+  /** What the content renders, such as its Markdown; a new one remounts it, dropping any tint. */
+  revision?: string;
   children: ReactNode;
 };
 
@@ -24,6 +26,7 @@ export function ViewPage({
   subheading,
   what,
   source = null,
+  revision,
   children,
 }: ViewPageProps) {
   const content = useRef<HTMLDivElement>(null);
@@ -40,7 +43,10 @@ export function ViewPage({
           )}
         </div>
       )}
-      <div ref={content}>{children}</div>
+      {/* A tint splits the text React rendered, so React can't update it in place. */}
+      <div key={revision} ref={content}>
+        {children}
+      </div>
       <ReadOnlyNote what={what} />
       {source === null ? null : <AskAboutThis within={content} sourceOf={() => source} />}
     </div>

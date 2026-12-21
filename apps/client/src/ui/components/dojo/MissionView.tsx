@@ -12,6 +12,7 @@ export function MissionView({ mission }: MissionViewProps) {
       title="Mission"
       what="your mission"
       source={mission.kind === "missing" ? null : MISSION}
+      revision={JSON.stringify(mission)}
     >
       <MissionBody mission={mission} />
     </ViewPage>

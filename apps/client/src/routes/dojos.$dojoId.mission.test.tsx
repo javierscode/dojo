@@ -1,7 +1,8 @@
+import type * as Api from "@dojo/api-schema";
 import { DojoId, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,7 +11,7 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
-import type { Mission } from "../domain/entities/mission.entity";
+import type { Mission, ValidMission } from "../domain/entities/mission.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
@@ -145,6 +146,28 @@ describe("MissionPage", () => {
       expect((await tooltip()).textContent).toEqual(`Mission: ${SENSOR}`);
     });
 
+    it("should show the tutor's rewrite once, untinted, while the passage waits in the composer", async () => {
+      // Given
+      const { user, setMission, emit } = renderAt(`/dojos/${RUST}/mission/`, { mission: VALID });
+      await screen.findByRole("heading", { level: 1, name: "Mission" });
+      await focusedComposer();
+      select("sensor por");
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      setMission({ ...VALID, successLooksLike: ["Un blinky.", "Dos sensores por SPI."] });
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(2), file: "mission" });
+
+      // Then
+      await waitFor(() =>
+        expect({ items: listItems(), tinted: tinted() }).toEqual({
+          items: ["Un blinky.", "Dos sensores por SPI.", "5 horas por semana.", "Bluetooth."],
+          tinted: [],
+        }),
+      );
+    });
+
     it("should send the passage tagged as the Mission's", async () => {
       // Given
       const { user, sent } = renderAt(`/dojos/${RUST}/mission/`, { mission: VALID });
@@ -171,7 +194,7 @@ describe("MissionPage", () => {
 
 const SENSOR = "Un sensor por I2C.";
 
-const VALID: Mission = {
+const VALID: ValidMission = {
   kind: "valid",
   name: "Rust para firmware en ESP32",
   why: "Quiero llevar mi firmware de C a Rust.",
@@ -184,6 +207,16 @@ const VALID: Mission = {
 function readingOrder() {
   const main = screen.getByRole("main");
   return [...main.querySelectorAll("h1, h2, h3, p, li")].map((node) => node.textContent);
+}
+
+function listItems() {
+  return [...screen.getByRole("main").querySelectorAll("li")].map((item) => item.textContent);
+}
+
+function tinted() {
+  return [...screen.getByRole("main").querySelectorAll(".passage-pending")].map(
+    (passage) => passage.textContent,
+  );
 }
 
 function renderAt(path: string, main: { mission: Mission }) {
@@ -229,8 +262,16 @@ function renderAt(path: string, main: { mission: Mission }) {
   });
   const user = userEvent.setup();
   render(<RouterProvider router={router} />);
+  const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore);
   return {
     user,
+    setMission: (mission: Mission) =>
+      runtime.runSync(
+        InMemoryFilesRepository.InMemoryFilesStore.use((store) =>
+          Ref.set(store.missions, new Map([[RUST, mission]])),
+        ),
+      ),
+    emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
     sent: () =>
       runtime.runSync(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),

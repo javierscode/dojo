@@ -48,8 +48,17 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
     const onSelectionChange = () => {
       if (document.getSelection()?.isCollapsed !== false) setOffer(null);
     };
-    // It sits where the selection was, so it goes once that scrolls.
-    const onScroll = () => setOffer(null);
+    // It sits where the selection was, so it goes once that scrolls, and only then: the chat
+    // scrolls on its own as the tutor writes.
+    const onScroll = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        within.current !== null &&
+        !event.target.contains(within.current)
+      )
+        return;
+      setOffer(null);
+    };
     document.addEventListener("mouseup", onRelease);
     document.addEventListener("keyup", onRelease);
     document.addEventListener("selectionchange", onSelectionChange);
@@ -123,10 +132,31 @@ function selectedIn(
   const block = start?.closest<HTMLElement>("[data-block-id]") ?? null;
   const inside = block !== null && container.contains(block);
   const passage = passageOf(
-    range.toString(),
+    textOf(range),
     sourceOf(inside ? (block.dataset.blockId ?? null) : null),
   );
   return passage === null ? null : { passage, range: range.cloneRange() };
+}
+
+// KaTeX renders each formula twice, as MathML and as HTML, so a formula reads as the TeX the tutor
+// wrote, whole even when the selection starts or ends inside it.
+function textOf(range: Range): string {
+  const whole = range.cloneRange();
+  const startMath = mathAround(whole.startContainer);
+  if (startMath !== null) whole.setStartBefore(startMath);
+  const endMath = mathAround(whole.endContainer);
+  if (endMath !== null) whole.setEndAfter(endMath);
+  const fragment = whole.cloneContents();
+  for (const math of fragment.querySelectorAll(".katex")) {
+    const tex = math.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? "";
+    math.replaceWith(`$${tex}$`);
+  }
+  return fragment.textContent;
+}
+
+function mathAround(node: Node): Element | null {
+  const element = node instanceof Element ? node : node.parentElement;
+  return element?.closest(".katex") ?? null;
 }
 
 // Wraps each piece of text in the range, leaving the node the page rendered in place as the
@@ -158,14 +188,16 @@ function textNodesIn(range: Range): ReadonlyArray<Text> {
   return nodes;
 }
 
-// Each tint has the text it split off on either side, which it joins back into one node.
+// Each tint has the text it split off on either side, which it joins back into one node, unless a
+// later tint split the text inside it, which then stays as it is.
 function untintAllBut(container: HTMLElement, kept: ReadonlySet<string>) {
   for (const mark of container.querySelectorAll<HTMLElement>(".passage-pending")) {
     if (!mark.isConnected || kept.has(mark.dataset.passageId ?? "")) continue;
     const before = mark.previousSibling;
     const after = mark.nextSibling;
-    if (before instanceof Text && after instanceof Text) {
-      before.data += (mark.textContent ?? "") + after.data;
+    const text = mark.childNodes.length === 1 ? mark.firstChild : null;
+    if (text instanceof Text && before instanceof Text && after instanceof Text) {
+      before.data += text.data + after.data;
       after.remove();
       mark.remove();
     } else mark.replaceWith(...mark.childNodes);

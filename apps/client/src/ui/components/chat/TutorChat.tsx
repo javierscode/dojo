@@ -126,7 +126,10 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
               }
             />
           )}
-          {!centre && closed === null && transcript !== undefined && !transcript.hasMessages ? (
+          {!centre &&
+          closed === null &&
+          transcript !== undefined &&
+          !transcript.learnerHasWritten ? (
             <EmptyChatHint />
           ) : null}
         </div>

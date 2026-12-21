@@ -32,6 +32,7 @@ export function ReferenceReader({ dojoId, reference }: ReferenceReaderProps) {
             slug: reference.slug,
             title: reference.title,
           }}
+          revision={reference.markdown}
         >
           <Markdown className={DOCUMENT} inReference>
             {reference.markdown}
@@ -46,6 +47,7 @@ export function ReferenceReader({ dojoId, reference }: ReferenceReaderProps) {
           title={reference.slug}
           what="your references"
           source={{ _tag: "View", view: "reference", slug: reference.slug, title: reference.slug }}
+          revision={reference.markdown}
         >
           <Markdown className={DOCUMENT} inReference>
             {reference.markdown}

@@ -132,9 +132,12 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
     Schema.withConstructorDefault(Effect.succeed(null)),
   ),
 }) {
-  /** Whether anyone has said anything yet, queued messages included. */
-  get hasMessages(): boolean {
-    return this.queued.length > 0 || this.items.some((item) => item.kind === "message");
+  /** Whether the learner has said anything yet, queued messages included. */
+  get learnerHasWritten(): boolean {
+    return (
+      this.items.some((item) => item.kind === "message" && item.role === "learner") ||
+      this.queued.some((message) => message.from === "learner")
+    );
   }
 
   /** The index of the auth failure that ends the conversation on the learner's turn, if any. */
