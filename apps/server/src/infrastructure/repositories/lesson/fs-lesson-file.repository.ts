@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
@@ -15,12 +15,17 @@ export const layer = Layer.effect(
   LessonFileRepository,
   Effect.gen(function* () {
     const dojos = yield* DojoRepository;
+    const list = (dojoId: DojoId) =>
+      Effect.tryPromise({
+        try: () => readLessons(join(dojos.folder(dojoId), "lessons")),
+        catch: (cause) => new InfrastructureException({ cause }),
+      });
     return LessonFileRepository.of({
-      list: (dojoId: DojoId) =>
-        Effect.tryPromise({
-          try: () => readLessons(join(dojos.folder(dojoId), "lessons")),
-          catch: (cause) => new InfrastructureException({ cause }),
-        }),
+      list,
+      get: (dojoId, number) =>
+        Effect.map(list(dojoId), (lessons) =>
+          Option.fromUndefinedOr(lessons.find((lesson) => lesson.number === number)),
+        ),
     });
   }),
 );

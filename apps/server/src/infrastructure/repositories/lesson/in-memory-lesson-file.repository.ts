@@ -1,5 +1,5 @@
 import type { DojoId } from "@dojo/api-schema";
-import { Context, Effect, Layer, Ref } from "effect";
+import { Context, Effect, Layer, Option, Ref } from "effect";
 import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
@@ -20,10 +20,15 @@ export const layer = Layer.effect(
   LessonFileRepository,
   Effect.gen(function* () {
     const store = yield* InMemoryLessonFileStore;
+    const list = (dojoId: DojoId) =>
+      Effect.map(Ref.get(store.lessons), (lessons) =>
+        [...(lessons.get(dojoId) ?? [])].sort((a, b) => a.number - b.number),
+      );
     return LessonFileRepository.of({
-      list: (dojoId) =>
-        Effect.map(Ref.get(store.lessons), (lessons) =>
-          [...(lessons.get(dojoId) ?? [])].sort((a, b) => a.number - b.number),
+      list,
+      get: (dojoId, number) =>
+        Effect.map(list(dojoId), (lessons) =>
+          Option.fromUndefinedOr(lessons.find((lesson) => lesson.number === number)),
         ),
     });
   }),
@@ -32,9 +37,11 @@ export const layer = Layer.effect(
 export const layerFailing = Layer.succeed(
   LessonFileRepository,
   LessonFileRepository.of({
-    list: () =>
-      Effect.fail(
-        new InfrastructureException({ cause: new Error("The in-memory lessons are failing.") }),
-      ),
+    list: () => Effect.fail(failure()),
+    get: () => Effect.fail(failure()),
   }),
 );
+
+function failure() {
+  return new InfrastructureException({ cause: new Error("The in-memory lessons are failing.") });
+}

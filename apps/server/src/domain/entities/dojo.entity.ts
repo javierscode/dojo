@@ -45,6 +45,11 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
     return new Dojo({ ...this, proposal: Option.some(proposal) });
   }
 
+  /** Publishing the lesson ends its agreeing. */
+  endProposal(): Dojo {
+    return new Dojo({ ...this, proposal: Option.none() });
+  }
+
   saveMission(): Dojo {
     return new Dojo({ ...this, missionSaved: true });
   }

@@ -79,10 +79,16 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
                     activeProps={{ className: "bg-sidebar-accent font-medium" }}
                   >
                     <span className="w-4 text-muted-foreground tabular-nums">{lesson.number}</span>
-                    <span className="truncate">Being agreed</span>
-                    <span className="ml-auto flex items-center">
-                      <TurnMarker turn={turn} />
-                    </span>
+                    {lesson.status === "proposed" ? (
+                      <>
+                        <span className="truncate">Being agreed</span>
+                        <span className="ml-auto flex items-center">
+                          <TurnMarker turn={turn} />
+                        </span>
+                      </>
+                    ) : (
+                      <span className="truncate">{lesson.title}</span>
+                    )}
                   </Link>
                 </li>
               ))

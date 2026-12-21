@@ -1,8 +1,8 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, LessonNumber, Seq } from "@dojo/api-schema";
+import { DojoId, LessonNumber, Seq, WebUrl } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -10,6 +10,7 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import type { Lesson } from "../domain/entities/lesson.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
@@ -36,7 +37,160 @@ const OWNERSHIP: LessonSummary = {
   warmup: null,
 };
 
+const PUBLISHED: LessonSummary = {
+  number: LessonNumber.make(1),
+  status: "published",
+  title: "Ownership and borrowing",
+  objective: "Predict when a value moves and when it is borrowed.",
+  duration: 15,
+  warmup: null,
+};
+
+const DIAGRAM = "graph TD\n  a --> b";
+
+const LESSON: Lesson = {
+  number: LessonNumber.make(1),
+  title: "Ownership and borrowing",
+  objective: "Predict when a value moves and when it is borrowed.",
+  duration: 15,
+  primarySource: {
+    title: "The Rust Book, ch. 4",
+    url: WebUrl.make("https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html"),
+  },
+  finished: false,
+  blocks: [
+    {
+      _tag: "Prose",
+      markdown: `Each value has one owner, and $x^2$ costs nothing.\n\n\`\`\`mermaid\n${DIAGRAM}\n\`\`\``,
+    },
+    {
+      _tag: "Quiz",
+      id: "w1",
+      warmup: false,
+      question: "What does `let b = a;` do to a `String` named `a`?",
+      attempts: 1,
+      options: [
+        { text: "Moves it, so a is invalid" },
+        { text: "Copies it, so both stay valid" },
+        { text: "Borrows it until b drops" },
+      ],
+    },
+    { _tag: "Code", language: "rust", code: 'fn main() { let s = String::from("hi"); }' },
+    {
+      _tag: "Freeform",
+      id: "f1",
+      warmup: false,
+      mode: "code",
+      language: "rust",
+      prompt: "Write a function that takes a `&str` and returns its length.",
+    },
+    { _tag: "Custom", id: "order", answer: true },
+    { _tag: "Custom", id: "stack", answer: false },
+  ],
+};
+
 describe("LessonPage", () => {
+  describe("given lesson 1 published", () => {
+    it("should render each of its blocks, the practice ones numbered and read-only", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+
+      // When
+      const heading = await screen.findByRole("heading", {
+        level: 1,
+        name: "Ownership and borrowing",
+      });
+
+      // Then
+      const main = screen.getByRole("main");
+      const code = main.querySelector<HTMLElement>('[data-slot="code-block"]');
+      const panels = [...main.querySelectorAll<HTMLElement>('[data-slot="practice-panel"]')];
+      expect({
+        heading: heading.textContent,
+        objective: screen.getByText(LESSON.objective).textContent,
+        math: main.querySelector(".katex") !== null,
+        diagram: main.querySelector('[data-slot="mermaid-diagram"]')?.getAttribute("data-source"),
+        code: code === null ? null : codeOf(code),
+        panels: panels.map((panel) => ({
+          number: panel.querySelector('[data-slot="practice-panel-number"]')?.textContent,
+          head: panel.querySelector('[data-slot="practice-panel-head"]')?.textContent,
+          options: within(panel)
+            .queryAllByRole("button")
+            .map((option) => ({
+              text: option.textContent,
+              disabled: (option as HTMLButtonElement).disabled,
+            })),
+        })),
+        figure: main.querySelector('[data-slot="custom-figure"]')?.textContent,
+      }).toEqual({
+        heading: "Ownership and borrowing",
+        objective: "Predict when a value moves and when it is borrowed.",
+        math: true,
+        diagram: DIAGRAM,
+        code: { text: 'fn main() { let s = String::from("hi"); }', copy: "Copy code" },
+        panels: [
+          {
+            number: "01",
+            head: "Quiz1 attempt",
+            options: [
+              { text: "1Moves it, so a is invalid", disabled: true },
+              { text: "2Copies it, so both stay valid", disabled: true },
+              { text: "3Borrows it until b drops", disabled: true },
+            ],
+          },
+          { number: "02", head: "Recall in codeRust", options: [] },
+          { number: "03", head: "InteractiveNot answered", options: [] },
+        ],
+        figure: "Interactive figure",
+      });
+      expect(within(panels[0] as HTMLElement).getByText(/What does/).textContent).toEqual(
+        "What does let b = a; do to a String named a?",
+      );
+    });
+  });
+
+  describe("given lesson 1 being agreed", () => {
+    it("should show the Dojo studying once the tutor publishes it", async () => {
+      // Given
+      const { emit, setLessons, setPublished, setPhase } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        lessons: [OWNERSHIP],
+      });
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+
+      // When
+      setLessons([PUBLISHED]);
+      setPublished([LESSON]);
+      setPhase("studying");
+      emit({
+        _tag: "ToolActivityChanged",
+        dojoId: RUST,
+        seq: Seq.make(2),
+        id: "toolu_1",
+        label: "Published lesson 1, Ownership and borrowing",
+        status: "done",
+      });
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" }),
+      ).toBeDefined();
+      expect({
+        switcher: (await screen.findByText("Studying, your turn")).textContent,
+        sidebar: within(screen.getByRole("list", { name: "Lessons" }))
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+        chat: within(screen.getByRole("log", { name: "Conversation" })).getByText(
+          "Published lesson 1, Ownership and borrowing",
+        ).textContent,
+      }).toEqual({
+        switcher: "Studying, your turn",
+        sidebar: ["1Ownership and borrowing"],
+        chat: "Published lesson 1, Ownership and borrowing",
+      });
+    });
+  });
+
   describe("given lesson 1 proposed", () => {
     it("should show it as being agreed, with the blocks still to write", async () => {
       // Given
@@ -146,7 +300,17 @@ function readingOrder() {
   return [...main.querySelectorAll("h1, h2, h3, p, li")].map((node) => node.textContent);
 }
 
-function renderAt(path: string, main: { lessons: ReadonlyArray<LessonSummary> }) {
+function codeOf(block: HTMLElement) {
+  return {
+    text: block.querySelector("pre")?.textContent,
+    copy: within(block).getByRole("button", { name: "Copy code" }).getAttribute("aria-label"),
+  };
+}
+
+function renderAt(
+  path: string,
+  main: { lessons: ReadonlyArray<LessonSummary>; published?: ReadonlyArray<Lesson> },
+) {
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
@@ -162,6 +326,18 @@ function renderAt(path: string, main: { lessons: ReadonlyArray<LessonSummary> })
     runtime.runSync(
       InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
         Ref.set(store.lessons, new Map([[RUST, lessons]])),
+      ),
+    );
+  const setPublished = (lessons: ReadonlyArray<Lesson>) =>
+    runtime.runSync(
+      InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
+        Ref.set(store.published, new Map([[RUST, lessons]])),
+      ),
+    );
+  const setPhase = (phase: Dojo["phase"]) =>
+    runtime.runSync(
+      InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+        Ref.update(store.dojos, (dojos) => dojos.map((dojo) => new Dojo({ ...dojo, phase }))),
       ),
     );
   runtime.runSync(
@@ -191,6 +367,7 @@ function renderAt(path: string, main: { lessons: ReadonlyArray<LessonSummary> })
     ]),
   );
   setLessons(main.lessons);
+  setPublished(main.published ?? []);
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -201,6 +378,8 @@ function renderAt(path: string, main: { lessons: ReadonlyArray<LessonSummary> })
   const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore);
   return {
     setLessons,
+    setPublished,
+    setPhase,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
   };
 }

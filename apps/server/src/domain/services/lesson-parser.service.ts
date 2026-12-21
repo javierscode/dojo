@@ -25,6 +25,8 @@ export interface LessonContext {
   readonly hasEarlierLessons: boolean;
   /** The slugs of the Dojo's references, which a lesson may link to. */
   readonly references: ReadonlyArray<string>;
+  /** The URL of the resource marked (primary) in RESOURCES.md, which primarySource must name. */
+  readonly primarySourceUrl?: string;
 }
 
 export interface ParsedLesson {
@@ -34,18 +36,27 @@ export interface ParsedLesson {
   readonly warnings: ReadonlyArray<ContractIssue>;
 }
 
+/** A lesson file checked against the spec: its parts, or its issues beside the warnings found. */
+export type LessonResult =
+  | { readonly _tag: "Valid"; readonly value: ParsedLesson }
+  | {
+      readonly _tag: "Issues";
+      readonly issues: Arr.NonEmptyReadonlyArray<ContractIssue>;
+      readonly warnings: ReadonlyArray<ContractIssue>;
+    };
+
 export interface LessonDraft {
   readonly frontmatter: Option.Option<LessonFrontmatter>;
   readonly blocks: ReadonlyArray<Block>;
 }
 
-/** Checks a lesson file against every rule of the spec: its parts and warnings, or its issues. */
-export const parse = (text: string, context: LessonContext): ContractResult<ParsedLesson> => {
+/** Checks a lesson file against every rule of the spec: its parts, or its issues; warnings either way. */
+export const parse = (text: string, context: LessonContext): LessonResult => {
   const root = parseMarkdown(text);
   const [first, ...rest] = root.children;
   const frontmatter =
     first?.type === "yaml"
-      ? frontmatterOf(first)
+      ? frontmatterOf(first, context.primarySourceUrl)
       : Issues<LessonFrontmatter>([{ line: 1, message: MISSING_FRONTMATTER }]);
   const pieces = piecesOf(text, first?.type === "yaml" ? rest : root.children);
 
@@ -87,12 +98,17 @@ export const parse = (text: string, context: LessonContext): ContractResult<Pars
       });
 
   if (frontmatter._tag === "Issues")
-    return Issues(Arr.sort(Arr.appendAll(frontmatter.issues, issues), BY_LINE));
-  return verdict(issues, () => ({
+    return {
+      _tag: "Issues",
+      issues: Arr.sort(Arr.appendAll(frontmatter.issues, issues), BY_LINE),
+      warnings,
+    };
+  const result = verdict(issues, () => ({
     frontmatter: frontmatter.value,
     blocks: pieces.flatMap((piece) => piece.block ?? []),
     warnings,
   }));
+  return result._tag === "Issues" ? { ...result, warnings } : result;
 };
 
 /** The parts of a lesson the tutor is still writing, keeping only the blocks whose fence closed. */
@@ -451,7 +467,7 @@ function referenceLinksIn(
   );
 }
 
-function frontmatterOf(yaml: Yaml): ContractResult<LessonFrontmatter> {
+function frontmatterOf(yaml: Yaml, primarySourceUrl?: string): ContractResult<LessonFrontmatter> {
   const opening = lineOf(yaml);
   const document = parseDocument(yaml.value);
   const [error] = document.errors;
@@ -515,6 +531,11 @@ function frontmatterOf(yaml: Yaml): ContractResult<LessonFrontmatter> {
     issues.push({
       line: lineAt(isScalar(url) ? (url.range?.[0] ?? 0) : 0),
       message: "primarySource's url is a web page, starting with http:// or https://.",
+    });
+  else if (primarySourceUrl !== undefined && sourceUrl !== primarySourceUrl)
+    issues.push({
+      line: opening,
+      message: `primarySource must be the resource marked (primary) in RESOURCES.md: ${primarySourceUrl}.`,
     });
 
   // Every field has been checked by now, so decoding them only builds the entity.

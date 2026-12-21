@@ -16,8 +16,12 @@ import { InfrastructureException } from "../../domain/exceptions/infrastructure.
 import type { ClientEventRepository } from "../../domain/repositories/client-event.repository";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
 import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
+import type { ResourcesRepository } from "../../domain/repositories/resources.repository";
 import { McpServerRepository } from "../../domain/repositories/mcp-server.repository";
 import { proposeLessonController } from "../controllers/lesson/propose-lesson.controller";
+import { publishLessonController } from "../controllers/lesson/publish-lesson.controller";
 
 /** What a tool answers the agent: text it can act on, flagged when the call failed. */
 export interface McpToolResult {
@@ -141,13 +145,29 @@ export const layer = Layer.effectContext(
 /** Registers the app tools of this plan. */
 export const tools = Layer.effectDiscard(
   McpToolRegistry.use((registry) =>
-    registry.register<DojoRepository | LessonFileRepository | ClientEventRepository>({
-      name: "propose_lesson",
-      description:
-        "Propose the session's lesson, before writing it. The learner sees it as the lesson being agreed; agree it in the chat, then write the lesson and call publish_lesson. Calling again replaces the proposal.",
-      input: Api.ProposeLessonRequestDto,
-      handler: proposeLessonController,
-    }),
+    Effect.all([
+      registry.register<DojoRepository | LessonFileRepository | ClientEventRepository>({
+        name: "propose_lesson",
+        description:
+          "Propose the session's lesson, before writing it. The learner sees it as the lesson being agreed; agree it in the chat, then write the lesson and call publish_lesson. Calling again replaces the proposal.",
+        input: Api.ProposeLessonRequestDto,
+        handler: proposeLessonController,
+      }),
+      registry.register<
+        | DojoRepository
+        | LessonFileRepository
+        | LessonProgressRepository
+        | ResourcesRepository
+        | ReferenceRepository
+        | ClientEventRepository
+      >({
+        name: "publish_lesson",
+        description:
+          "Publish the lesson file you wrote, once the learner agreed the proposal. The app checks it against every rule and answers each issue by line: fix the file and call again. A session publishes one lesson, and may publish it again until the learner finishes it.",
+        input: Api.PublishLessonRequestDto,
+        handler: publishLessonController,
+      }),
+    ]),
   ),
 );
 

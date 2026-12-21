@@ -1,9 +1,12 @@
 import { DojoId } from "@dojo/api-schema";
-import { Effect, ManagedRuntime, Ref } from "effect";
+import { Effect, Layer, ManagedRuntime, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 import * as DojoMother from "../../domain/entities/dojo.mother";
 import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryReferenceRepository from "../repositories/files/in-memory-reference.repository";
+import * as InMemoryLessonFileRepository from "../repositories/lesson/in-memory-lesson-file.repository";
+import * as InMemoryLessonProgressRepository from "../repositories/lesson/in-memory-lesson-progress.repository";
 import { registerLessonRoutes } from "./lesson.routes";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -12,14 +15,7 @@ describe("lessonRoutes", () => {
   describe("given a valid request", () => {
     it("should reach listLessonsController on lesson.list", async () => {
       // Given
-      const registry = createInMemoryIpcRegistry();
-      const runtime = ManagedRuntime.make(InMemoryDojoRepository.layer);
-      await runtime.runPromise(
-        InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
-          Ref.set(store.dojos, [DojoMother.create({ id: RUST })]),
-        ).pipe(Effect.asVoid),
-      );
-      registerLessonRoutes(registry, runtime);
+      const { registry, runtime } = await setUp();
 
       // When
       const response = await registry
@@ -29,5 +25,37 @@ describe("lessonRoutes", () => {
       // Then
       expect(response).toEqual({ status: 200, body: [] });
     });
+
+    it("should reach getLessonController on lesson.get", async () => {
+      // Given
+      const { registry, runtime } = await setUp();
+
+      // When
+      const response = await registry
+        .invoke("lesson.get", { dojoId: RUST, number: 1 })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
+    });
   });
 });
+
+async function setUp() {
+  const registry = createInMemoryIpcRegistry();
+  const runtime = ManagedRuntime.make(
+    Layer.mergeAll(
+      InMemoryDojoRepository.layer,
+      InMemoryLessonFileRepository.layer,
+      InMemoryLessonProgressRepository.layer,
+      InMemoryReferenceRepository.layer,
+    ),
+  );
+  await runtime.runPromise(
+    InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+      Ref.set(store.dojos, [DojoMother.create({ id: RUST })]),
+    ).pipe(Effect.asVoid),
+  );
+  registerLessonRoutes(registry, runtime);
+  return { registry, runtime };
+}

@@ -1,11 +1,19 @@
 import type { ManagedRuntime } from "effect";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
+import { getLessonController } from "../controllers/lesson/get-lesson.controller";
 import { listLessonsController } from "../controllers/lesson/list-lessons.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerLessonRoutes = (
   registry: IpcRegistry,
-  runtime: ManagedRuntime.ManagedRuntime<DojoRepository, never>,
+  runtime: ManagedRuntime.ManagedRuntime<
+    DojoRepository | LessonFileRepository | LessonProgressRepository | ReferenceRepository,
+    never
+  >,
 ): void => {
   registry.register("lesson.list", (body) => runtime.runPromise(listLessonsController(body)));
+  registry.register("lesson.get", (body) => runtime.runPromise(getLessonController(body)));
 };

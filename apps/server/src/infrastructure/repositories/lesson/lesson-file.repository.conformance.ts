@@ -1,6 +1,6 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, type Layer } from "effect";
+import { Effect, type Layer, Option } from "effect";
 import { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
 
@@ -59,6 +59,41 @@ export const lessonFileRepositoryConformance = <R>(
 
           // Then
           expect(listed).toEqual([]);
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given a Dojo with a lesson by that number", () => {
+      it.effect("should get it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonFileRepository;
+          yield* seed(RUST, FIRST);
+          yield* seed(RUST, SECOND);
+          yield* seed(BREAD, TENTH);
+
+          // When
+          const found = yield* lessons.get(RUST, LessonNumber.make(2));
+
+          // Then
+          expect(found).toEqual(Option.some(SECOND));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given no lesson by that number in the Dojo", () => {
+      it.effect("should get none", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonFileRepository;
+          yield* seed(RUST, FIRST);
+          yield* seed(BREAD, TENTH);
+
+          // When
+          const found = yield* lessons.get(RUST, LessonNumber.make(10));
+
+          // Then
+          expect(found).toEqual(Option.none());
         }).pipe(Effect.provide(layer)),
       );
     });

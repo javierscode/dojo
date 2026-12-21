@@ -48,6 +48,8 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
   tool: Schema.String,
   input: Schema.Record(Schema.String, Schema.Unknown),
   status: ActivityStatus,
+  /** The text the tool answered with, once it ended; none for a running tool. */
+  result: Schema.optionalKey(Schema.String),
 });
 export type ToolActivity = typeof ToolActivity.Type;
 

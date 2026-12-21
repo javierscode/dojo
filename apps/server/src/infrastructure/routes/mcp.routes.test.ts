@@ -1,25 +1,62 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit, Layer, Option, Ref, Scope, SubscriptionRef } from "effect";
-import type { Dojo } from "../../domain/entities/dojo.entity";
+import { type Dojo, LiveSession } from "../../domain/entities/dojo.entity";
+import { LessonFile } from "../../domain/entities/lesson-file.entity";
+import * as LessonFileMother from "../../domain/entities/lesson-file.mother";
+import * as LessonProgressMother from "../../domain/entities/lesson-progress.mother";
+import { Resources } from "../../domain/entities/resources.entity";
 import * as DojoMother from "../../domain/entities/dojo.mother";
 import * as LessonProposalMother from "../../domain/entities/lesson-proposal.mother";
+import type { LessonProgress } from "../../domain/entities/lesson-progress.entity";
+import { DojoRepository } from "../../domain/repositories/dojo.repository";
 import { McpServerRepository } from "../../domain/repositories/mcp-server.repository";
+import { SessionId } from "../../domain/value-objects/session-id.vo";
 import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryReferenceRepository from "../repositories/files/in-memory-reference.repository";
+import * as InMemoryResourcesRepository from "../repositories/files/in-memory-resources.repository";
 import * as InMemoryLessonFileRepository from "../repositories/lesson/in-memory-lesson-file.repository";
+import * as InMemoryLessonProgressRepository from "../repositories/lesson/in-memory-lesson-progress.repository";
 import * as McpRoutes from "./mcp.routes";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const BREAD = DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d");
 
+const SESSION = SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f");
+const OTHER_SESSION = SessionId.make("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f");
+
 const OWNERSHIP = { title: "Ownership", objective: "Predict moves", duration: 15 };
+
+const PRIMARY = "https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html";
+
+const RESOURCES = new Resources({
+  text: [
+    "# Resources",
+    "",
+    "## To learn from",
+    "",
+    `- [The Rust Book, ch. 4](${PRIMARY}) (primary): read it first.`,
+    "- [Rust by Example](https://doc.rust-lang.org/rust-by-example/): to try things.",
+    "",
+    "## People to ask",
+    "",
+    "- [Rust users forum](https://users.rust-lang.org/): ask anything.",
+    "",
+    "## Still missing",
+    "",
+    "Nothing.",
+    "",
+  ].join("\n"),
+});
+
+const PUBLISH = { name: "publish_lesson", arguments: { path: "lessons/0001-ownership.md" } };
 
 describe("mcpRoutes", () => {
   describe("given a session's token", () => {
-    it.effect("should list propose_lesson with the schema of its input", () =>
+    it.effect("should list the app tools with the schemas of their inputs", () =>
       Effect.gen(function* () {
         // Given
         const client = yield* clientOf(yield* connect(RUST));
@@ -33,16 +70,30 @@ describe("mcpRoutes", () => {
             name: tool.name,
             type: tool.inputSchema.type,
             required: tool.inputSchema.required,
-            duration: typeOf(tool.inputSchema.properties?.["duration"]),
-            warmup: typeOf(tool.inputSchema.properties?.["warmup"]),
+            properties: Object.fromEntries(
+              Object.entries(tool.inputSchema.properties ?? {}).map(([key, value]) => [
+                key,
+                typeOf(value),
+              ]),
+            ),
           })),
         ).toEqual([
           {
             name: "propose_lesson",
             type: "object",
             required: ["title", "objective", "duration"],
-            duration: "integer",
-            warmup: "string",
+            properties: {
+              title: "string",
+              objective: "string",
+              duration: "integer",
+              warmup: "string",
+            },
+          },
+          {
+            name: "publish_lesson",
+            type: "object",
+            required: ["path"],
+            properties: { path: "string" },
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
@@ -68,10 +119,7 @@ describe("mcpRoutes", () => {
           ],
         });
         expect(yield* sideEffects()).toEqual({
-          dojos: [
-            DojoMother.create({ id: RUST, proposal: Option.some(LessonProposalMother.create()) }),
-            bread(),
-          ],
+          dojos: [rust({ proposal: Option.some(LessonProposalMother.create()) }), bread()],
           published: [
             { topic: "dojo", event: { _tag: "LessonProposed", dojoId: RUST, number: 1 } },
           ],
@@ -92,7 +140,7 @@ describe("mcpRoutes", () => {
 
         // Then
         expect((yield* sideEffects()).dojos).toEqual([
-          DojoMother.create({ id: RUST }),
+          rust(),
           bread({ proposal: Option.some(LessonProposalMother.create()) }),
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
@@ -121,6 +169,371 @@ describe("mcpRoutes", () => {
           ],
           isError: true,
         });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a valid lesson file, publish_lesson", () => {
+    it.effect("should publish it, end the proposal and tell the client", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedDojo([rust({ proposal: Option.some(LessonProposalMother.create()) }), bread()]);
+        yield* seedLessons([LessonFileMother.create()]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
+        });
+        expect(yield* sideEffects()).toEqual({
+          dojos: [rust(), bread()],
+          published: [
+            { topic: "dojo", event: { _tag: "LessonPublished", dojoId: RUST, number: 1 } },
+          ],
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION }),
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("should take the lesson's absolute path inside the Dojo too", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        const folder = (yield* DojoRepository).folder(RUST);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() =>
+          client.callTool({
+            name: "publish_lesson",
+            arguments: { path: `${folder}/lessons/0001-ownership.md` },
+          }),
+        );
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("should publish it with its warnings after the confirmation", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create({
+            text: LessonFileMother.EXAMPLE.replace(
+              "  - text: Copies it, so both stay valid",
+              "  - text: Copies it, so both `a` and `b` stay valid and own their own heap bytes",
+            ),
+          }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: [
+                "Published lesson 1, Ownership and borrowing.",
+                "It has 1 warning, worth fixing before the learner starts:",
+                "line 11: Quiz options have clearly different lengths. Make them similar.",
+              ].join("\n"),
+            },
+          ],
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION }),
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given an invalid lesson file, publish_lesson", () => {
+    it.effect("should answer every issue by line, and publish nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create({
+            text: LessonFileMother.EXAMPLE.replace(
+              ["primarySource:", "  title: The Rust Book, ch. 4", `  url: ${PRIMARY}`, ""].join(
+                "\n",
+              ),
+              "",
+            ).replace(
+              "  - text: Copies it, so both stay valid",
+              "  - text: Copies it, so both stay valid\n    correct: true",
+            ),
+          }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: [
+                "The lesson has 2 issues. Fix them and call publish_lesson again.",
+                "line 1: The frontmatter needs primarySource, with title and url.",
+                "line 8: A quiz has exactly one correct option, and this one has 2.",
+              ].join("\n"),
+            },
+          ],
+          isError: true,
+        });
+        expect(yield* progressOf(RUST)).toEqual([]);
+        expect((yield* sideEffects()).published).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("should answer a primary source that isn't the resources' primary one", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create({
+            text: LessonFileMother.EXAMPLE.replace(
+              `  url: ${PRIMARY}`,
+              "  url: https://doc.rust-lang.org/rust-by-example/",
+            ),
+          }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: [
+                "The lesson has 1 issue. Fix it and call publish_lesson again.",
+                `line 1: primarySource must be the resource marked (primary) in RESOURCES.md: ${PRIMARY}.`,
+              ].join("\n"),
+            },
+          ],
+          isError: true,
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("should answer its warnings after its issues", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create({
+            text: LessonFileMother.EXAMPLE.replace(
+              `  url: ${PRIMARY}`,
+              "  url: https://doc.rust-lang.org/rust-by-example/",
+            ).replace(
+              "  - text: Copies it, so both stay valid",
+              "  - text: Copies it, so both `a` and `b` stay valid and own their own heap bytes",
+            ),
+          }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: [
+                "The lesson has 1 issue. Fix it and call publish_lesson again.",
+                `line 1: primarySource must be the resource marked (primary) in RESOURCES.md: ${PRIMARY}.`,
+                "It also has 1 warning, worth fixing:",
+                "line 11: Quiz options have clearly different lengths. Make them similar.",
+              ].join("\n"),
+            },
+          ],
+          isError: true,
+        });
+        expect(yield* progressOf(RUST)).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a path that isn't this session's lesson, publish_lesson", () => {
+    it.effect.each([
+      ["outside lessons/", "../MISSION.md"],
+      ["deeper in lessons/", "lessons/drafts/0001-ownership.md"],
+      ["not a lesson's name", "lessons/notes.md"],
+    ] as const)("with a path %s, should refuse it", ([, path]) =>
+      Effect.gen(function* () {
+        // Given
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() =>
+          client.callTool({ name: "publish_lesson", arguments: { path } }),
+        );
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "publish_lesson takes a file under lessons/." }],
+          isError: true,
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("with no such file, should say so", () =>
+      Effect.gen(function* () {
+        // Given
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: "lessons/0001-ownership.md doesn't exist. Write the lesson, then call publish_lesson.",
+            },
+          ],
+          isError: true,
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("after another lesson published in this session, should refuse it", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create(),
+          LessonFileMother.create({ number: LessonNumber.make(2), fileName: "0002-x.md" }),
+        ]);
+        yield* seedProgress([LessonProgressMother.create({ sessionId: SESSION })]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() =>
+          client.callTool({ name: "publish_lesson", arguments: { path: "lessons/0002-x.md" } }),
+        );
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "This session already published lesson 1." }],
+          isError: true,
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION }),
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the lesson already published, publish_lesson", () => {
+    it.effect("should publish it again, keeping the answers of the blocks it still has", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create({
+            text: LessonFileMother.EXAMPLE.slice(
+              0,
+              LessonFileMother.EXAMPLE.indexOf("````freeform"),
+            ),
+          }),
+        ]);
+        yield* seedProgress([
+          LessonProgressMother.create({
+            sessionId: SESSION,
+            answers: { w1: { picks: [0] }, f1: { text: "s.len()", revealed: false } },
+          }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION, answers: { w1: { picks: [0] } } }),
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("once finished, should refuse to change it", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        const finished = LessonProgressMother.create({ sessionId: SESSION, finished: true });
+        yield* seedProgress([finished]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Lesson 1 is finished, so it can't change." }],
+          isError: true,
+        });
+        expect(yield* progressOf(RUST)).toEqual([finished]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the lesson published by an earlier session, publish_lesson", () => {
+    it.effect("should let this session publish its own", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create(),
+          LessonFileMother.create({
+            number: LessonNumber.make(2),
+            fileName: "0002-borrowing.md",
+            text: LessonFileMother.EXAMPLE.replace("```quiz id=w1", "```quiz id=w1 warmup"),
+          }),
+        ]);
+        const earlier = LessonProgressMother.create({
+          sessionId: OTHER_SESSION,
+          finished: true,
+        });
+        yield* seedProgress([earlier]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() =>
+          client.callTool({
+            name: "publish_lesson",
+            arguments: { path: "lessons/0002-borrowing.md" },
+          }),
+        );
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Published lesson 2, Ownership and borrowing." }],
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          earlier,
+          LessonProgressMother.create({
+            number: LessonNumber.make(2),
+            slug: "borrowing",
+            sessionId: SESSION,
+          }),
+        ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
     );
   });
@@ -167,26 +580,58 @@ function typeOf(property: unknown): unknown {
     : undefined;
 }
 
+function rust(overrides: Partial<ConstructorParameters<typeof Dojo>[0]> = {}) {
+  return DojoMother.create({
+    id: RUST,
+    liveSession: Option.some(new LiveSession({ id: SESSION, nativeId: Option.none() })),
+    ...overrides,
+  });
+}
+
 function bread(overrides: Partial<ConstructorParameters<typeof Dojo>[0]> = {}) {
   return DojoMother.create({ id: BREAD, topic: DojoTopic.make("pan de masa madre"), ...overrides });
 }
 
 function fakes() {
   const seeded = Layer.effectDiscard(
-    InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
-      Ref.set(store.dojos, [DojoMother.create({ id: RUST }), bread()]),
-    ),
+    Effect.all([
+      seedDojo([rust(), bread()]),
+      InMemoryResourcesRepository.InMemoryResourcesStore.use((store) =>
+        Ref.set(store.resources, new Map([[RUST, RESOURCES]])),
+      ),
+    ]),
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         InMemoryDojoRepository.layer,
         InMemoryLessonFileRepository.layer,
+        InMemoryLessonProgressRepository.layer,
+        InMemoryResourcesRepository.layer,
+        InMemoryReferenceRepository.layer,
         InMemoryClientEventRepository.layer,
       ),
     ),
   );
   return McpRoutes.tools.pipe(Layer.provideMerge(McpRoutes.layer), Layer.provideMerge(seeded));
 }
+
+const seedDojo = (dojos: ReadonlyArray<Dojo>) =>
+  InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos));
+
+const seedLessons = (lessons: ReadonlyArray<LessonFile>) =>
+  InMemoryLessonFileRepository.InMemoryLessonFileStore.use((store) =>
+    Ref.set(store.lessons, new Map([[RUST, lessons]])),
+  );
+
+const seedProgress = (progress: ReadonlyArray<LessonProgress>) =>
+  InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
+    Ref.set(store.progress, new Map([[RUST, progress]])),
+  );
+
+const progressOf = (dojoId: DojoId) =>
+  InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
+    Effect.map(Ref.get(store.progress), (all) => all.get(dojoId) ?? []),
+  );
 
 const connect = (dojoId: DojoId) => McpServerRepository.use((server) => server.connect(dojoId));
 

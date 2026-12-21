@@ -29,13 +29,26 @@ describe("IpcLessonRepository", () => {
   });
 });
 
-// Main's side of the channel, answering with the API's DTOs.
+// Main's side of the channels, answering with the API's DTOs.
 function stubMain(main: MainState): Invoke {
   return async (channel, body) => {
-    if (channel !== "lesson.list")
-      return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
-    const { dojoId } = body as Api.ListLessonsRequestDto;
-    const lessons: ReadonlyArray<Api.LessonSummaryDto> = main.lessons?.get(dojoId) ?? [];
-    return { status: 200, body: lessons };
+    switch (channel) {
+      case "lesson.list": {
+        const { dojoId } = body as Api.ListLessonsRequestDto;
+        const lessons: ReadonlyArray<Api.LessonSummaryDto> = main.lessons?.get(dojoId) ?? [];
+        return { status: 200, body: lessons };
+      }
+      case "lesson.get": {
+        const { dojoId, number } = body as Api.GetLessonRequestDto;
+        const lesson: Api.LessonDto | undefined = main.published
+          ?.get(dojoId)
+          ?.find((candidate) => candidate.number === number);
+        return lesson === undefined
+          ? { status: 404, body: { _tag: "LessonNotFound" } satisfies Api.LessonNotFoundErrorDto }
+          : { status: 200, body: lesson };
+      }
+      default:
+        return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
+    }
   };
 }

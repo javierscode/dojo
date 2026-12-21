@@ -1560,6 +1560,29 @@ describe("OverviewPage", () => {
     });
   });
 
+  describe("given a studying Dojo with lesson 1 published", () => {
+    it("should show the lesson in the lesson tile, and list it by its title", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...PLANNING, phase: "studying" })],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        lessons: [[RUST, [{ ...OWNERSHIP, status: "published" }]]],
+      });
+
+      // When
+      await screen.findByRole("region", { name: "Lesson 1" });
+
+      // Then
+      expect(overviewState().tiles["Lesson 1"]).toEqual("OwnershipPredict moves15 min");
+      await waitFor(() =>
+        expect(lessonItems()).toEqual([
+          { text: "1Ownership", turn: null, href: `/dojos/${RUST}/lessons/1/` },
+        ]),
+      );
+    });
+  });
+
   describe("given the tutor proposes lesson 1 while the Overview is open", () => {
     it("should fill the lesson tile in", async () => {
       // Given

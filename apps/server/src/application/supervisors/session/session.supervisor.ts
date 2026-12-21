@@ -818,7 +818,13 @@ function toTranscriptEvents(root: string, event: ProviderEvent): ReadonlyArray<T
     case "ToolActivity":
       return Option.toArray(
         Option.map(
-          label({ root, tool: event.tool, input: event.input, status: event.status }),
+          label({
+            root,
+            tool: event.tool,
+            input: event.input,
+            status: event.status,
+            ...(event.result === undefined ? {} : { result: event.result }),
+          }),
           (text) => ({
             _tag: "ToolActivity" as const,
             id: event.toolUseId,

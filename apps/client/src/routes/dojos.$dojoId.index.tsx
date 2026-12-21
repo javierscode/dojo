@@ -12,6 +12,7 @@ import { Overview } from "../ui/components/dojo/Overview";
 import { ReferencesTile } from "../ui/components/dojo/ReferencesTile";
 import { ResourcesTile } from "../ui/components/dojo/ResourcesTile";
 import { ProposedLessonTile } from "../ui/components/lesson/ProposedLessonTile";
+import { PublishedLessonTile } from "../ui/components/lesson/PublishedLessonTile";
 
 export const Route = createFileRoute("/dojos/$dojoId/")({
   component: OverviewPage,
@@ -28,6 +29,7 @@ function OverviewPage() {
   const { data: references = [] } = useReferences(id);
   const { data: lessons = [] } = useLessons(id);
   const proposed = lessons.find((lesson) => lesson.status === "proposed");
+  const published = lessons.findLast((lesson) => lesson.status === "published");
   if (
     dojo === undefined ||
     dojo === null ||
@@ -41,9 +43,11 @@ function OverviewPage() {
       dojo={dojo}
       mission={mission}
       lesson={
-        proposed === undefined ? undefined : (
+        proposed !== undefined ? (
           <ProposedLessonTile dojoId={dojo.id} lesson={proposed} />
-        )
+        ) : published !== undefined ? (
+          <PublishedLessonTile dojoId={dojo.id} lesson={published} />
+        ) : undefined
       }
       resources={
         resources === undefined || resources.kind === "missing" ? undefined : (

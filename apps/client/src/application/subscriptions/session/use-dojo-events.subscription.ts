@@ -62,6 +62,12 @@ export function useDojoEvents(dojoId: DojoId | null) {
             void queryClient.invalidateQueries({ queryKey: ["lessons", dojoId] });
             return;
           }
+          // Publishing moves the phase, which the Dojo list carries.
+          if (event.value._tag === "LessonPublished") {
+            for (const queryKey of [["lessons", dojoId], ["lesson", dojoId], ["dojos"]])
+              void queryClient.invalidateQueries({ queryKey });
+            return;
+          }
           pending.push(event.value);
           // Deltas come many per second, so they wait for the next frame.
           if (event.value._tag !== "TutorTextDelta") flush();

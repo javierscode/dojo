@@ -2,6 +2,9 @@ import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
 import { LessonRepository } from "../../../domain/repositories/lesson.repository";
 import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
 
@@ -17,5 +20,20 @@ export const layer = (invoke: Invoke) =>
               : Effect.fail(unexpected(response)),
           ),
         ),
+      get: (dojoId, number) =>
+        send(invoke, "lesson.get", { dojoId, number } satisfies Api.GetLessonRequestDto).pipe(
+          Effect.flatMap(
+            (
+              response,
+            ): Effect.Effect<Lesson, LessonNotFoundException | InfrastructureException> => {
+              if (response.status === 200) return decode(Api.LessonDto, response.body);
+              if (response.status === 404 && isLessonNotFound(response.body))
+                return Effect.fail(new LessonNotFoundException());
+              return Effect.fail(unexpected(response));
+            },
+          ),
+        ),
     }),
   );
+
+const isLessonNotFound = Schema.is(Api.LessonNotFoundErrorDto);

@@ -199,9 +199,55 @@ describe("ClaudeProviderRepository's session", () => {
             tool: "Write",
             input,
             status: "done",
+            result:
+              "File created successfully at: /private/tmp/dojo-recording/dojo/essay.md (file state is current in your context — no need to Read it back)",
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("write-file")))),
+    );
+  });
+
+  describe("given an app tool's answer", () => {
+    it.effect("should carry the answer's text with the tool's end", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        const activity = {
+          _tag: "ToolActivity",
+          toolUseId: "t1",
+          tool: "mcp__dojo__publish_lesson",
+          input: { path: "lessons/0001-ownership.md" },
+        };
+        expect(events.filter((event) => event._tag === "ToolActivity")).toEqual([
+          { ...activity, status: "running" },
+          {
+            ...activity,
+            status: "done",
+            result: "Published lesson 1, Ownership and borrowing.\nIt has 1 warning.",
+          },
+        ]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              toolUse("t1", "mcp__dojo__publish_lesson", { path: "lessons/0001-ownership.md" }),
+              toolResultWith("t1", [
+                { type: "text", text: "Published lesson 1, Ownership and borrowing." },
+                { type: "text", text: "It has 1 warning." },
+              ]),
+              successResult("Lista."),
+            ]),
+          ),
+        ),
+      ),
     );
   });
 
@@ -224,7 +270,11 @@ describe("ClaudeProviderRepository's session", () => {
         };
         expect(events.filter((event) => event._tag === "ToolActivity")).toEqual([
           { ...activity, status: "running" },
-          { ...activity, status: "failed" },
+          {
+            ...activity,
+            status: "failed",
+            result: "PreToolUse:Read hook error: Dojo only reads files inside this Dojo's folder.",
+          },
         ]);
       }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("pre-tool-use-deny")))),
     );
@@ -1420,6 +1470,16 @@ function toolUse(id: string, name: string, input: Record<string, unknown>): SDKM
   return {
     type: "assistant",
     message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] },
+    parent_tool_use_id: null,
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+function toolResultWith(id: string, content: ReadonlyArray<unknown>): SDKMessage {
+  return {
+    type: "user",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] },
     parent_tool_use_id: null,
     uuid: UUID,
     session_id: "session-0",

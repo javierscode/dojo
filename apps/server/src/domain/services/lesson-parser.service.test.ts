@@ -476,7 +476,42 @@ describe("parse", () => {
       const result = parse(text, context);
 
       // Then
-      expect(result).toEqual({ _tag: "Issues", issues });
+      expect(result).toEqual({ _tag: "Issues", issues, warnings: [] });
+    });
+  });
+
+  describe("given a lesson that breaks a rule and has quiz options of clearly different lengths", () => {
+    it("should give the warning beside the issue", () => {
+      // Given
+      const text = withLines(
+        16,
+        20,
+        "  - text: Moves it",
+        "    correct: true",
+        "  - text: Copies it, so both stay valid until drop",
+      );
+      const context = { ...CONTEXT, primarySourceUrl: "https://example.com/primary" };
+
+      // When
+      const result = parse(text, context);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Issues",
+        issues: [
+          {
+            line: 1,
+            message:
+              "primarySource must be the resource marked (primary) in RESOURCES.md: https://example.com/primary.",
+          },
+        ],
+        warnings: [
+          {
+            line: 12,
+            message: "Quiz options have clearly different lengths. Make them similar.",
+          },
+        ],
+      });
     });
   });
 });

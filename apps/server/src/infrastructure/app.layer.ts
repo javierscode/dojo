@@ -18,6 +18,7 @@ import * as FsMissionRepository from "./repositories/files/fs-mission.repository
 import * as FsReferenceRepository from "./repositories/files/fs-reference.repository";
 import * as FsResourcesRepository from "./repositories/files/fs-resources.repository";
 import * as FsLessonFileRepository from "./repositories/lesson/fs-lesson-file.repository";
+import * as FsLessonProgressRepository from "./repositories/lesson/fs-lesson-progress.repository";
 import * as ClaudeProviderRepository from "./repositories/provider/claude-provider.repository";
 import * as InMemoryProviderRepository from "./repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "./repositories/transcript/fs-transcript.repository";
@@ -48,6 +49,7 @@ export const appLayer = (options: {
           FsLearningRecordRepository.layer,
           FsReferenceRepository.layer,
           FsLessonFileRepository.layer,
+          FsLessonProgressRepository.layer,
         ).pipe(Layer.provideMerge(dojos)),
         ElectronClientEventRepository.layer(() =>
           BrowserWindow.getAllWindows().map((window) => window.webContents),
@@ -69,8 +71,9 @@ function dojosRoot(userData: string): string {
 }
 
 // Only the first session gets the greeting. The learner's first answers, after the kickoff, have the
-// fake write a mission, resources, a learning record and a reference, then propose lesson 1 through
-// the app's MCP server, so the views fill in without Claude; every answer ends the tutor's turn.
+// fake write a mission, resources, a learning record and a reference, propose lesson 1 through the
+// app's MCP server, then write and publish it, so the views and the lesson fill in without Claude;
+// every answer ends the tutor's turn.
 const fakeProviderLayer = Layer.effect(
   ProviderRepository,
   Effect.gen(function* () {
@@ -82,9 +85,35 @@ const fakeProviderLayer = Layer.effect(
         const sent = yield* Ref.updateAndGet(sends, (count) => count + 1);
         if (sent === 1) return;
         if (sent - 2 === FAKE_FILES.length) {
-          yield* proposeOverMcp(spec.mcp);
+          yield* callOverMcp(spec.mcp, "propose_lesson", FAKE_PROPOSAL);
           return yield* store.emit([
             { _tag: "TextDelta", text: FAKE_PROPOSAL_REPLY },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+        }
+        if (sent - 3 === FAKE_FILES.length) {
+          const path = join(spec.cwd, FAKE_LESSON_PATH);
+          yield* writeText(path, FAKE_LESSON);
+          const publish = {
+            toolUseId: "fake-publish",
+            tool: "mcp__dojo__publish_lesson",
+            input: { path: FAKE_LESSON_PATH },
+          };
+          yield* store.emit([
+            { _tag: "FileWritten", path },
+            { _tag: "ToolActivity", ...publish, status: "running" },
+          ]);
+          const result = yield* callOverMcp(spec.mcp, "publish_lesson", {
+            path: FAKE_LESSON_PATH,
+          });
+          return yield* store.emit([
+            {
+              _tag: "ToolActivity",
+              ...publish,
+              status: result.isError ? "failed" : "done",
+              result: result.text,
+            },
+            { _tag: "TextDelta", text: FAKE_LESSON_REPLY },
             { _tag: "TurnEnded", reason: "completed" },
           ]);
         }
@@ -95,11 +124,7 @@ const fakeProviderLayer = Layer.effect(
             { _tag: "TurnEnded", reason: "completed" },
           ]);
         const path = join(spec.cwd, file.name);
-        yield* Effect.tryPromise({
-          try: () =>
-            mkdir(dirname(path), { recursive: true }).then(() => writeFile(path, file.text)),
-          catch: (cause) => new InfrastructureException({ cause }),
-        });
+        yield* writeText(path, file.text);
         yield* store.emit([
           { _tag: "FileWritten", path },
           { _tag: "TextDelta", text: file.reply },
@@ -230,8 +255,75 @@ const FAKE_PROPOSAL = {
 const FAKE_PROPOSAL_REPLY =
   "I propose a first lesson: reading your starter, in about 15 minutes. Shall I write it?";
 
+const FAKE_LESSON_PATH = "lessons/0001-reading-your-starter.md";
+
+const FAKE_LESSON = [
+  "---",
+  "title: Reading your starter",
+  "objective: Tell when your starter is ready to mix, by sight and smell.",
+  "duration: 15",
+  "primarySource:",
+  "  title: Tartine Bread",
+  "  url: https://tartinebakery.com/",
+  "---",
+  "A starter is ready when its yeast is at its most active. Feed it, then watch it rise: its",
+  "volume $V(t)$ grows until the flour runs out, and then it falls.",
+  "",
+  "$$",
+  "\\text{hydration} = \\frac{\\text{water}}{\\text{flour}} \\times 100\\%",
+  "$$",
+  "",
+  "```mermaid",
+  "graph LR",
+  "  fed[Fed] --> rising[Rising]",
+  "  rising --> peak[Doubled and domed]",
+  "  peak --> fallen[Fallen and sour]",
+  "  fallen -->|feed again| fed",
+  "```",
+  "",
+  "```quiz id=w1",
+  "question: Your starter doubled and its top is domed. What now?",
+  "options:",
+  "  - text: Mix the dough while it peaks",
+  "    correct: true",
+  "    explanation: The yeast is at its most active, so the dough rises best.",
+  "  - text: Feed it again and wait a day",
+  "  - text: Put it in the fridge to rest",
+  "```",
+  "",
+  "The ratio in code, for a 75% dough:",
+  "",
+  "```python",
+  "def water_for(flour_g: float, hydration: float = 0.75) -> float:",
+  "    return flour_g * hydration",
+  "```",
+  "",
+  "```freeform id=f1",
+  "mode: recall",
+  "prompt: What smell tells you the starter has fallen past its peak?",
+  "solution: A sharp, vinegary sourness.",
+  "```",
+  "",
+  "```custom id=rise answer",
+  '<div id="app"></div>',
+  "```",
+  "",
+  "```custom id=jar",
+  '<div id="jar"></div>',
+  "```",
+  "",
+].join("\n");
+
+const FAKE_LESSON_REPLY = "Lesson 1 is ready. Work through it, then press I'm done.";
+
+const writeText = (path: string, text: string) =>
+  Effect.tryPromise({
+    try: () => mkdir(dirname(path), { recursive: true }).then(() => writeFile(path, text)),
+    catch: (cause) => new InfrastructureException({ cause }),
+  });
+
 // A stateless MCP server answers a lone tools/call, so the fake needs no MCP client.
-const proposeOverMcp = (mcp: McpConnection) =>
+const callOverMcp = (mcp: McpConnection, name: string, args: Record<string, unknown>) =>
   Effect.tryPromise({
     try: async () => {
       const response = await fetch(mcp.url, {
@@ -245,10 +337,17 @@ const proposeOverMcp = (mcp: McpConnection) =>
           jsonrpc: "2.0",
           id: 1,
           method: "tools/call",
-          params: { name: "propose_lesson", arguments: FAKE_PROPOSAL },
+          params: { name, arguments: args },
         }),
       });
-      if (!response.ok) throw new Error(`propose_lesson answered ${response.status}`);
+      if (!response.ok) throw new Error(`${name} answered ${response.status}`);
+      const { result } = (await response.json()) as {
+        result: { content: ReadonlyArray<{ text: string }>; isError?: boolean };
+      };
+      return {
+        text: result.content.map((block) => block.text).join("\n"),
+        isError: result.isError === true,
+      };
     },
     catch: (cause) => new InfrastructureException({ cause }),
   });

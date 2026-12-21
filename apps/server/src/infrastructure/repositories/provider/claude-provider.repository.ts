@@ -303,7 +303,12 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
           if (block.type !== "tool_result" || call === undefined) return [];
           calls.delete(block.tool_use_id);
           const status = block.is_error === true ? "failed" : "done";
-          const activity = ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status });
+          const activity = ToolActivity.make({
+            toolUseId: block.tool_use_id,
+            ...call,
+            status,
+            result: textOf(block.content),
+          });
           const path = call.input["file_path"];
           return status === "done" && fileWriters.has(call.tool) && typeof path === "string"
             ? [activity, FileWritten.make({ path })]
@@ -324,6 +329,24 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
         return [];
     }
   };
+}
+
+// A tool answers with a string or with blocks, of which only the text says anything to a label.
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!globalThis.Array.isArray(content)) return "";
+  return content
+    .flatMap((block: unknown) =>
+      typeof block === "object" &&
+      block !== null &&
+      "type" in block &&
+      block.type === "text" &&
+      "text" in block &&
+      typeof block.text === "string"
+        ? [block.text]
+        : [],
+    )
+    .join("\n");
 }
 
 const authErrors: ReadonlySet<SDKAssistantMessageError> = new Set([

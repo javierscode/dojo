@@ -27,9 +27,10 @@ export const createDojo = Effect.fn("createDojo")(function* (request: CreateDojo
   });
   yield* dojos.save(dojo);
   yield* supervisor.start(dojo);
-  // A new Dojo has no mission yet.
+  // A new Dojo has no mission and no lesson yet.
   return {
     dojo,
+    phase: "planning",
     turn: yield* supervisor.turn(dojo.id),
     name: dojo.topic,
     missionSaved: false,

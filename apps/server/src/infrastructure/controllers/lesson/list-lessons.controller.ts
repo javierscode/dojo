@@ -5,10 +5,16 @@ import {
   listLessons,
 } from "../../../application/use-cases/lesson/list-lessons.use-case";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 
 export const listLessonsController = (
   input: unknown,
-): Effect.Effect<{ status: number; body: unknown }, never, DojoRepository> =>
+): Effect.Effect<
+  { status: number; body: unknown },
+  never,
+  DojoRepository | LessonFileRepository | LessonProgressRepository
+> =>
   decodeRequest(input).pipe(
     Effect.flatMap(listLessons),
     Effect.map((listings) => ({ status: 200, body: listings.map(toLessonSummaryDto) })),
@@ -35,7 +41,28 @@ export const listLessonsController = (
 
 const decodeRequest = Schema.decodeUnknownEffect(Api.ListLessonsRequestDto);
 
-function toLessonSummaryDto({ proposal }: LessonListing): Api.LessonSummaryDto {
+// A published lesson whose frontmatter no longer reads still lists, under its number.
+function toLessonSummaryDto(listing: LessonListing): Api.LessonSummaryDto {
+  if (listing._tag === "Published")
+    return Option.match(listing.frontmatter, {
+      onNone: () => ({
+        number: listing.number,
+        status: "published",
+        title: `Lesson ${listing.number}`,
+        objective: "",
+        duration: 0,
+        warmup: null,
+      }),
+      onSome: (frontmatter) => ({
+        number: listing.number,
+        status: "published",
+        title: frontmatter.title,
+        objective: frontmatter.objective,
+        duration: frontmatter.duration,
+        warmup: null,
+      }),
+    });
+  const { proposal } = listing;
   return {
     number: proposal.number,
     status: "proposed",

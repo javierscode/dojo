@@ -2,6 +2,7 @@ import type { ManagedRuntime } from "effect";
 import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { ConnectionRepository } from "../../domain/repositories/connection.repository";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import type { MissionRepository } from "../../domain/repositories/mission.repository";
 import type { ProviderRepository } from "../../domain/repositories/provider.repository";
 import { createDojoController } from "../controllers/dojo/create-dojo.controller";
@@ -14,6 +15,7 @@ export const registerDojoRoutes = (
   runtime: ManagedRuntime.ManagedRuntime<
     | ConnectionRepository
     | DojoRepository
+    | LessonProgressRepository
     | MissionRepository
     | ProviderRepository
     | SessionSupervisor,
