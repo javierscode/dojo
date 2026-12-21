@@ -620,6 +620,161 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 open, with a block that reports an error", () => {
+    it("should say the block didn't load, with the error, Reload and Tell your tutor", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(order);
+
+      // When
+      frames.post(order, { dojo: "error", message: STEPS_ERROR });
+
+      // Then
+      expect(brokenOf(panel)).toEqual({
+        title: "This interactive block didn't load",
+        note: "The rest of the lesson is fine. The tutor can fix it if you tell it what happened.",
+        error: STEPS_ERROR,
+        buttons: ["Reload", "Tell your tutor"],
+        frame: null,
+      });
+    });
+
+    it("should load it afresh on Reload, showing it once it reports its height", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const first = await screen.findByTitle("Interactive: order");
+      const panel = first.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(first);
+      frames.post(first, { dojo: "height", value: 190 });
+      frames.post(first, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Reload" }));
+
+      // Then
+      const reloading = { broken: brokenOf(panel), skeleton: skeletonOf(panel) };
+      const second = within(panel).getByTitle("Interactive: order");
+      frames.load(second);
+      frames.post(second, { dojo: "height", value: 150 });
+      expect({
+        reloading,
+        fresh: second !== first,
+        shown: {
+          broken: brokenOf(panel),
+          skeleton: skeletonOf(panel),
+          height: second.style.height,
+        },
+      }).toEqual({
+        reloading: { broken: null, skeleton: "190px" },
+        fresh: true,
+        shown: { broken: null, skeleton: null, height: "150px" },
+      });
+    });
+
+    it("should put the error in the composer as a passage from the block, on Tell your tutor", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const composer = await screen.findByRole("textbox", { name: "Message your tutor" });
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(order);
+      frames.post(order, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Tell your tutor" }));
+
+      // Then
+      await user.hover(await composerToken(0));
+      expect({
+        tooltip: (await tooltip()).textContent,
+        focused: document.activeElement === composer,
+      }).toEqual({ tooltip: `Lesson 1, interactive 02: ${STEPS_ERROR}`, focused: true });
+    });
+  });
+
+  describe("given lesson 1 open, with a block that never reports its height", () => {
+    it("should say the block didn't load 5 seconds after it loaded", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      vi.useFakeTimers();
+      frames.load(order);
+      await act(() => vi.advanceTimersByTimeAsync(4999));
+      const waiting = brokenOf(panel);
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(1));
+
+      // Then
+      expect({ waiting, broken: brokenOf(panel)?.error }).toEqual({
+        waiting: null,
+        broken: "The block didn't report its size within 5 seconds.",
+      });
+    });
+
+    it("should keep a block that reports its height within the 5 seconds", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      vi.useFakeTimers();
+      frames.load(order);
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      frames.post(order, { dojo: "height", value: 190 });
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+      // Then
+      expect({ broken: brokenOf(panel), height: order.style.height }).toEqual({
+        broken: null,
+        height: "190px",
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with a figure that asks about something", () => {
+    it("should send it to the tutor as a passage from the figure", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      const fig = await screen.findByTitle("Interactive: fig");
+      frames.load(fig);
+      frames.post(fig, { dojo: "ask", text: "¿Por qué crece al doble?" });
+      await composerToken(0);
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "¿Por qué crece al doble?",
+              source: { _tag: "LessonBlock", lesson: 1, blockId: "fig", label: "figure" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
   describe("given a published quiz with two attempts", () => {
     it("should show the tries left", async () => {
       // Given
@@ -3460,6 +3615,38 @@ type FakeFrameWindow = {
 
 function skeletonOf(block: HTMLElement) {
   return block.querySelector<HTMLElement>('[data-slot="block-skeleton"]')?.style.height ?? null;
+}
+
+const STEPS_ERROR = "ReferenceError: STEPS is not defined";
+
+// Lesson 1 with a quiz, an answer block second among the panels, and a figure.
+function customBlocks() {
+  return {
+    lessons: [PUBLISHED],
+    published: [
+      {
+        ...LESSON,
+        blocks: [
+          LESSON.blocks[1] as LessonBlock,
+          { _tag: "Custom", id: "order", answer: true },
+          { _tag: "Custom", id: "fig", answer: false },
+        ],
+      },
+    ],
+  } satisfies Parameters<typeof renderAt>[1];
+}
+
+// The notice a block that didn't load shows in place of its frame, or null while it hasn't failed.
+function brokenOf(block: HTMLElement) {
+  const notice = block.querySelector<HTMLElement>('[data-slot="broken-block"]');
+  if (notice === null) return null;
+  return {
+    title: notice.querySelector('[data-slot="broken-block-title"]')?.textContent,
+    note: notice.querySelector("p")?.textContent,
+    error: notice.querySelector("pre")?.textContent,
+    buttons: [...notice.querySelectorAll("button")].map((button) => button.textContent),
+    frame: block.querySelector("iframe"),
+  };
 }
 
 // The system appearance is a boundary the test drives, so matchMedia answers from a switch.

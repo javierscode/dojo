@@ -1,21 +1,23 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { PlayIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
+import type { PassageSource } from "../../../../domain/value-objects/message.vo";
 import { CustomBlockFrame } from "./CustomBlockFrame";
 
 export type CustomFigureProps = {
   /** The block's page, `dojo-block://<dojoId>/<lesson>/<blockId>`. */
   src: string;
   blockId: string;
+  source: PassageSource;
 };
 
 /** A `custom` block that only shows something: a plain card, captioned under it, with Reload. */
-export function CustomFigure({ src, blockId }: CustomFigureProps) {
+export function CustomFigure({ src, blockId, source }: CustomFigureProps) {
   const [loads, setLoads] = useState(0);
   return (
     <figure className="my-7 font-sans">
       <div className="rounded-(--radius) bg-card p-4 ring-1 ring-border">
-        <CustomBlockFrame key={loads} src={src} title={`Interactive: ${blockId}`} />
+        <CustomBlockFrame key={loads} src={src} title={`Interactive: ${blockId}`} source={source} />
       </div>
       <figcaption
         data-slot="custom-figure"

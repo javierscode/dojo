@@ -1,5 +1,6 @@
 import { PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import type { PassageSource } from "../../../../domain/value-objects/message.vo";
 import { PracticePanel } from "../PracticePanel";
 import { CustomBlockFrame } from "./CustomBlockFrame";
 
@@ -9,11 +10,18 @@ export type CustomAnswerPanelProps = {
   blockId: string;
   /** Its place among the lesson's practice blocks, from 1. */
   number: number;
+  source: PassageSource;
   footer?: ReactNode;
 };
 
 /** A `custom` block marked `answer`: a numbered practice panel headed "Interactive". */
-export function CustomAnswerPanel({ src, blockId, number, footer }: CustomAnswerPanelProps) {
+export function CustomAnswerPanel({
+  src,
+  blockId,
+  number,
+  source,
+  footer,
+}: CustomAnswerPanelProps) {
   return (
     <PracticePanel
       blockId={blockId}
@@ -23,7 +31,7 @@ export function CustomAnswerPanel({ src, blockId, number, footer }: CustomAnswer
       meta="Not answered"
       footer={footer}
     >
-      <CustomBlockFrame src={src} title={`Interactive: ${blockId}`} />
+      <CustomBlockFrame src={src} title={`Interactive: ${blockId}`} source={source} />
     </PracticePanel>
   );
 }

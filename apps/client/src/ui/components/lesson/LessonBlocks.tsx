@@ -116,6 +116,7 @@ function Block({
           dojoId={dojoId}
           lesson={lesson}
           number={number}
+          label={labelOf(block, number)}
           footer={block.answer ? footerOf?.(block.id) : undefined}
         />
       );
@@ -147,7 +148,15 @@ export function passageBlockOf(
   const number = numbers[index];
   if (blockId === null || block === undefined || number == null)
     return { blockId: "prose", label: "text" };
-  return { blockId, label: `${block._tag.toLowerCase()} ${String(number).padStart(2, "0")}` };
+  return { blockId, label: labelOf(block, number) };
+}
+
+// A panel is named by its kind and number, as "quiz 01" or "interactive 02"; the one other block a
+// passage names, a custom figure, has neither.
+function labelOf(block: LessonBlock, number: number | null): string {
+  if (number === null) return "figure";
+  const kind = block._tag === "Custom" ? "interactive" : block._tag.toLowerCase();
+  return `${kind} ${String(number).padStart(2, "0")}`;
 }
 
 /** Whether the learner answers the block: a quiz, a freeform block, or a custom one marked `answer`. */
