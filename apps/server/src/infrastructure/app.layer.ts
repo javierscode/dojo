@@ -8,6 +8,10 @@ import { ModelInfo } from "../domain/entities/model-info.entity";
 import * as ElectronClientEventRepository from "./repositories/client-event/electron-client-event.repository";
 import * as FsConnectionRepository from "./repositories/connection/fs-connection.repository";
 import * as FsDojoRepository from "./repositories/dojo/fs-dojo.repository";
+import * as FsLearningRecordRepository from "./repositories/files/fs-learning-record.repository";
+import * as FsMissionRepository from "./repositories/files/fs-mission.repository";
+import * as FsReferenceRepository from "./repositories/files/fs-reference.repository";
+import * as FsResourcesRepository from "./repositories/files/fs-resources.repository";
 import * as ClaudeProviderRepository from "./repositories/provider/claude-provider.repository";
 import * as InMemoryProviderRepository from "./repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "./repositories/transcript/fs-transcript.repository";
@@ -27,7 +31,13 @@ export const appLayer = (options: {
           decrypt: async (cipher) =>
             (await safeStorage.decryptStringAsync(Buffer.from(cipher))).result,
         }),
-        FsTranscriptRepository.layer.pipe(Layer.provideMerge(dojos)),
+        Layer.mergeAll(
+          FsTranscriptRepository.layer,
+          FsMissionRepository.layer,
+          FsResourcesRepository.layer,
+          FsLearningRecordRepository.layer,
+          FsReferenceRepository.layer,
+        ).pipe(Layer.provideMerge(dojos)),
         ElectronClientEventRepository.layer(() =>
           BrowserWindow.getAllWindows().map((window) => window.webContents),
         ),

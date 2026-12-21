@@ -8,6 +8,7 @@ import type { ProviderEvent } from "../../../domain/repositories/provider.reposi
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
@@ -403,6 +404,7 @@ describe("useConnectionController", () => {
                 InMemoryProviderRepository.layerFailing,
                 InMemoryConnectionRepository.layer,
                 InMemoryClientEventRepository.layer,
+                InMemoryLearningRecordRepository.layer,
               ),
             ),
           ),
@@ -421,6 +423,7 @@ function fakes() {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
       ),
     ),
   );
@@ -435,6 +438,7 @@ function unreadableFakes() {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layerUnreadable,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
       ),
     ),
   );

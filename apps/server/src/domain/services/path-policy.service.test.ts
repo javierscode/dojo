@@ -5,7 +5,7 @@ describe("decide", () => {
   describe("given a read inside the Dojo", () => {
     it.each(["Read", "Glob", "Grep"])("should allow %s", (tool) => {
       // Given
-      const input = { root: "/d", tool, path: "/d/reference/bread.md" };
+      const input = { root: "/d", tool, path: "/d/reference/bread.md", exists: true };
 
       // When
       const decision = decide(input);
@@ -18,7 +18,7 @@ describe("decide", () => {
   describe("given a read of the app's own files", () => {
     it("should allow it", () => {
       // Given
-      const input = { root: "/d", tool: "Read", path: "/d/.dojo/dojo.json" };
+      const input = { root: "/d", tool: "Read", path: "/d/.dojo/dojo.json", exists: true };
 
       // When
       const decision = decide(input);
@@ -37,7 +37,7 @@ describe("decide", () => {
       ["Read", "/dojo-next-door/MISSION.md"],
     ])("should deny %s of %s", (tool, path) => {
       // Given
-      const input = { root: "/d", tool, path };
+      const input = { root: "/d", tool, path, exists: false };
 
       // When
       const decision = decide(input);
@@ -54,7 +54,7 @@ describe("decide", () => {
       ["Write", "/d/..notes.md"],
     ])("should allow %s of %s", (tool, path) => {
       // Given
-      const input = { root: "/d", tool, path };
+      const input = { root: "/d", tool, path, exists: false };
 
       // When
       const decision = decide(input);
@@ -73,7 +73,7 @@ describe("decide", () => {
       ["Write", "/d/.dojo"],
     ])("should deny %s of %s", (tool, path) => {
       // Given
-      const input = { root: "/d", tool, path };
+      const input = { root: "/d", tool, path, exists: false };
 
       // When
       const decision = decide(input);
@@ -89,7 +89,7 @@ describe("decide", () => {
       ["Edit", "/d/../d2/MISSION.md"],
     ])("should deny %s of %s", (tool, path) => {
       // Given
-      const input = { root: "/d", tool, path };
+      const input = { root: "/d", tool, path, exists: false };
 
       // When
       const decision = decide(input);
@@ -102,7 +102,7 @@ describe("decide", () => {
   describe("given a tool with no path", () => {
     it.each(["Glob", "Grep", "WebSearch", "WebFetch"])("should allow %s", (tool) => {
       // Given
-      const input = { root: "/d", tool, path: undefined };
+      const input = { root: "/d", tool, path: undefined, exists: false };
 
       // When
       const decision = decide(input);
@@ -119,7 +119,7 @@ describe("decide", () => {
       ["Write", ".dojo/dojo.json", "deny"],
     ])("should resolve %s of %s against the Dojo and %s it", (tool, path, expected) => {
       // Given
-      const input = { root: "/d", tool, path };
+      const input = { root: "/d", tool, path, exists: false };
 
       // When
       const decision = decide(input);
@@ -136,7 +136,7 @@ describe("decide", () => {
       ["NotebookEdit", "/d/x.ipynb", "allow"],
     ])("should hold %s of %s to the write rule and %s it", (tool, path, expected) => {
       // Given
-      const input = { root: "/d", tool, path };
+      const input = { root: "/d", tool, path, exists: false };
 
       // When
       const decision = decide(input);
@@ -144,5 +144,74 @@ describe("decide", () => {
       // Then
       expect(decision).toEqual(expected);
     });
+  });
+
+  describe("given a write to a learning record already written", () => {
+    it.each([
+      ["Write", "/d/learning-records/0005-x.md"],
+      ["Edit", "/d/learning-records/0005-x.md"],
+      ["Edit", "/d/Learning-Records/0005-x.md"],
+    ])("should deny %s of %s as a written record", (tool, path) => {
+      // Given
+      const input = { root: "/d", tool, path, exists: true };
+
+      // When
+      const decision = decide(input);
+
+      // Then
+      expect(decision).toEqual("deny-written-record");
+    });
+  });
+
+  describe("given a write of a new learning record", () => {
+    it("should allow it", () => {
+      // Given
+      const input = {
+        root: "/d",
+        tool: "Write",
+        path: "/d/learning-records/0008-y.md",
+        exists: false,
+      };
+
+      // When
+      const decision = decide(input);
+
+      // Then
+      expect(decision).toEqual("allow");
+    });
+  });
+
+  describe("given a read of a learning record", () => {
+    it("should allow it", () => {
+      // Given
+      const input = {
+        root: "/d",
+        tool: "Read",
+        path: "/d/learning-records/0005-x.md",
+        exists: true,
+      };
+
+      // When
+      const decision = decide(input);
+
+      // Then
+      expect(decision).toEqual("allow");
+    });
+  });
+
+  describe("given a write to another file that exists", () => {
+    it.each(["/d/MISSION.md", "/d/reference/ownership.md"])(
+      "should allow a write to %s",
+      (path) => {
+        // Given
+        const input = { root: "/d", tool: "Edit", path, exists: true };
+
+        // When
+        const decision = decide(input);
+
+        // Then
+        expect(decision).toEqual("allow");
+      },
+    );
   });
 });

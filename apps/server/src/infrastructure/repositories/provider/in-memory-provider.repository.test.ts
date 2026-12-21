@@ -43,6 +43,7 @@ const spec: SessionSpec = {
   model: Option.none(),
   effort: Option.none(),
   resume: Option.none(),
+  validateWrite: () => Effect.succeed([]),
 };
 
 describe("InMemoryProviderRepository", () => {

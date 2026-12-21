@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { access, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
@@ -31,6 +31,7 @@ import {
 import { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import {
+  FileWritten,
   type ProviderEvent,
   ProviderRepository,
   type ProviderSession,
@@ -42,7 +43,7 @@ import {
   type TutorMessage,
   type TurnEnded,
 } from "../../../domain/repositories/provider.repository";
-import { decide, readTools } from "../../../domain/services/path-policy.service";
+import { decide, type PathDecision, readTools } from "../../../domain/services/path-policy.service";
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
@@ -94,6 +95,9 @@ export const layer = (options: { claudeExecutable: string | undefined; query?: S
 
 const tools = ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"];
 
+/** The tools that write a whole file at `file_path`. */
+const fileWriters: ReadonlySet<string> = new Set(["Write", "Edit"]);
+
 // A background fiber drains the CLI into a queue, so the session's id resolves and the CLI keeps
 // running whether or not anyone is reading the events yet.
 const openSession = (
@@ -105,12 +109,15 @@ const openSession = (
     const prompts = yield* Queue.unbounded<SDKUserMessage, Cause.Done>();
     const events = yield* Queue.unbounded<ProviderEvent, InfrastructureException | Cause.Done>();
     const nativeId = yield* Deferred.make<SessionNativeId, InfrastructureException>();
+    const run = Effect.runPromiseWith(yield* Effect.context<never>());
     const cli = yield* Effect.acquireRelease(
       Effect.try({
         try: () =>
           start({
             prompt: Stream.toAsyncIterable(Stream.fromQueue(prompts)),
-            options: sessionOptions(spec, claudeExecutable),
+            options: sessionOptions(spec, claudeExecutable, (path, content) =>
+              run(spec.validateWrite(path, content)),
+            ),
           }),
         catch: (cause) => new InfrastructureException({ cause }),
       }),
@@ -164,7 +171,11 @@ function control(request: () => Promise<void>): Effect.Effect<void, Infrastructu
   });
 }
 
-function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined): Options {
+function sessionOptions(
+  spec: SessionSpec,
+  claudeExecutable: string | undefined,
+  validateWrite: (path: string, content: string) => Promise<ReadonlyArray<string>>,
+): Options {
   return {
     cwd: spec.cwd,
     settingSources: [],
@@ -179,7 +190,10 @@ function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined)
     // stderr alone, and the Dojo cannot tell it should start over.
     env: { ...credentialsEnv(spec.credentials), CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1" },
     systemPrompt: spec.systemPrompt,
-    hooks: { PreToolUse: [{ hooks: [keepInside(spec.cwd)], onFailure: "block" }] },
+    hooks: {
+      PreToolUse: [{ hooks: [keepInside(spec.cwd)], onFailure: "block" }],
+      PostToolUse: [{ hooks: [checkContract(spec.cwd, validateWrite)] }],
+    },
     ...Option.match(spec.model, { onNone: () => ({}), onSome: (model) => ({ model }) }),
     ...Option.match(spec.effort, { onNone: () => ({}), onSome: (effort) => ({ effort }) }),
     ...Option.match(spec.resume, { onNone: () => ({}), onSome: (resume) => ({ resume }) }),
@@ -278,7 +292,11 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
           if (block.type !== "tool_result" || call === undefined) return [];
           calls.delete(block.tool_use_id);
           const status = block.is_error === true ? "failed" : "done";
-          return [ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status })];
+          const activity = ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status });
+          const path = call.input["file_path"];
+          return status === "done" && fileWriters.has(call.tool) && typeof path === "string"
+            ? [activity, FileWritten.make({ path })]
+            : [activity];
         });
       }
       case "result": {
@@ -367,26 +385,72 @@ function keepInside(cwd: string): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     const tool = input.tool_name;
-    const allowed = await targetsOf(tool, input.tool_input)
-      .then(async (targets) => {
+    const decision = await targetsOf(tool, input.tool_input)
+      .then(async (targets): Promise<PathDecision> => {
         const root = await realPathOf(resolve(cwd));
         for (const target of targets) {
           const path = await realPathOf(resolve(root, target));
-          if (decide({ root, tool, path }) === "deny") return false;
+          // Only a write's target matters: a write to a learning record on disk is an edit.
+          const exists = !readTools.has(tool) && (await isOnDisk(path));
+          const decision = decide({ root, tool, path, exists });
+          if (decision !== "allow") return decision;
         }
-        return true;
+        return "allow";
       })
-      .catch(() => false);
-    if (allowed) return {};
+      .catch((): PathDecision => "deny");
+    if (decision === "allow") return {};
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "deny",
-        permissionDecisionReason: readTools.has(tool)
-          ? "Dojo's tutor can only read inside its Dojo."
-          : "Dojo's tutor can only write inside its Dojo, and never under .dojo/.",
+        permissionDecisionReason: denialReason(tool, decision),
       },
     };
+  };
+}
+
+function denialReason(tool: string, decision: Exclude<PathDecision, "allow">): string {
+  if (decision === "deny-written-record")
+    return "Learning records are never edited once written. Write a new one that supersedes it.";
+  return readTools.has(tool)
+    ? "Dojo's tutor can only read inside its Dojo."
+    : "Dojo's tutor can only write inside its Dojo, and never under .dojo/.";
+}
+
+async function isOnDisk(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+}
+
+const WrittenFile = Schema.Struct({
+  file_path: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+});
+
+// Runs after a Write or an Edit succeeded. The issues go back as a block, which Claude Code feeds
+// to the tutor within its turn. An Edit's input holds only the change, so the file is read back.
+function checkContract(
+  cwd: string,
+  validateWrite: (path: string, content: string) => Promise<ReadonlyArray<string>>,
+): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== "PostToolUse" || !fileWriters.has(input.tool_name)) return {};
+    const fields = Schema.decodeUnknownSync(WrittenFile)(input.tool_input);
+    const filePath = asTheCliReads(fields.file_path);
+    if (filePath === undefined) return {};
+    const root = await realPathOf(resolve(cwd));
+    const path = await realPathOf(resolve(root, filePath));
+    const content =
+      input.tool_name === "Write" && fields.content !== undefined
+        ? fields.content
+        : await readFile(path, "utf8");
+    const issues = await validateWrite(path, content);
+    return issues.length === 0 ? {} : { decision: "block", reason: issues.join("\n") };
   };
 }
 

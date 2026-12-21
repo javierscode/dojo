@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as SessionSupervisor from "../../application/supervisors/session/session.supervisor";
 import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
 import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
@@ -88,6 +89,7 @@ function registered() {
           InMemoryDojoRepository.layer,
           InMemoryTranscriptRepository.layer,
           InMemoryClientEventRepository.layer,
+          InMemoryLearningRecordRepository.layer,
         ),
       ),
     ),
