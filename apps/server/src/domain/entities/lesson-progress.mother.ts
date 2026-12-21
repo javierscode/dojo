@@ -12,6 +12,7 @@ export function create(
     sessionId: SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f"),
     published: true,
     finished: false,
+    finishedAt: Option.none(),
     answers: {},
     uiState: {},
     quizHistory: {},

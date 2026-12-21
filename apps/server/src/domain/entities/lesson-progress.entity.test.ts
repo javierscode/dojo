@@ -1,6 +1,6 @@
 import { LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option } from "effect";
+import { DateTime, Effect, Option } from "effect";
 import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
 import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
@@ -359,5 +359,49 @@ describe("LessonProgress", () => {
         expect(error).toEqual(new LessonFinishedException({ number: LessonNumber.make(1) }));
       }),
     );
+
+    it.effect("should fail to finish it again", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          finished: true,
+          finishedAt: Option.some(FINISHED_AT),
+        });
+
+        // When
+        const error = yield* Effect.flip(
+          progress.finish(DateTime.makeUnsafe("2026-12-21T09:00:00Z")),
+        );
+
+        // Then
+        expect(error).toEqual(new LessonFinishedException({ number: LessonNumber.make(1) }));
+      }),
+    );
+  });
+
+  describe("given a lesson in progress with answers", () => {
+    it.effect("should finish it at the moment given, keeping every answer", () =>
+      Effect.gen(function* () {
+        // Given
+        const answers = { f1: { text: LEN, revealed: false } };
+        const quizHistory = { w1: { picks: [1, 0], outcome: "got-it" as const } };
+        const progress = LessonProgressMother.create({ answers, quizHistory });
+
+        // When
+        const finished = yield* progress.finish(FINISHED_AT);
+
+        // Then
+        expect(finished).toEqual(
+          LessonProgressMother.create({
+            answers,
+            quizHistory,
+            finished: true,
+            finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00.000Z")),
+          }),
+        );
+      }),
+    );
   });
 });
+
+const FINISHED_AT = DateTime.makeUnsafe("2026-12-20T10:00:00Z");

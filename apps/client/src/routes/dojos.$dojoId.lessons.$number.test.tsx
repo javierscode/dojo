@@ -199,6 +199,10 @@ const ESSAY: FreeformBlock = {
   solution: null,
 };
 
+const GOT: QuizBlock = { ...MOVES, picks: [0], reveal: MOVES_KEY };
+
+const ONE_BLANK = lessonOf(GOT, { ...F1, answer: LEN }, COPIES);
+
 function lessonOf(...blocks: ReadonlyArray<LessonBlock>): Lesson {
   return { ...LESSON, blocks: [LESSON.blocks[0] as LessonBlock, ...blocks] };
 }
@@ -725,6 +729,247 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 in progress with 2 of its 3 answer-holding blocks answered", () => {
+    it("should end with the closing section, counting the answers", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(ONE_BLANK));
+      const closing = await findClosing();
+
+      // When
+      await user.hover(within(closing).getByRole("button", { name: "I'm done" }));
+
+      // Then
+      expect({
+        last: screen.getByRole("main").querySelector("article")?.lastElementChild === closing,
+        closing: closingText(closing),
+        tooltip: (await tooltip()).textContent,
+      }).toEqual({
+        last: true,
+        closing: [
+          "End of lesson 1",
+          "2 of 3 answered. Finishing freezes your answers and sends them to your tutor.",
+        ],
+        tooltip: "Finish the lesson (⌘↵)",
+      });
+    });
+
+    it("should ask first when the learner presses ⌘↵, naming the blank block", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(ONE_BLANK));
+      await findClosing();
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+      // Then
+      expect(dialogOf(await screen.findByRole("alertdialog"))).toEqual({
+        title: "Finish lesson 1?",
+        text: "Your answers freeze and your tutor reviews them. 1 block is blank; it goes as unanswered.",
+        buttons: ["Keep studying", "I'm done"],
+      });
+    });
+
+    it("should ask first when the learner clicks I'm done", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(ONE_BLANK));
+      const closing = await findClosing();
+
+      // When
+      await user.click(within(closing).getByRole("button", { name: "I'm done" }));
+
+      // Then
+      expect(
+        (await screen.findByRole("alertdialog")).getAttribute("aria-labelledby"),
+      ).not.toBeNull();
+    });
+
+    it("should close the question on Esc, leaving the lesson in progress", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { finished } = renderAt(`/dojos/${RUST}/lessons/1/`, answerable(ONE_BLANK));
+      await findClosing();
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await screen.findByRole("alertdialog");
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      await settle();
+      expect({ finished: finished(), closing: closingText(await findClosing()) }).toEqual({
+        finished: false,
+        closing: [
+          "End of lesson 1",
+          "2 of 3 answered. Finishing freezes your answers and sends them to your tutor.",
+        ],
+      });
+    });
+
+    it("should show the review on every block once the learner confirms", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { finished } = renderAt(`/dojos/${RUST}/lessons/1/`, answerable(ONE_BLANK));
+      await findClosing();
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      const dialog = await screen.findByRole("alertdialog");
+
+      // When
+      await user.click(within(dialog).getByRole("button", { name: "I'm done" }));
+
+      // Then
+      await screen.findByText("Your tutor is reviewing your answers");
+      const main = screen.getByRole("main");
+      const panels = [...main.querySelectorAll<HTMLElement>('[data-slot="practice-panel"]')];
+      expect({
+        finished: finished(),
+        dialog: screen.queryByRole("alertdialog"),
+        label: main.querySelector('[data-slot="lesson-label"]')?.textContent,
+        footers: panels.map(
+          (panel) => panel.querySelector('[data-slot="block-footer"]')?.textContent,
+        ),
+        controls: panels.flatMap((panel) =>
+          [
+            ...panel.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
+              "button, textarea, input",
+            ),
+          ].map((control) =>
+            control instanceof HTMLButtonElement ? control.disabled : control.readOnly,
+          ),
+        ),
+        closing: closingText(await findClosing()),
+      }).toEqual({
+        finished: true,
+        dialog: null,
+        label: "Lesson 1Finished",
+        footers: [
+          "Waiting for your tutor's feedback",
+          "Waiting for your tutor's feedback",
+          "Waiting for your tutor's feedback",
+        ],
+        controls: [true, true, true, true, true, true, true],
+        closing: ["Your tutor is reviewing your answers", "Feedback appears under each block."],
+      });
+    });
+
+    it("should save what the learner just typed before finishing", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { saved } = renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(F1, COPIES)));
+      const panel = await findPanel(0);
+      await user.type(answerOf(panel), "abc");
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "I'm done" }),
+      );
+
+      // Then
+      await screen.findByText("Your tutor is reviewing your answers");
+      expect(saved()).toEqual([{ dojoId: RUST, number: 1, blockId: "f1", text: "abc" }]);
+    });
+  });
+
+  describe("given lesson 1 in progress with 2 blocks blank", () => {
+    it("should say both go as unanswered", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(GOT, F1, COPIES)));
+      await findClosing();
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+      // Then
+      expect(dialogOf(await screen.findByRole("alertdialog")).text).toEqual(
+        "Your answers freeze and your tutor reviews them. 2 blocks are blank; they go as unanswered.",
+      );
+    });
+  });
+
+  describe("given lesson 1 in progress with every block answered", () => {
+    it("should ask without a word about blanks", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(GOT, { ...F1, answer: LEN })));
+      await findClosing();
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+      // Then
+      expect(dialogOf(await screen.findByRole("alertdialog")).text).toEqual(
+        "Your answers freeze and your tutor reviews them.",
+      );
+    });
+  });
+
+  describe("given lesson 1 in progress with a practice panel", () => {
+    it("should count the panel as blank until it records an answer", async () => {
+      // When
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(
+          lessonOf(
+            { ...F1, answer: LEN },
+            { _tag: "Custom", id: "order", answer: true },
+            { _tag: "Custom", id: "stack", answer: false },
+          ),
+        ),
+      );
+
+      // Then
+      expect(closingText(await findClosing())).toEqual([
+        "End of lesson 1",
+        "1 of 2 answered. Finishing freezes your answers and sends them to your tutor.",
+      ]);
+    });
+  });
+
+  describe("given lesson 1 finished", () => {
+    it("should show the review, and ignore ⌘↵", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable({ ...ONE_BLANK, finished: true }));
+      const closing = await findClosing();
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+      // Then
+      await settle();
+      expect({ dialog: screen.queryByRole("alertdialog"), closing: closingText(closing) }).toEqual({
+        dialog: null,
+        closing: ["Your tutor is reviewing your answers", "Feedback appears under each block."],
+      });
+    });
+  });
+
+  describe("given lesson 1 being written", () => {
+    it("should ignore ⌘↵", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { emit } = renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [OWNERSHIP] });
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      emit(draftOf([DRAFT_PROSE, DRAFT_QUIZ]));
+      await screen.findByText(WRITING);
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+      // Then
+      await settle();
+      expect({
+        dialog: screen.queryByRole("alertdialog"),
+        closing: document.querySelector('[data-slot="closing-section"]'),
+      }).toEqual({ dialog: null, closing: null });
+    });
+  });
+
   describe("given lesson 1 being agreed", () => {
     it("should show the Dojo studying once the tutor publishes it", async () => {
       // Given
@@ -1033,6 +1278,43 @@ function freeformState(panel: HTMLElement) {
   };
 }
 
+function findClosing() {
+  return waitFor(() => {
+    const closing = document.querySelector<HTMLElement>('[data-slot="closing-section"]');
+    expect(closing).not.toBeNull();
+    return closing as HTMLElement;
+  });
+}
+
+function closingText(closing: HTMLElement) {
+  return [...closing.querySelectorAll("h2, p")].map((node) => node.textContent);
+}
+
+function dialogOf(dialog: HTMLElement) {
+  return {
+    title: within(dialog).getByRole("heading").textContent,
+    text: dialog.querySelector("p")?.textContent,
+    buttons: within(dialog).getAllByRole("button").map(nameOf),
+  };
+}
+
+// The keys a button shows are hidden hints, so a button's name is its text without them.
+function nameOf(button: HTMLElement) {
+  return [...button.childNodes]
+    .filter((node) => !(node instanceof HTMLElement && node.getAttribute("aria-hidden") === "true"))
+    .map((node) => node.textContent)
+    .join("");
+}
+
+// Base UI gives a tooltip no role, so it is found by the slot its content carries.
+function tooltip() {
+  return waitFor(() => {
+    const content = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]');
+    expect(content).not.toBeNull();
+    return content as HTMLElement;
+  });
+}
+
 // Lets a pick that shouldn't happen have its chance to reach the fake.
 function settle() {
   return act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -1126,6 +1408,12 @@ function renderAt(
       Ref.set(store.solutions, new Map([[RUST, main.solutions ?? new Map()]])),
     ),
   );
+  const finished = () =>
+    runtime
+      .runSync(
+        InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.published)),
+      )
+      .get(RUST)?.[0]?.finished;
   const saved = () =>
     runtime.runSync(
       InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.saved)),
@@ -1154,6 +1442,7 @@ function renderAt(
     setPhase,
     picks,
     saved,
+    finished,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
   };
 }

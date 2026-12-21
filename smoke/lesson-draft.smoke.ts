@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { launchApp, test } from "./launch-app";
 
 const WRITING = "Your tutor is writing. You can answer once it is published.";
@@ -20,14 +20,17 @@ test.describe("Writing a lesson", () => {
       await box.fill("Sourdough");
       await box.press("Enter");
       await expect(window.getByText("Hi! What do you want to learn this for?")).toBeVisible();
+      await say(window, "Go on", "I saved your mission. Next, I look for resources.");
+      // Saving the mission moves the conversation to the chat column; typing during the move
+      // would land in the composer leaving the centre.
+      const chat = window.getByRole("complementary", { name: "Chat" });
       for (const reply of [
-        "I saved your mission. Next, I look for resources.",
         "I found a few sources.",
         "I noted that you already feed a starter.",
         "I wrote a cheat sheet on reading your starter.",
         "Shall I write it?",
       ])
-        await say(window, "Go on", reply);
+        await say(chat, "Go on", reply);
       await window
         .getByRole("list", { name: "Lessons" })
         .getByRole("link", { name: "1 Being agreed" })
@@ -35,7 +38,7 @@ test.describe("Writing a lesson", () => {
       await expect(window.getByRole("heading", { level: 1, name: "Being agreed" })).toBeVisible();
 
       // When
-      await send(window, "Yes, write it");
+      await send(chat, "Yes, write it");
 
       // Then
       const main = window.getByRole("main");
@@ -56,13 +59,13 @@ test.describe("Writing a lesson", () => {
   });
 });
 
-async function send(window: Page, text: string) {
-  const composer = window.getByRole("textbox", { name: "Message your tutor" });
+async function send(chat: Page | Locator, text: string) {
+  const composer = chat.getByRole("textbox", { name: "Message your tutor" });
   await composer.fill(text);
   await composer.press("Enter");
 }
 
-async function say(window: Page, text: string, reply: string) {
-  await send(window, text);
-  await expect(window.getByRole("log", { name: "Conversation" }).getByText(reply)).toBeVisible();
+async function say(chat: Page | Locator, text: string, reply: string) {
+  await send(chat, text);
+  await expect(chat.getByRole("log", { name: "Conversation" }).getByText(reply)).toBeVisible();
 }

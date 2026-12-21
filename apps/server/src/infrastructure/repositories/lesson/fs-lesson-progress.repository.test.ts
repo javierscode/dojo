@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { DateTime, Effect, Layer, Option } from "effect";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
@@ -37,8 +37,54 @@ describe("FsLessonProgressRepository", () => {
             uiState: {},
             quizHistory: {},
             feedback: null,
+            finishedAt: null,
           },
         });
+      }).pipe(Effect.provide(temporaryLayer())),
+    );
+  });
+
+  describe("given a finished lesson", () => {
+    it.effect("should write when it finished, as an ISO string", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = yield* LessonProgressRepository;
+        const folder = (yield* DojoRepository).folder(RUST);
+
+        // When
+        yield* progress.save(
+          RUST,
+          LessonProgressMother.create({
+            finished: true,
+            finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00Z")),
+          }),
+        );
+
+        // Then
+        expect(yield* readFiles(join(folder, ".dojo", "lessons"))).toEqual({
+          "0001-ownership.json": {
+            ...FILE,
+            finished: true,
+            finishedAt: "2026-12-20T10:00:00.000Z",
+          },
+        });
+      }).pipe(Effect.provide(temporaryLayer())),
+    );
+  });
+
+  describe("given a progress file written before lessons could finish", () => {
+    it.effect("should read it as not finished", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = yield* LessonProgressRepository;
+        const lessons = join((yield* DojoRepository).folder(RUST), ".dojo", "lessons");
+        yield* writeText(join(lessons, "0001-ownership.json"), JSON.stringify(FILE));
+
+        // When
+        const found = yield* progress.get(RUST, LessonNumber.make(1));
+
+        // Then
+        expect(found).toEqual(Option.some(LessonProgressMother.create()));
       }).pipe(Effect.provide(temporaryLayer())),
     );
   });

@@ -13,6 +13,7 @@ export type FreeformBlockProps = {
   /** Saves what the learner wrote; without it, as in a draft, nothing can be written. */
   onAnswer?: ((text: string) => void) | undefined;
   onReveal?: (() => void) | undefined;
+  footer?: ReactNode;
 };
 
 const SAVE_AFTER_MS = 500;
@@ -21,7 +22,7 @@ const SAVE_AFTER_MS = 500;
  * A prompt the learner answers in their own words or code, saved once they pause. The solution
  * unlocks once they have written something, and revealing it freezes the answer.
  */
-export function FreeformBlock({ block, number, onAnswer, onReveal }: FreeformBlockProps) {
+export function FreeformBlock({ block, number, onAnswer, onReveal, footer }: FreeformBlockProps) {
   const [text, setText] = useState(block.answer);
   const { schedule, flush } = useDebouncedSave(onAnswer);
   const revealed = block.solution !== null;
@@ -37,35 +38,39 @@ export function FreeformBlock({ block, number, onAnswer, onReveal }: FreeformBlo
       icon={block.warmup ? <FlameIcon /> : <PencilIcon />}
       label={block.warmup ? "Warm-up" : MODE_LABELS[block.mode]}
       meta={freeformMeta(block)}
+      footer={footer}
     >
       <p className="mb-3.5 text-base leading-[1.45] font-medium">
         <Markdown inline>{block.prompt}</Markdown>
       </p>
-      {block.mode === "code" ? (
-        <CodeEditor
-          value={text}
-          language={block.language ?? "text"}
-          readOnly={!answerable}
-          onChange={write}
-        />
-      ) : block.mode === "recall" ? (
-        <input
-          aria-label="Your answer"
-          value={text}
-          readOnly={!answerable}
-          onChange={(event) => write(event.target.value)}
-          className={FIELD}
-        />
-      ) : (
-        <textarea
-          aria-label="Your answer"
-          value={text}
-          readOnly={!answerable}
-          rows={4}
-          onChange={(event) => write(event.target.value)}
-          className={`${FIELD} field-sizing-content min-h-28`}
-        />
-      )}
+      {/* Leaving the field saves at once, so a finish or a reveal never waits on the pause. */}
+      <div onBlur={flush}>
+        {block.mode === "code" ? (
+          <CodeEditor
+            value={text}
+            language={block.language ?? "text"}
+            readOnly={!answerable}
+            onChange={write}
+          />
+        ) : block.mode === "recall" ? (
+          <input
+            aria-label="Your answer"
+            value={text}
+            readOnly={!answerable}
+            onChange={(event) => write(event.target.value)}
+            className={FIELD}
+          />
+        ) : (
+          <textarea
+            aria-label="Your answer"
+            value={text}
+            readOnly={!answerable}
+            rows={4}
+            onChange={(event) => write(event.target.value)}
+            className={`${FIELD} field-sizing-content min-h-28`}
+          />
+        )}
+      </div>
       <div className="mt-3 flex items-center gap-3">
         <Button
           variant="outline"
@@ -124,7 +129,7 @@ function freeformMeta(block: FreeformBlockData): ReactNode {
 }
 
 // The save waits for a pause in typing; one still waiting goes at once when the learner reveals
-// the solution or leaves the block.
+// the solution, leaves the field or leaves the block.
 function useDebouncedSave(save: ((text: string) => void) | undefined) {
   const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const saveRef = useRef(save);

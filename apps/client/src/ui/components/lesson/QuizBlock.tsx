@@ -1,5 +1,6 @@
 import { cn } from "@dojo/ui/lib/utils";
 import { CheckIcon, CircleHelpIcon, FlameIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { QuizBlock as QuizBlockData } from "../../../domain/entities/lesson.entity";
 import { Markdown } from "../shared/Markdown";
 import { PracticePanel } from "./PracticePanel";
@@ -9,6 +10,7 @@ export type QuizBlockProps = {
   number: number;
   /** Picks an option, from 0; without it, as in a draft, nothing can be picked. */
   onPick?: ((option: number) => void) | undefined;
+  footer?: ReactNode;
 };
 
 type OptionState = "idle" | "spent" | "correct" | "wrong";
@@ -17,7 +19,7 @@ type OptionState = "idle" | "spent" | "correct" | "wrong";
  * A question with its options. A wrong pick is marked and nothing else is said, so the next try
  * stays recall; the answer and the explanations wait until the learner is right or out of tries.
  */
-export function QuizBlock({ block, number, onPick }: QuizBlockProps) {
+export function QuizBlock({ block, number, onPick, footer }: QuizBlockProps) {
   const { reveal, picks } = block;
   const why = new Map(reveal?.explanations.map(({ option, text }) => [option, text]));
   return (
@@ -26,6 +28,7 @@ export function QuizBlock({ block, number, onPick }: QuizBlockProps) {
       icon={block.warmup ? <FlameIcon /> : <CircleHelpIcon />}
       label={block.warmup ? "Warm-up" : "Quiz"}
       meta={<QuizStatus block={block} />}
+      footer={footer}
     >
       <p className="mb-3.5 text-base leading-[1.45] font-medium">
         <Markdown inline>{block.question}</Markdown>

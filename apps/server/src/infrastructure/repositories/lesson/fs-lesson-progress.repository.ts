@@ -76,6 +76,8 @@ const ProgressFile = Schema.fromJsonString(
     uiState: Schema.Record(Schema.String, Schema.Unknown),
     quizHistory: Schema.Record(Schema.String, QuizAttempts),
     feedback: Schema.NullOr(Schema.Unknown),
+    // Files written before lessons could finish leave it out.
+    finishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtcFromString)),
   }),
   { space: 2 },
 );
@@ -107,6 +109,7 @@ async function readProgress(folder: string): Promise<ReadonlyArray<LessonProgres
                 sessionId: file.sessionId,
                 published: file.published,
                 finished: file.finished,
+                finishedAt: Option.fromNullishOr(file.finishedAt),
                 answers: file.answers,
                 uiState: file.uiState,
                 quizHistory: file.quizHistory,
@@ -130,6 +133,7 @@ async function writeProgress(folder: string, progress: LessonProgress): Promise<
     uiState: progress.uiState,
     quizHistory: progress.quizHistory,
     feedback: Option.getOrNull(progress.feedback),
+    finishedAt: Option.getOrNull(progress.finishedAt),
   });
   const name = `${String(progress.number).padStart(4, "0")}-${progress.slug}.json`;
   await writeAtomically(join(folder, name), text);

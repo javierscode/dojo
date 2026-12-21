@@ -139,6 +139,21 @@ export const layer = Layer.effect(
           yield* replaceFreeform(input, { ...block, solution });
           return solution;
         }),
+      finish: ({ dojoId, number }) =>
+        Effect.gen(function* () {
+          const lessons = (yield* Ref.get(store.published)).get(dojoId) ?? [];
+          const lesson = lessons.find((candidate) => candidate.number === number);
+          if (lesson === undefined) return yield* refused(`No lesson ${number}`);
+          if (lesson.finished) return yield* refused(`Lesson ${number} is finished`);
+          yield* Ref.update(store.published, (published) =>
+            new Map(published).set(
+              dojoId,
+              lessons.map((candidate) =>
+                candidate === lesson ? { ...lesson, finished: true } : candidate,
+              ),
+            ),
+          );
+        }),
     });
   }),
 ).pipe(Layer.provideMerge(storeLayer));

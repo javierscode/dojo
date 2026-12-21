@@ -9,10 +9,12 @@ export type PracticePanelProps = {
   /** What the head says on its right, such as the attempts or the status. */
   meta?: ReactNode;
   children?: ReactNode;
+  /** A strip across its bottom, such as where its review stands. */
+  footer?: ReactNode;
 };
 
 /** A block the learner answers: a tinted panel, numbered in the lesson's margin. */
-export function PracticePanel({ number, icon, label, meta, children }: PracticePanelProps) {
+export function PracticePanel({ number, icon, label, meta, children, footer }: PracticePanelProps) {
   const headId = useId();
   return (
     <section
@@ -40,6 +42,7 @@ export function PracticePanel({ number, icon, label, meta, children }: PracticeP
         )}
       </div>
       {children}
+      {footer}
     </section>
   );
 }

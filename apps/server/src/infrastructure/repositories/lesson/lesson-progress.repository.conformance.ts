@@ -1,6 +1,6 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, type Layer, Option } from "effect";
+import { DateTime, Effect, type Layer, Option } from "effect";
 import { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
@@ -17,6 +17,7 @@ const SECOND = LessonProgressMother.create({
   number: LessonNumber.make(2),
   slug: "borrowing",
   finished: true,
+  finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00Z")),
   feedback: Option.some({ items: { w1: { verdict: "correct", comment: "Yes." } } }),
 });
 const TENTH = LessonProgressMother.create({ number: LessonNumber.make(10), slug: "lifetimes" });

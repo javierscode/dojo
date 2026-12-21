@@ -33,6 +33,9 @@ export const RevealSolutionInput = Schema.Struct({
 });
 export type RevealSolutionInput = typeof RevealSolutionInput.Type;
 
+export const FinishLessonInput = Schema.Struct({ dojoId: DojoId, number: LessonNumber });
+export type FinishLessonInput = typeof FinishLessonInput.Type;
+
 /** The Dojo's lessons, as main reads them. */
 export class LessonRepository extends Context.Service<
   LessonRepository,
@@ -55,5 +58,7 @@ export class LessonRepository extends Context.Service<
     readonly revealSolution: (
       input: RevealSolutionInput,
     ) => Effect.Effect<string, InfrastructureException>;
+    /** Main freezes every answer and sends them to the tutor. */
+    readonly finish: (input: FinishLessonInput) => Effect.Effect<void, InfrastructureException>;
   }
 >()("client/domain/repositories/LessonRepository") {}

@@ -290,6 +290,42 @@ export const lessonRepositoryConformance = (
         }).pipe(Effect.provide(layer(ANSWERED))),
       );
     });
+
+    describe("given a published lesson in progress", () => {
+      it.effect("should finish it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.finish({ dojoId: RUST, number: LessonNumber.make(1) });
+
+          // Then
+          expect((yield* lessons.get(RUST, LessonNumber.make(1))).finished).toEqual(true);
+        }).pipe(Effect.provide(layer(ANSWERED))),
+      );
+    });
+
+    describe("given a finished lesson", () => {
+      it.effect("should fail to finish it again", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(
+            lessons.finish({ dojoId: RUST, number: LessonNumber.make(1) }),
+          );
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(
+          Effect.provide(
+            layer({ published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]) }),
+          ),
+        ),
+      );
+    });
   });
 };
 

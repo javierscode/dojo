@@ -1,10 +1,12 @@
 import type { ManagedRuntime } from "effect";
+import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
 import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
 import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
 import { answerBlockController } from "../controllers/lesson/answer-block.controller";
 import { answerQuizController } from "../controllers/lesson/answer-quiz.controller";
+import { finishLessonController } from "../controllers/lesson/finish-lesson.controller";
 import { getLessonController } from "../controllers/lesson/get-lesson.controller";
 import { listLessonsController } from "../controllers/lesson/list-lessons.controller";
 import { revealSolutionController } from "../controllers/lesson/reveal-solution.controller";
@@ -13,7 +15,11 @@ import type { IpcRegistry } from "../electron/ipc-registry";
 export const registerLessonRoutes = (
   registry: IpcRegistry,
   runtime: ManagedRuntime.ManagedRuntime<
-    DojoRepository | LessonFileRepository | LessonProgressRepository | ReferenceRepository,
+    | DojoRepository
+    | LessonFileRepository
+    | LessonProgressRepository
+    | ReferenceRepository
+    | SessionSupervisor,
     never
   >,
 ): void => {
@@ -26,4 +32,5 @@ export const registerLessonRoutes = (
   registry.register("lesson.revealSolution", (body) =>
     runtime.runPromise(revealSolutionController(body)),
   );
+  registry.register("lesson.finish", (body) => runtime.runPromise(finishLessonController(body)));
 };

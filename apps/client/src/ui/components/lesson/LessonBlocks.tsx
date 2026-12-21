@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LessonBlock } from "../../../domain/entities/lesson.entity";
 import { CodeBlock } from "./CodeBlock";
 import { CustomBlockShell } from "./CustomBlockShell";
@@ -14,6 +15,8 @@ export type LessonBlocksProps = {
   /** Saves a freeform block's answer; without it, no freeform block can be written in. */
   onAnswer?: ((blockId: string, text: string) => void) | undefined;
   onReveal?: ((blockId: string) => void) | undefined;
+  /** What each answer-holding block shows across its bottom, by block id. */
+  footerOf?: ((blockId: string) => ReactNode) | undefined;
 };
 
 /** A lesson's blocks in order, the practice ones numbered. */
@@ -23,6 +26,7 @@ export function LessonBlocks({
   onPick,
   onAnswer,
   onReveal,
+  footerOf,
 }: LessonBlocksProps) {
   const numbers = practiceNumbers(blocks);
   // A lesson's blocks keep their order while it is open, so their place is their identity.
@@ -43,6 +47,7 @@ export function LessonBlocks({
         onPick={onPick}
         onAnswer={onAnswer}
         onReveal={onReveal}
+        footerOf={footerOf}
       />
     ),
   );
@@ -54,10 +59,11 @@ function Block({
   onPick,
   onAnswer,
   onReveal,
+  footerOf,
 }: {
   block: LessonBlock;
   number: number | null;
-} & Pick<LessonBlocksProps, "onPick" | "onAnswer" | "onReveal">) {
+} & Pick<LessonBlocksProps, "onPick" | "onAnswer" | "onReveal" | "footerOf">) {
   switch (block._tag) {
     case "Prose":
       return <ProseBlock block={block} />;
@@ -69,6 +75,7 @@ function Block({
           block={block}
           number={number ?? 0}
           onPick={onPick === undefined ? undefined : (option) => onPick(block.id, option)}
+          footer={footerOf?.(block.id)}
         />
       );
     case "Freeform":
@@ -80,10 +87,17 @@ function Block({
           number={number ?? 0}
           onAnswer={onAnswer === undefined ? undefined : (text) => onAnswer(block.id, text)}
           onReveal={onReveal === undefined ? undefined : () => onReveal(block.id)}
+          footer={footerOf?.(block.id)}
         />
       );
     case "Custom":
-      return <CustomBlockShell block={block} number={number} />;
+      return (
+        <CustomBlockShell
+          block={block}
+          number={number}
+          footer={block.answer ? footerOf?.(block.id) : undefined}
+        />
+      );
   }
 }
 
@@ -92,12 +106,25 @@ function Block({
 function practiceNumbers(blocks: ReadonlyArray<LessonBlock>): ReadonlyArray<number | null> {
   let count = 0;
   return blocks.map((block) => {
-    const practice =
-      block._tag === "Quiz" ||
-      block._tag === "Freeform" ||
-      (block._tag === "Custom" && block.answer);
-    if (!practice) return null;
+    if (!holdsAnswer(block)) return null;
     count += 1;
     return count;
   });
+}
+
+/** Whether the learner answers the block: a quiz, a freeform block, or a custom one marked `answer`. */
+export function holdsAnswer(block: LessonBlock): boolean {
+  return (
+    block._tag === "Quiz" || block._tag === "Freeform" || (block._tag === "Custom" && block.answer)
+  );
+}
+
+/**
+ * Whether the learner has answered the block: a quiz once picked, a freeform block once its text
+ * isn't blank. A custom block records no answer yet.
+ */
+export function isAnswered(block: LessonBlock): boolean {
+  if (block._tag === "Quiz") return block.picks.length > 0;
+  if (block._tag === "Freeform") return block.answer.trim() !== "";
+  return false;
 }

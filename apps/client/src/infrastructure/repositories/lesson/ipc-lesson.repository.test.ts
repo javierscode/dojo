@@ -138,6 +138,27 @@ function stubMain(main: MainState): Invoke {
         replaceBlock(dojoId, number, blockId, (block) => ({ ...block, solution }));
         return { status: 200, body: { solution } satisfies Api.SolutionDto };
       }
+      case "lesson.finish": {
+        const { dojoId, number } = body as Api.FinishLessonRequestDto;
+        const lesson = published.get(dojoId)?.find((candidate) => candidate.number === number);
+        if (lesson === undefined)
+          return {
+            status: 404,
+            body: { _tag: "LessonNotFound" } satisfies Api.LessonNotFoundErrorDto,
+          };
+        if (lesson.finished)
+          return {
+            status: 409,
+            body: { _tag: "LessonFinished" } satisfies Api.LessonFinishedErrorDto,
+          };
+        published = new Map(published).set(
+          dojoId,
+          (published.get(dojoId) ?? []).map((candidate) =>
+            candidate === lesson ? { ...lesson, finished: true } : candidate,
+          ),
+        );
+        return { status: 200, body: {} };
+      }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
     }

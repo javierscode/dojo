@@ -1,5 +1,5 @@
 import { LessonNumber } from "@dojo/api-schema";
-import { Effect, Option, Record, Schema } from "effect";
+import { type DateTime, Effect, Option, Record, Schema } from "effect";
 import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
 import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
@@ -42,6 +42,7 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
   sessionId: SessionId,
   published: Schema.Boolean,
   finished: Schema.Boolean,
+  finishedAt: Schema.Option(Schema.DateTimeUtc),
   answers: Schema.Record(Schema.String, FreeformAnswer),
   uiState: ByBlock,
   quizHistory: Schema.Record(Schema.String, QuizAttempts),
@@ -53,6 +54,7 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
       ...input,
       published: true,
       finished: false,
+      finishedAt: Option.none(),
       answers: {},
       uiState: {},
       quizHistory: {},
@@ -142,6 +144,14 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
         ...this,
         answers: { ...this.answers, [blockId]: { ...answer, revealed: true } },
       }),
+    );
+  }
+
+  /** Freezes every answer, as the learner finishes the lesson at `now`. */
+  finish(now: DateTime.Utc): Effect.Effect<LessonProgress, LessonFinishedException> {
+    if (this.finished) return Effect.fail(new LessonFinishedException({ number: this.number }));
+    return Effect.succeed(
+      new LessonProgress({ ...this, finished: true, finishedAt: Option.some(now) }),
     );
   }
 }

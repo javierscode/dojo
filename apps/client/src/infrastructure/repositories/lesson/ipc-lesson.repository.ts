@@ -58,6 +58,15 @@ export const layer = (invoke: Invoke) =>
               : Effect.fail(unexpected(response)),
           ),
         ),
+      // A retry after a finish that landed would be refused as finished twice.
+      finish: (input) =>
+        send(invoke, "lesson.finish", input satisfies Api.FinishLessonRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );
 
