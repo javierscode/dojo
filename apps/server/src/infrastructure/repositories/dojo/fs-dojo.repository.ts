@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { DojoId, DojoTopic, Effort, LessonNumber, ModelId } from "@dojo/api-schema";
+import { DojoId, DojoTopic, Effort, LessonNumber, ModelId, SessionId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import { Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
 import { LessonProposal } from "../../../domain/entities/lesson-proposal.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 
 /** Each Dojo is a folder under `root`, named by its id, with its state in `.dojo/dojo.json`. */

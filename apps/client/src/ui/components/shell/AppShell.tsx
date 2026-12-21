@@ -92,7 +92,9 @@ export function AppShell({ sidebar, title, children, chat, chatHeader }: AppShel
           >
             <div className="flex h-full w-[360px] flex-col border-l bg-background">
               <div className="flex h-[52px] shrink-0 items-center justify-between gap-3 px-4 [-webkit-app-region:drag]">
-                <div className="flex min-w-0 items-center gap-3">{chatHeader}</div>
+                <div data-slot="chat-header" className="flex min-w-0 items-center gap-3">
+                  {chatHeader}
+                </div>
                 <SideToggle
                   label="Hide chat"
                   shortcut="⌥⌘B"

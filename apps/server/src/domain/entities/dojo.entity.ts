@@ -1,6 +1,5 @@
-import { DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
+import { DojoId, DojoTopic, Effort, ModelId, SessionId } from "@dojo/api-schema";
 import { type DateTime, Option, Schema } from "effect";
-import { SessionId } from "../value-objects/session-id.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
 import { LessonProposal } from "./lesson-proposal.entity";
 

@@ -1,4 +1,4 @@
-import { LessonNumber, Verdict } from "@dojo/api-schema";
+import { LessonNumber, SessionId, Verdict } from "@dojo/api-schema";
 import { type DateTime, Effect, Option, Record, Schema } from "effect";
 import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
@@ -7,7 +7,6 @@ import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.ex
 import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
 import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
 import type { BlockId } from "../value-objects/block-id.vo";
-import { SessionId } from "../value-objects/session-id.vo";
 import type { QuizBlock, QuizReveal } from "./block.entity";
 
 // Keyed by block id; a key whose block is gone is dropped on republish.

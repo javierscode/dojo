@@ -1,9 +1,11 @@
 import type { ManagedRuntime } from "effect";
 import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
+import type { LearningRecordRepository } from "../../domain/repositories/learning-record.repository";
 import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
 import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
+import type { TranscriptRepository } from "../../domain/repositories/transcript.repository";
 import { answerBlockController } from "../controllers/lesson/answer-block.controller";
 import { answerQuizController } from "../controllers/lesson/answer-quiz.controller";
 import { finishLessonController } from "../controllers/lesson/finish-lesson.controller";
@@ -20,6 +22,8 @@ export const registerLessonRoutes = (
     | LessonFileRepository
     | LessonProgressRepository
     | ReferenceRepository
+    | TranscriptRepository
+    | LearningRecordRepository
     | SessionSupervisor,
     never
   >,

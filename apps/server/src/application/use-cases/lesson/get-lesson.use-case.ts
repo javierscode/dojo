@@ -3,9 +3,13 @@ import { Effect, Option } from "effect";
 import type { FreeformBlock } from "../../../domain/entities/block.entity";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
 import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
+import { summaryOf } from "../../../domain/services/conversation.service";
+import { learningRecordContract } from "../../../domain/services/learning-record-contract.service";
 import { type ParsedLesson, parse } from "../../../domain/services/lesson-parser.service";
 import { lessonFileName } from "../../../domain/services/lesson-path.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
@@ -68,7 +72,35 @@ export const findFreeform = Effect.fn("findFreeform")(function* (request: {
   return block;
 });
 
+/** A published lesson as its page reads it, with what its session left behind. */
+export type LessonPageReading = LessonReading & {
+  /** The tutor's last message after its feedback. */
+  readonly summary: Option.Option<string>;
+  /** The numbers of the learning records that name this lesson, lowest first. */
+  readonly addedRecords: ReadonlyArray<number>;
+};
+
 /** A published lesson with its progress, for the learner to read and answer. */
-export const getLesson = Effect.fn("getLesson")((request: GetLessonRequest) =>
-  readPublishedLesson(request),
-);
+export const getLesson = Effect.fn("getLesson")(function* (request: GetLessonRequest) {
+  const reading = yield* readPublishedLesson(request);
+  const { feedback, sessionId } = reading.progress;
+  const summary = Option.isNone(feedback)
+    ? Option.none<string>()
+    : summaryOf(
+        yield* (yield* TranscriptRepository).read(request.dojoId, sessionId),
+        feedback.value.givenAt,
+      );
+  const records = yield* (yield* LearningRecordRepository).list(request.dojoId);
+  const existing = records.map((record) => record.number);
+  const addedRecords = records.flatMap((record) => {
+    const result = learningRecordContract({
+      text: record.text,
+      fileName: record.fileName,
+      existing,
+    });
+    return result._tag === "Valid" && Option.contains(result.value.lesson, request.number)
+      ? [result.value.number]
+      : [];
+  });
+  return { ...reading, summary, addedRecords } satisfies LessonPageReading;
+});

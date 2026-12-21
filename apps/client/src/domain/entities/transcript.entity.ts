@@ -45,12 +45,17 @@ export const TranscriptEventLine = Schema.Struct({
 });
 export type TranscriptEventLine = typeof TranscriptEventLine.Type;
 
+/** Where a new day starts in a closed session; `at` is its first item's ISO instant. */
+export const TranscriptDate = Schema.Struct({ kind: Schema.Literal("date"), at: Schema.String });
+export type TranscriptDate = typeof TranscriptDate.Type;
+
 export const TranscriptItem = Schema.Union([
   TranscriptMessage,
   TranscriptActivity,
   TranscriptFailure,
   TranscriptStoppedOnQuit,
   TranscriptEventLine,
+  TranscriptDate,
 ]);
 export type TranscriptItem = typeof TranscriptItem.Type;
 

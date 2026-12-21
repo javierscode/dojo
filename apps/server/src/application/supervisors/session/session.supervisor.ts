@@ -6,6 +6,7 @@ import {
   type ModelId,
   QueuedMessageId,
   Seq,
+  SessionId,
   type Turn,
   type TurnFailure,
 } from "@dojo/api-schema";
@@ -50,7 +51,6 @@ import { parseDraft } from "../../../domain/services/lesson-parser.service";
 import { type LessonPath, lessonPathAt } from "../../../domain/services/lesson-path.service";
 import { missionContract } from "../../../domain/services/mission-contract.service";
 import { label } from "../../../domain/services/tool-activity-label.service";
-import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { MessageAlreadySentException } from "../../exceptions/session/message-already-sent.exception";
 import { MessageNotDeletableException } from "../../exceptions/session/message-not-deletable.exception";

@@ -1,4 +1,4 @@
-import { DojoId, LessonNumber } from "@dojo/api-schema";
+import { DojoId, LessonNumber, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Ref } from "effect";
 import { type Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
@@ -8,7 +8,6 @@ import * as LessonFileMother from "../../../domain/entities/lesson-file.mother";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
-import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryLessonFileRepository from "../../repositories/lesson/in-memory-lesson-file.repository";
 import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";

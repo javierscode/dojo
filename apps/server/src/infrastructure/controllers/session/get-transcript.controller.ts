@@ -6,15 +6,16 @@ import {
   type TranscriptSnapshot,
 } from "../../../application/use-cases/session/get-transcript.use-case";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import type { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { conversationOf } from "../../../domain/services/conversation.service";
+import { conversationOf, datedConversationOf } from "../../../domain/services/conversation.service";
 
 export const getTranscriptController = (
   input: unknown,
 ): Effect.Effect<
   { status: number; body: unknown },
   never,
-  DojoRepository | TranscriptRepository | SessionSupervisor
+  DojoRepository | LessonProgressRepository | TranscriptRepository | SessionSupervisor
 > =>
   decodeRequest(input).pipe(
     Effect.flatMap(getTranscript),
@@ -30,6 +31,11 @@ export const getTranscriptController = (
           status: 404,
           body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto,
         }),
+      SessionNotFoundException: () =>
+        Effect.succeed({
+          status: 404,
+          body: { _tag: "SessionNotFound" } satisfies Api.SessionNotFoundErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError("session.getTranscript failed", error.cause).pipe(
           Effect.as({
@@ -42,6 +48,11 @@ export const getTranscriptController = (
 
 const decodeRequest = Schema.decodeUnknownEffect(Api.GetTranscriptRequestDto);
 
-function toTranscriptDto({ entries, turn }: TranscriptSnapshot): Api.TranscriptDto {
-  return { seq: entries.at(-1)?.seq ?? Api.Seq.make(0), turn, ...conversationOf(entries) };
+// Only a closed session is read whole, so only its rows can say which day each part came on.
+function toTranscriptDto({ entries, turn, closed }: TranscriptSnapshot): Api.TranscriptDto {
+  return {
+    seq: entries.at(-1)?.seq ?? Api.Seq.make(0),
+    turn,
+    ...(closed ? datedConversationOf(entries) : conversationOf(entries)),
+  };
 }

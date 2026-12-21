@@ -1,3 +1,4 @@
+import type { SessionId } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
@@ -18,8 +19,17 @@ import type { Dojo } from "../../../domain/entities/dojo.entity";
 import { open } from "../../../domain/states/settings-panel.state";
 import { DojoStatus } from "../dojo/DojoStatus";
 import { ChatThread } from "./ChatThread";
+import { ClosedConversationBar } from "./ClosedConversationBar";
 import { Composer } from "./Composer";
 import { ModelChip } from "./ModelChip";
+
+/** A finished lesson's session, shown read-only while a later lesson's is live. */
+export type ClosedSession = {
+  sessionId: SessionId;
+  /** The lesson whose session is live. */
+  liveNumber: number;
+  onBack: () => void;
+};
 
 export type TutorChatProps = {
   dojo: Dojo;
@@ -27,11 +37,15 @@ export type TutorChatProps = {
   placement: "centre" | "column";
   /** Slides the interview out of the centre as the mission moves it aside. */
   leaving?: boolean;
+  /** Shows that session instead of the live one, with the closed bar in place of the composer. */
+  closed?: ClosedSession | null;
 };
 
 /** The conversation with the tutor, with its composer. */
-export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) {
-  const { data: transcript } = useTranscript(dojo.id);
+export function TutorChat({ dojo, placement, leaving = false, closed = null }: TutorChatProps) {
+  const { data: live } = useTranscript(dojo.id);
+  const { data: earlier } = useTranscript(dojo.id, closed?.sessionId);
+  const transcript = closed === null ? live : earlier;
   const sendMessage = useSendMessage();
   const { data: models = [] } = useModels();
   const setModelAndEffort = useSetModelAndEffort();
@@ -39,10 +53,10 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
   const stopTurn = useStopTurn();
   const retryTurn = useRetryTurn();
   // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
-  const turn = transcript?.turn ?? dojo.turn;
+  const turn = live?.turn ?? dojo.turn;
   const inUse = useConnection().data?.inUse ?? null;
   const reconnect = useReconnect();
-  const authFailureAt = transcript?.authFailureAt ?? null;
+  const authFailureAt = live?.authFailureAt ?? null;
   const blocked = authFailureAt !== null && authFailureAt !== reconnect.reconnectedAt;
   const centre = placement === "centre";
   // The thread slides into the column as the mission moves the interview aside.
@@ -74,7 +88,9 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
               "animate-in fill-mode-backwards delay-80 duration-280 ease-out fade-in slide-in-from-left-6",
           )}
         >
-          {transcript === undefined ? null : (
+          {transcript === undefined ? null : closed !== null ? (
+            <ChatThread transcript={transcript} />
+          ) : (
             <ChatThread
               transcript={transcript}
               onDeleteQueued={(id) => deleteQueued.mutate({ dojoId: dojo.id, id })}
@@ -87,31 +103,39 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
         </div>
       </div>
       <div className={cn(centre ? "mx-auto w-full max-w-[68ch] px-6 pb-5" : "p-3 pt-1")}>
-        <Composer
-          // Each Dojo opens its own unsent text.
-          key={dojo.id}
-          label="Message your tutor"
-          placeholder={blocked ? "Reconnect to keep talking" : "Answer your tutor…"}
-          canSend={!sendMessage.isPending}
-          working={turn === "tutor"}
-          disabled={blocked}
-          initialText={unsent.get(dojo.id) ?? ""}
-          onTextChange={(text) => unsent.set(dojo.id, text)}
-          onSend={(message) => {
-            thread.pin();
-            sendMessage.mutate({ dojoId: dojo.id, message });
-          }}
-          onStop={() => stopTurn.mutate(dojo.id)}
-          chip={
-            <ModelChip
-              models={models}
-              model={dojo.model}
-              effort={dojo.effort}
-              working={turn === "tutor"}
-              onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
-            />
-          }
-        />
+        {closed !== null ? (
+          <ClosedConversationBar
+            liveNumber={closed.liveNumber}
+            turn={turn}
+            onBack={closed.onBack}
+          />
+        ) : (
+          <Composer
+            // Each Dojo opens its own unsent text.
+            key={dojo.id}
+            label="Message your tutor"
+            placeholder={blocked ? "Reconnect to keep talking" : "Answer your tutor…"}
+            canSend={!sendMessage.isPending}
+            working={turn === "tutor"}
+            disabled={blocked}
+            initialText={unsent.get(dojo.id) ?? ""}
+            onTextChange={(text) => unsent.set(dojo.id, text)}
+            onSend={(message) => {
+              thread.pin();
+              sendMessage.mutate({ dojoId: dojo.id, message });
+            }}
+            onStop={() => stopTurn.mutate(dojo.id)}
+            chip={
+              <ModelChip
+                models={models}
+                model={dojo.model}
+                effort={dojo.effort}
+                working={turn === "tutor"}
+                onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
+              />
+            }
+          />
+        )}
       </div>
     </div>
   );

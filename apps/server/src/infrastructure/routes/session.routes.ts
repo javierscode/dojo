@@ -1,6 +1,7 @@
 import type { ManagedRuntime } from "effect";
 import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { DojoRepository } from "../../domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import type { TranscriptRepository } from "../../domain/repositories/transcript.repository";
 import { deleteQueuedMessageController } from "../controllers/session/delete-queued-message.controller";
 import { getTranscriptController } from "../controllers/session/get-transcript.controller";
@@ -12,7 +13,7 @@ import type { IpcRegistry } from "../electron/ipc-registry";
 export const registerSessionRoutes = (
   registry: IpcRegistry,
   runtime: ManagedRuntime.ManagedRuntime<
-    DojoRepository | TranscriptRepository | SessionSupervisor,
+    DojoRepository | LessonProgressRepository | TranscriptRepository | SessionSupervisor,
     never
   >,
 ): void => {

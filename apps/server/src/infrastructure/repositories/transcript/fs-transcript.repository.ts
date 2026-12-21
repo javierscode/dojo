@@ -1,12 +1,11 @@
 import { type FileHandle, mkdir, open, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { DojoId } from "@dojo/api-schema";
+import type { DojoId, SessionId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema } from "effect";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import type { SessionId } from "../../../domain/value-objects/session-id.vo";
 
 /** Each session's transcript is `.dojo/sessions/<sessionId>.jsonl` in its Dojo's folder. */
 export const layer = Layer.effect(

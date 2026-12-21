@@ -1,21 +1,60 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId } from "@dojo/api-schema";
+import { DojoId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
+import { LearningRecord } from "../../../domain/entities/learning-record.entity";
 import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import * as LessonFileMother from "../../../domain/entities/lesson-file.mother";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
+import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryReferenceRepository from "../../repositories/files/in-memory-reference.repository";
 import * as InMemoryLessonFileRepository from "../../repositories/lesson/in-memory-lesson-file.repository";
 import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { getLessonController } from "./get-lesson.controller";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
 const LEN = "fn len(s: &str) -> usize { s.len() }";
+
+const S1 = SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f");
+
+const REVIEWED = LessonProgressMother.create({
+  sessionId: S1,
+  finished: true,
+  finishedAt: Option.some(DateTime.makeUnsafe("2026-12-20T10:00:00Z")),
+  feedback: Option.some({
+    items: { w1: { verdict: "correct", comment: "Bien." } },
+    givenAt: DateTime.makeUnsafe("2026-12-20T10:02:00Z"),
+  }),
+});
+
+// The tutor comments before its review, then gives feedback at 10:02 and saves a record.
+const REVIEW = [
+  entry(1, "2026-12-20T10:01:00Z", { _tag: "TutorTextDelta", text: "Reviso tus respuestas." }),
+  entry(2, "2026-12-20T10:01:30Z", {
+    _tag: "ToolActivity",
+    id: "t1",
+    label: "Reviewing your answers",
+    status: "running",
+  }),
+  entry(3, "2026-12-20T10:02:00Z", {
+    _tag: "ToolActivity",
+    id: "t1",
+    label: "Feedback saved",
+    status: "done",
+  }),
+  entry(4, "2026-12-20T10:03:00Z", {
+    _tag: "ToolActivity",
+    id: "t2",
+    label: "Learning record saved",
+    status: "done",
+  }),
+];
 
 describe("getLessonController", () => {
   describe("given a valid request for a published lesson", () => {
@@ -70,6 +109,10 @@ describe("getLessonController", () => {
               { _tag: "Custom", id: "order", answer: true },
             ],
             feedback: null,
+            finishedAt: null,
+            sessionId: "5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f",
+            summary: null,
+            addedRecords: [],
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -299,6 +342,92 @@ describe("getLessonController", () => {
     );
   });
 
+  describe("given lesson 1 finished, reviewed and summed up, with records from lessons 1 and 2", () => {
+    it.effect("should give when it was finished, its session, the summary and its records", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([LessonFileMother.create()], [REVIEWED]);
+        yield* seedTranscript([
+          ...REVIEW,
+          entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Hoy has " }),
+          entry(6, "2026-12-20T10:04:01Z", {
+            _tag: "TutorTextDelta",
+            text: "entendido los moves…",
+          }),
+          entry(7, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
+        ]);
+        yield* seedRecords([
+          record(6, "0006-pila-y-heap.md", "lesson: 2"),
+          record(7, "0007-asignar-un-string.md", "lesson: 1"),
+          record(8, "0008-mover-o-prestar.md", "lesson: 1"),
+          record(9, "0009-domina-c.md", null),
+          new LearningRecord({ number: 10, fileName: "0010-roto.md", text: "lesson: 1" }),
+        ]);
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({
+            finished: true,
+            finishedAt: "2026-12-20T10:00:00.000Z",
+            sessionId: S1,
+            summary: "Hoy has entendido los moves…",
+            addedRecords: [7, 8],
+          }),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should give the tutor's last message after its feedback as the summary", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([LessonFileMother.create()], [REVIEWED]);
+        yield* seedTranscript([
+          ...REVIEW,
+          entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Resumen." }),
+          entry(6, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
+          entry(7, "2026-12-20T10:06:00Z", { _tag: "LearnerMessage", text: "¡Gracias!" }),
+          entry(8, "2026-12-20T10:06:01Z", { _tag: "TurnChanged", turn: "tutor" }),
+          entry(9, "2026-12-20T10:07:00Z", { _tag: "TutorTextDelta", text: "De nada." }),
+        ]);
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({ summary: "De nada." }),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 reviewed with no tutor message after its feedback", () => {
+    it.effect("should give no summary", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([LessonFileMother.create()], [REVIEWED]);
+        yield* seedTranscript([
+          ...REVIEW,
+          entry(5, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
+        ]);
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({ summary: null, addedRecords: [] }),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a lesson file not published yet", () => {
     it.effect("should fail to get it as not found", () =>
       Effect.gen(function* () {
@@ -373,6 +502,8 @@ describe("getLessonController", () => {
             InMemoryLessonFileRepository.layer,
             InMemoryLessonProgressRepository.layerFailing,
             InMemoryReferenceRepository.layer,
+            InMemoryTranscriptRepository.layer,
+            InMemoryLearningRecordRepository.layer,
           ),
         ),
       ),
@@ -386,7 +517,44 @@ function fakes() {
     InMemoryLessonFileRepository.layer,
     InMemoryLessonProgressRepository.layer,
     InMemoryReferenceRepository.layer,
+    InMemoryTranscriptRepository.layer,
+    InMemoryLearningRecordRepository.layer,
   );
+}
+
+const seedTranscript = Effect.fn(function* (entries: ReadonlyArray<TranscriptEntry>) {
+  yield* InMemoryTranscriptRepository.InMemoryTranscriptStore.use((store) =>
+    Ref.set(
+      store.lines,
+      entries.map((entry) => ({ dojoId: RUST, sessionId: S1, entry })),
+    ),
+  );
+});
+
+const seedRecords = Effect.fn(function* (records: ReadonlyArray<LearningRecord>) {
+  yield* InMemoryLearningRecordRepository.InMemoryLearningRecordStore.use((store) =>
+    Ref.set(store.records, new Map([[RUST, records]])),
+  );
+});
+
+function entry(seq: number, at: string, event: TranscriptEntry["event"]) {
+  return new TranscriptEntry({ seq: Seq.make(seq), at: DateTime.makeUnsafe(at), event });
+}
+
+function record(number: number, fileName: string, lesson: string | null) {
+  return new LearningRecord({
+    number,
+    fileName,
+    text: [
+      "---",
+      lesson === null ? "kind: prior" : "kind: understood",
+      ...(lesson === null ? [] : [lesson]),
+      "---",
+      `# Record ${number}`,
+      "Lo que mostró.",
+      "",
+    ].join("\n"),
+  });
 }
 
 const seed = Effect.fn(function* (

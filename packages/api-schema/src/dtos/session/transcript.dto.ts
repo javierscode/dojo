@@ -11,6 +11,7 @@ import type { QueuedMessageSentDto } from "./queued-message-sent.dto";
 import type { SessionStartedDto } from "./session-started.dto";
 import type { ToolActivityChangedDto } from "./tool-activity-changed.dto";
 import { TranscriptActivityDto } from "./transcript-activity.dto";
+import { TranscriptDateDto } from "./transcript-date.dto";
 import { TranscriptEventLineDto } from "./transcript-event-line.dto";
 import { TranscriptFailureDto } from "./transcript-failure.dto";
 import { TranscriptMessageDto } from "./transcript-message.dto";
@@ -34,6 +35,7 @@ export const TranscriptDto = Schema.Struct({
       TranscriptFailureDto,
       TranscriptStoppedOnQuitDto,
       TranscriptEventLineDto,
+      TranscriptDateDto,
     ]),
   ),
   queued: Schema.Array(QueuedMessageDto),

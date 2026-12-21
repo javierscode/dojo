@@ -19,14 +19,20 @@ import { ClosingSection } from "./ClosingSection";
 import { FinishDialog } from "./FinishDialog";
 import { holdsAnswer, isAnswered, LessonBlocks } from "./LessonBlocks";
 
-export type LessonArticleProps = { dojoId: DojoId; lesson: Lesson };
+export type LessonArticleProps = {
+  dojoId: DojoId;
+  lesson: Lesson;
+  /** A later lesson has started, so this one only keeps what it left behind. */
+  closed?: boolean;
+};
 
 /**
  * A published lesson: its title, objective and source, then its blocks in order, answerable until
  * the learner finishes it, then the closing section. ⌘↵ asks to finish it. Once the tutor's
- * feedback is in, each block shows its verdict, and "Next lesson" opens the next one.
+ * feedback is in, each block shows its verdict, and "Next lesson" opens the next one; once it has,
+ * the closing section keeps what the lesson left behind.
  */
-export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
+export function LessonArticle({ dojoId, lesson, closed = false }: LessonArticleProps) {
   const answerQuiz = useAnswerQuiz();
   const pick = lesson.finished
     ? undefined
@@ -129,7 +135,18 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         unsavedOf={unsavedOf}
         footerOf={footerOf}
       />
-      {feedback !== null ? (
+      {closed ? (
+        <ClosingSection
+          stage="finished"
+          dojoId={dojoId}
+          number={lesson.number}
+          finishedAt={lesson.finishedAt}
+          summary={lesson.summary}
+          addedRecords={lesson.addedRecords.length}
+          verdicts={verdicts}
+          onSelect={scrollTo}
+        />
+      ) : feedback !== null ? (
         <ClosingSection
           stage="ready"
           verdicts={verdicts}

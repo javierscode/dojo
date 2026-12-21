@@ -16,9 +16,10 @@ export const layer = (invoke: Invoke) =>
   Layer.succeed(
     SessionRepository,
     SessionRepository.of({
-      transcript: (dojoId) =>
+      transcript: (dojoId, sessionId) =>
         send(invoke, "session.getTranscript", {
           dojoId,
+          ...(sessionId === undefined ? {} : { sessionId }),
         } satisfies Api.GetTranscriptRequestDto).pipe(
           Effect.flatMap((response) =>
             response.status === 200

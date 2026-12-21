@@ -33,7 +33,14 @@ function LessonPage() {
   // The draft stays until the published lesson has loaded, so publishing never flashes back.
   if (published && lesson !== undefined && dojoId !== null)
     // Another lesson's answers being typed are not this one's, so it mounts afresh.
-    return <LessonArticle key={`${dojoId}/${lesson.number}`} dojoId={dojoId} lesson={lesson} />;
+    return (
+      <LessonArticle
+        key={`${dojoId}/${lesson.number}`}
+        dojoId={dojoId}
+        lesson={lesson}
+        closed={lesson.finished && lessons.some((later) => later.number > lesson.number)}
+      />
+    );
   // main parses the file on every read, so an edit after publishing can break it.
   if (published && isError)
     return (

@@ -15,11 +15,12 @@ export function useStartNextLesson() {
   return useMutation({
     mutationFn: (input: StartNextLessonInput) =>
       runtime.runPromise(LessonRepository.use((lessons) => lessons.startNext(input))),
-    // The Dojo is planning again.
+    // The Dojo is planning again, and the reviewed lesson now has its whole session behind it.
     onSuccess: (_number, { dojoId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["lessons", dojoId] }),
         queryClient.invalidateQueries({ queryKey: ["dojos"] }),
+        queryClient.invalidateQueries({ queryKey: ["lesson", dojoId] }),
       ]),
   });
 }

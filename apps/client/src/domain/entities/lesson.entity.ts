@@ -1,4 +1,4 @@
-import { LessonNumber, Verdict, WebUrl } from "@dojo/api-schema";
+import { LessonNumber, SessionId, Verdict, WebUrl } from "@dojo/api-schema";
 import * as Schema from "effect/Schema";
 
 /** Markdown, with GFM, math and Mermaid diagrams. */
@@ -71,7 +71,9 @@ export type BlockFeedback = typeof BlockFeedback.Type;
 
 /**
  * A published lesson, its blocks in order; `duration` is in minutes. `feedback` holds the tutor's
- * verdicts by block id, null until it gives them.
+ * verdicts by block id, null until it gives them. `sessionId` is the session that published it,
+ * `summary` the tutor's last message after its feedback, and `addedRecords` the numbers of the
+ * learning records that name this lesson.
  */
 export const Lesson = Schema.Struct({
   number: LessonNumber,
@@ -82,5 +84,10 @@ export const Lesson = Schema.Struct({
   finished: Schema.Boolean,
   blocks: Schema.Array(LessonBlock),
   feedback: Schema.NullOr(Schema.Record(Schema.String, BlockFeedback)),
+  /** ISO instant. */
+  finishedAt: Schema.NullOr(Schema.String),
+  sessionId: SessionId,
+  summary: Schema.NullOr(Schema.String),
+  addedRecords: Schema.Array(Schema.Int),
 });
 export type Lesson = typeof Lesson.Type;

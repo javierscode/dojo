@@ -1,4 +1,4 @@
-import { type DojoId, QueuedMessageId, Seq } from "@dojo/api-schema";
+import { type DojoId, QueuedMessageId, Seq, type SessionId } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,11 +13,15 @@ import {
   SessionRepository,
 } from "../../../domain/repositories/session.repository";
 
-/** Main's transcripts as the renderer sees them, and every message sent. */
+/**
+ * Main's live transcripts as the renderer sees them, each Dojo's earlier sessions by id, and every
+ * message sent.
+ */
 export class InMemorySessionStore extends Context.Service<
   InMemorySessionStore,
   {
     readonly transcripts: Ref.Ref<ReadonlyMap<DojoId, Transcript>>;
+    readonly sessions: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<SessionId, Transcript>>>;
     readonly sent: Ref.Ref<ReadonlyArray<SendMessageInput>>;
     /** Each Dojo whose turn was stopped, once per stop. */
     readonly stops: Ref.Ref<ReadonlyArray<DojoId>>;
@@ -31,6 +35,7 @@ const storeLayer = Layer.effect(
   Effect.gen(function* () {
     return InMemorySessionStore.of({
       transcripts: yield* Ref.make<ReadonlyMap<DojoId, Transcript>>(new Map()),
+      sessions: yield* Ref.make<ReadonlyMap<DojoId, ReadonlyMap<SessionId, Transcript>>>(new Map()),
       sent: yield* Ref.make<ReadonlyArray<SendMessageInput>>([]),
       stops: yield* Ref.make<ReadonlyArray<DojoId>>([]),
       retries: yield* Ref.make<ReadonlyArray<DojoId>>([]),
@@ -50,7 +55,13 @@ export const layer = Layer.effect(
     const save = (dojoId: DojoId, transcript: Transcript) =>
       Ref.update(store.transcripts, (transcripts) => new Map(transcripts).set(dojoId, transcript));
     return SessionRepository.of({
-      transcript,
+      transcript: (dojoId, sessionId) =>
+        sessionId === undefined
+          ? transcript(dojoId)
+          : Effect.flatMap(Ref.get(store.sessions), (sessions) => {
+              const found = sessions.get(dojoId)?.get(sessionId);
+              return found === undefined ? Effect.fail(unknownSession()) : Effect.succeed(found);
+            }),
       send: (input) =>
         Effect.gen(function* () {
           const before = yield* transcript(input.dojoId);
@@ -115,4 +126,8 @@ export const layer = Layer.effect(
 
 function unknownDojo(): InfrastructureException {
   return new InfrastructureException({ cause: new Error("Main has no such Dojo.") });
+}
+
+function unknownSession(): InfrastructureException {
+  return new InfrastructureException({ cause: new Error("The Dojo has no such session.") });
 }

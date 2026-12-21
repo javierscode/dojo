@@ -1,6 +1,5 @@
-import { LessonNumber } from "@dojo/api-schema";
+import { LessonNumber, SessionId } from "@dojo/api-schema";
 import { Option } from "effect";
-import { SessionId } from "../value-objects/session-id.vo";
 import { LessonProgress } from "./lesson-progress.entity";
 
 export function create(

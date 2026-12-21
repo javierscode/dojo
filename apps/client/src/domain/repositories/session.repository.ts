@@ -1,4 +1,4 @@
-import { DojoId, QueuedMessageId, type Seq } from "@dojo/api-schema";
+import { DojoId, QueuedMessageId, type Seq, type SessionId } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -23,7 +23,11 @@ export type SendOutcome =
 export class SessionRepository extends Context.Service<
   SessionRepository,
   {
-    readonly transcript: (dojoId: DojoId) => Effect.Effect<Transcript, InfrastructureException>;
+    /** The live session's transcript, or with `sessionId`, that earlier session's. */
+    readonly transcript: (
+      dojoId: DojoId,
+      sessionId?: SessionId,
+    ) => Effect.Effect<Transcript, InfrastructureException>;
     readonly send: (input: SendMessageInput) => Effect.Effect<SendOutcome, InfrastructureException>;
     readonly deleteQueued: (
       input: DeleteQueuedMessageInput,

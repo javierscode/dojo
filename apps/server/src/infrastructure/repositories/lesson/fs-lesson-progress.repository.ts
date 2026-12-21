@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type DojoId, LessonNumber } from "@dojo/api-schema";
+import { type DojoId, LessonNumber, SessionId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import {
   Feedback,
@@ -12,7 +12,6 @@ import {
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { SessionId } from "../../../domain/value-objects/session-id.vo";
 
 /** Each lesson's progress in `.dojo/lessons/`, named as its lesson file, as JSON. */
 export const layer = Layer.effect(

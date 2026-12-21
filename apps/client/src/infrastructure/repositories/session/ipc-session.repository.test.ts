@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
+import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { SessionRepository } from "../../../domain/repositories/session.repository";
 import type { Invoke } from "../../ipc-transport";
 import { layer } from "./ipc-session.repository";
@@ -108,16 +109,7 @@ describe("IpcSessionRepository", () => {
 // Main's side of the channels, answering with the API's DTOs.
 function stubMain(main: MainState): Invoke {
   const transcripts = new Map<string, Api.TranscriptDto>(
-    [...main.transcripts].map(([id, transcript]) => [
-      id,
-      {
-        seq: transcript.seq,
-        turn: transcript.turn,
-        items: transcript.items,
-        queued: transcript.queued,
-        tutorWriting: transcript.tutorWriting,
-      },
-    ]),
+    [...main.transcripts].map(([id, transcript]) => [id, toDto(transcript)]),
   );
   const dojoNotFound = {
     status: 404,
@@ -126,7 +118,16 @@ function stubMain(main: MainState): Invoke {
   return async (channel, body) => {
     switch (channel) {
       case "session.getTranscript": {
-        const { dojoId } = body as Api.GetTranscriptRequestDto;
+        const { dojoId, sessionId } = body as Api.GetTranscriptRequestDto;
+        if (sessionId !== undefined) {
+          const earlier = main.sessions?.get(dojoId)?.get(sessionId);
+          return earlier === undefined
+            ? {
+                status: 404,
+                body: { _tag: "SessionNotFound" } satisfies Api.SessionNotFoundErrorDto,
+              }
+            : { status: 200, body: toDto(earlier) };
+        }
         const transcript = transcripts.get(dojoId);
         return transcript === undefined ? dojoNotFound : { status: 200, body: transcript };
       }
@@ -201,5 +202,15 @@ function stubMain(main: MainState): Invoke {
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
     }
+  };
+}
+
+function toDto(transcript: Transcript): Api.TranscriptDto {
+  return {
+    seq: transcript.seq,
+    turn: transcript.turn,
+    items: transcript.items,
+    queued: transcript.queued,
+    tutorWriting: transcript.tutorWriting,
   };
 }

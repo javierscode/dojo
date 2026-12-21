@@ -3,21 +3,23 @@ import { CircleCheckIcon, CircleStopIcon } from "lucide-react";
 import { Fragment } from "react";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { ConnectionMethodName } from "../shared/ConnectionMethodName";
+import { formatDay } from "../shared/format-day";
 import { Markdown } from "../shared/Markdown";
 import { ActivityLine } from "./ActivityLine";
 import { FailureNotice } from "./FailureNotice";
 import { QueuedMessage } from "./QueuedMessage";
 import { TurnIndicator } from "./TurnIndicator";
 
+/** A closed session's thread is read-only: it leaves out every action. */
 export type ChatThreadProps = {
   transcript: Transcript;
-  onDeleteQueued: (id: QueuedMessageId) => void;
-  onRetry: () => void;
+  onDeleteQueued?: (id: QueuedMessageId) => void;
+  onRetry?: () => void;
   /** The connection in use, which the auth failure and the reconnect name. */
-  inUse: ConnectionMethod | null;
+  inUse?: ConnectionMethod | null;
   /** Set once the learner reconnected after the auth failure at this index. */
-  reconnectedAt: number | null;
-  onReconnect: () => void;
+  reconnectedAt?: number | null;
+  onReconnect?: () => void;
 };
 
 /**
@@ -32,8 +34,8 @@ export function ChatThread({
   transcript,
   onDeleteQueued,
   onRetry,
-  inUse,
-  reconnectedAt,
+  inUse = null,
+  reconnectedAt = null,
   onReconnect,
 }: ChatThreadProps) {
   const authFailureAt = transcript.authFailureAt;
@@ -50,6 +52,7 @@ export function ChatThread({
               <FailureNotice
                 failure={item}
                 onRetry={
+                  onRetry !== undefined &&
                   index === transcript.items.length - 1 &&
                   transcript.turn === "learner" &&
                   item.failure !== "auth"
@@ -57,7 +60,9 @@ export function ChatThread({
                     : null
                 }
                 reconnect={
-                  index === authFailureAt && index !== reconnectedAt ? { inUse, onReconnect } : null
+                  onReconnect !== undefined && index === authFailureAt && index !== reconnectedAt
+                    ? { inUse, onReconnect }
+                    : null
                 }
               />
               {index === reconnectedAt && inUse !== null ? (
@@ -75,15 +80,8 @@ export function ChatThread({
               <CircleStopIcon aria-hidden className="size-3.5 flex-none" />
               Stopped when Dojo quit
             </p>
-          ) : item.kind === "event" ? (
-            <div
-              key={index}
-              role="separator"
-              aria-label={item.text}
-              className="flex items-center gap-2.5 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
-            >
-              {item.text}
-            </div>
+          ) : item.kind === "event" || item.kind === "date" ? (
+            <Rule key={index} text={item.kind === "event" ? item.text : formatDay(item.at)} />
           ) : item.role === "learner" ? (
             <article
               key={index}
@@ -105,13 +103,25 @@ export function ChatThread({
             <QueuedMessage
               key={message.id}
               message={message}
-              {...(message.from === "learner"
+              {...(message.from === "learner" && onDeleteQueued !== undefined
                 ? { onDelete: () => onDeleteQueued(message.id) }
                 : {})}
             />
           ))}
         </ol>
       ) : null}
+    </div>
+  );
+}
+
+function Rule({ text }: { text: string }) {
+  return (
+    <div
+      role="separator"
+      aria-label={text}
+      className="flex items-center gap-2.5 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
+    >
+      {text}
     </div>
   );
 }

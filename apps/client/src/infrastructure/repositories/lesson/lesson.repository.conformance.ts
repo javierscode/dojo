@@ -1,4 +1,4 @@
-import { DojoId, LessonNumber, WebUrl } from "@dojo/api-schema";
+import { DojoId, LessonNumber, SessionId, WebUrl } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -75,6 +75,10 @@ const OWNERSHIP: Lesson = {
     { _tag: "Custom", id: "order", answer: true },
   ],
   feedback: null,
+  finishedAt: null,
+  sessionId: SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f"),
+  summary: null,
+  addedRecords: [],
 };
 
 const REVIEWED: Lesson = {
