@@ -15,6 +15,7 @@ import * as InMemoryClientEventRepository from "../../repositories/client-event/
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -207,7 +208,7 @@ describe("getTranscriptController", () => {
             seq: 3,
             turn: "tutor",
             items: [{ kind: "message", role: "tutor", text: "Hola" }],
-            queued: [{ id, text: "Y en no_std?" }],
+            queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -591,6 +592,7 @@ function fakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );
@@ -609,6 +611,7 @@ function fsFakes(folder: string) {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );

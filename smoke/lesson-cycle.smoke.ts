@@ -28,9 +28,11 @@ test.describe("Finishing a lesson", () => {
       await expect(main.getByText("Your tutor is reviewing your answers")).toBeVisible();
       // Quitting while the tutor works asks the learner first, which would hold up the close.
       const chat = window.getByRole("complementary", { name: "Chat" });
-      await expect(
-        chat.getByRole("log", { name: "Conversation" }).getByText("Noted."),
-      ).toBeVisible();
+      const log = chat.getByRole("log", { name: "Conversation" });
+      await expect(log.getByText("Noted.")).toBeVisible();
+      await expect(log.getByText("Lesson 1 finished", { exact: true })).toBeVisible();
+      await expect(log.getByText("Feedback saved", { exact: true })).toBeVisible();
+      await expect(log.getByText("The learner finished lesson")).toHaveCount(0);
       await expect(chat.getByText("Your turn")).toBeVisible();
     } finally {
       await app.close();

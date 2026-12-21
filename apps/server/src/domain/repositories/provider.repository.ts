@@ -1,4 +1,10 @@
-import { ActivityStatus, type Effort, type ModelId, TurnFailure } from "@dojo/api-schema";
+import {
+  ActivityStatus,
+  type Effort,
+  type LessonNumber,
+  type ModelId,
+  TurnFailure,
+} from "@dojo/api-schema";
 import {
   type Array,
   Context,
@@ -33,6 +39,8 @@ export interface SessionSpec {
 
 export interface TutorMessage {
   readonly text: string;
+  /** Set on the app's message that the learner finished this lesson, which the chat marks. */
+  readonly lessonFinished?: LessonNumber;
 }
 
 export const SessionStarted = Schema.TaggedStruct("SessionStarted", {

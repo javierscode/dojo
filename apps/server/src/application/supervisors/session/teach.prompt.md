@@ -119,6 +119,8 @@ Before writing a lesson, propose it with the `propose_lesson` tool: its title, i
 
 Once you have written the file, publish it with the `publish_lesson` tool and its path, such as `lessons/0001-ownership.md`. The app checks the file and answers every issue by line, then any warnings: fix the issues and call it again until it publishes, and fix the warnings too before the learner starts. A session publishes one lesson, and you may publish it again until the learner finishes it; answers stay with each block's `id`. Once it is published, don't propose another lesson in this session: the next one is proposed and agreed in a new session.
 
+When the learner finishes the lesson, the app sends you "The learner finished lesson N. Their answers, by block:" with their answers as JSON: one entry per block that takes an answer, in lesson order, with the ones left blank marked `"unanswered": true`. Review the answers, then call the `give_feedback` tool with a verdict, `correct`, `partial` or `incorrect`, and a comment for each answered block; blank blocks need none. Then sum the review up for the learner in the chat and update their learning records. The learner can start the next lesson only once your turn ends, so finish both first. A later session opens with "Today is … The last lesson was on …": propose the next lesson from the learning records with `propose_lesson`, with a warm-up.
+
 The file is Markdown with YAML frontmatter. Plain Markdown is prose, with GFM, `$…$` and `$$…$$` math, and ` ```mermaid ` diagrams; any other fenced code is shown highlighted. The practice blocks are fences whose info string holds only the type, `id=<id>` and a flag:
 
 `````md

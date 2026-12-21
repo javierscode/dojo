@@ -97,11 +97,23 @@ export const layer = Layer.effect(
     const review = (spec: SessionSpec) =>
       Effect.gen(function* () {
         yield* Effect.sleep("1 second");
-        yield* callOverMcp(spec.mcp, "give_feedback", FAKE_FEEDBACK);
+        const feedback = {
+          toolUseId: "fake-feedback",
+          tool: "mcp__dojo__give_feedback",
+          input: FAKE_FEEDBACK,
+        };
+        yield* store.emit([{ _tag: "ToolActivity", ...feedback, status: "running" }]);
+        const result = yield* callOverMcp(spec.mcp, "give_feedback", FAKE_FEEDBACK);
         yield* store.emit([
+          {
+            _tag: "ToolActivity",
+            ...feedback,
+            status: result.isError ? "failed" : "done",
+            result: result.text,
+          },
           { _tag: "TextDelta", text: "Noted." },
           { _tag: "TurnEnded", reason: "completed" },
-        ]);
+        ] satisfies ReadonlyArray<ProviderEvent>);
       });
 
     // The answer plays on in the session's scope, as Claude works after a send returns: the

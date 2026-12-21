@@ -1,6 +1,8 @@
 import {
   ActivityStatus,
   applyToConversation,
+  LessonNumber,
+  MessageSender,
   QueuedMessageId,
   Seq,
   Turn,
@@ -35,22 +37,39 @@ export type TranscriptFailure = typeof TranscriptFailure.Type;
 export const TranscriptStoppedOnQuit = Schema.Struct({ kind: Schema.Literal("stopped-on-quit") });
 export type TranscriptStoppedOnQuit = typeof TranscriptStoppedOnQuit.Type;
 
+/** Something that happened in the Dojo, between the messages, such as a lesson finished. */
+export const TranscriptEventLine = Schema.Struct({
+  kind: Schema.Literal("event"),
+  text: Schema.String,
+});
+export type TranscriptEventLine = typeof TranscriptEventLine.Type;
+
 export const TranscriptItem = Schema.Union([
   TranscriptMessage,
   TranscriptActivity,
   TranscriptFailure,
   TranscriptStoppedOnQuit,
+  TranscriptEventLine,
 ]);
 export type TranscriptItem = typeof TranscriptItem.Type;
 
-/** A message waiting for the tutor's turn to end, which the learner can still delete. */
-export const QueuedMessage = Schema.Struct({ id: QueuedMessageId, text: Schema.String });
+/**
+ * A message waiting for the tutor's turn to end; the learner can still delete their own.
+ * `lessonFinished` names the lesson an app message reports finished.
+ */
+export const QueuedMessage = Schema.Struct({
+  id: QueuedMessageId,
+  text: Schema.String,
+  from: MessageSender,
+  lessonFinished: Schema.NullOr(LessonNumber),
+});
 export type QueuedMessage = typeof QueuedMessage.Type;
 
 /** An event pushed on the Dojo's topic, as the transcript applies it. */
 export type TranscriptEvent =
   | { readonly _tag: "SessionStarted"; readonly seq: Seq }
   | { readonly _tag: "LearnerMessage"; readonly seq: Seq; readonly text: string }
+  | { readonly _tag: "LessonFinished"; readonly seq: Seq; readonly number: LessonNumber }
   | { readonly _tag: "TutorTextDelta"; readonly seq: Seq; readonly text: string }
   | { readonly _tag: "TurnChanged"; readonly seq: Seq; readonly turn: Turn }
   | {
@@ -65,6 +84,8 @@ export type TranscriptEvent =
       readonly seq: Seq;
       readonly id: QueuedMessageId;
       readonly text: string;
+      readonly from: MessageSender;
+      readonly lessonFinished: LessonNumber | null;
     }
   | { readonly _tag: "QueuedMessageSent"; readonly seq: Seq; readonly id: QueuedMessageId }
   | { readonly _tag: "QueuedMessageDeleted"; readonly seq: Seq; readonly id: QueuedMessageId }

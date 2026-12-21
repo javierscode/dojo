@@ -23,6 +23,7 @@ export const finishLesson = Effect.fn("finishLesson")(function* (request: Finish
         const frozen = yield* progress.finish(now);
         yield* supervisor.send(request.dojoId, {
           text: finishMessage(request.number, finishPayload(lesson, frozen)),
+          lessonFinished: request.number,
         });
         return { progress: frozen, result: undefined };
       }),

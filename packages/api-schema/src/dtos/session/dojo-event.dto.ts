@@ -6,6 +6,7 @@ import { FeedbackGivenDto } from "../lesson/feedback-given.dto";
 import { LessonProposedDto } from "../lesson/lesson-proposed.dto";
 import { LessonPublishedDto } from "../lesson/lesson-published.dto";
 import { LearnerMessageDto } from "./learner-message.dto";
+import { LessonFinishedDto } from "./lesson-finished.dto";
 import { MessageQueuedDto } from "./message-queued.dto";
 import { QueuedMessageDeletedDto } from "./queued-message-deleted.dto";
 import { QueuedMessageSentDto } from "./queued-message-sent.dto";
@@ -20,6 +21,7 @@ import { TutorTextDeltaDto } from "./tutor-text-delta.dto";
 export const DojoEventDto = Schema.Union([
   SessionStartedDto,
   LearnerMessageDto,
+  LessonFinishedDto,
   TutorTextDeltaDto,
   TurnChangedDto,
   ToolActivityChangedDto,

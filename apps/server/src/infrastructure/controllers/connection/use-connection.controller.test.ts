@@ -11,6 +11,7 @@ import * as InMemoryClientEventRepository from "../../repositories/client-event/
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
@@ -314,7 +315,7 @@ describe("useConnectionController", () => {
           transcript: [
             { _tag: "SessionStarted", nativeId: "n1" },
             { _tag: "TutorTextDelta", text: "Hola" },
-            { _tag: "MessageQueued", id, text: "Y en no_std?" },
+            { _tag: "MessageQueued", id, text: "Y en no_std?", from: "learner" },
             { _tag: "TurnChanged", turn: "learner" },
             { _tag: "TurnFailed", failure: "connection", retryAt: Option.none() },
           ],
@@ -409,6 +410,7 @@ describe("useConnectionController", () => {
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layer,
                 InMemoryMcpServerRepository.layer,
+                InMemoryLessonProgressRepository.layer,
               ),
             ),
           ),
@@ -430,6 +432,7 @@ function fakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );
@@ -447,6 +450,7 @@ function unreadableFakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );

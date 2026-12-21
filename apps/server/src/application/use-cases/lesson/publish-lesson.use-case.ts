@@ -60,13 +60,20 @@ export const publishLesson = Effect.fn("publishLesson")(function* (request: Publ
     return yield* new LessonFileNotFoundException({ path: `lessons/${target.fileName}` });
   const lesson = yield* check(request.dojoId, file.value);
 
+  // Republished from the progress as it stands now: an answer or a finish may have landed since
+  // the list.
   const ids = new Set(lesson.blocks.flatMap(idOf));
-  const existing = published.find((saved) => saved.number === target.number);
-  const saved =
-    existing === undefined
-      ? LessonProgress.publish({ number: target.number, slug: target.slug, sessionId })
-      : yield* existing.republish(target.slug, ids);
-  yield* progress.save(request.dojoId, saved);
+  const republished = yield* progress.update(request.dojoId, target.number, (stored) =>
+    Effect.map(stored.republish(target.slug, ids), (republish) => ({
+      progress: republish,
+      result: undefined,
+    })),
+  );
+  if (Option.isNone(republished))
+    yield* progress.save(
+      request.dojoId,
+      LessonProgress.publish({ number: target.number, slug: target.slug, sessionId }),
+    );
   yield* dojos.update(request.dojoId, (stored) => stored.endProposal());
   yield* clientEvents.publish("dojo", {
     _tag: "LessonPublished",

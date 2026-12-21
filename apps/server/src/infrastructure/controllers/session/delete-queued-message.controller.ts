@@ -26,6 +26,11 @@ export const deleteQueuedMessageController = (
           status: 409,
           body: { _tag: "MessageAlreadySent" } satisfies Api.MessageAlreadySentErrorDto,
         }),
+      MessageNotDeletableException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: "MessageNotDeletable" } satisfies Api.MessageNotDeletableErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError("session.deleteQueued failed", error.cause).pipe(
           Effect.as({

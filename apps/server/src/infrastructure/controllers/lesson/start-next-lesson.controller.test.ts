@@ -1,12 +1,18 @@
 import { type DojoDto, DojoId, LessonNumber, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Ref, Stream, SubscriptionRef } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Ref, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
+import { LiveSession } from "../../../domain/entities/dojo.entity";
+import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
+import {
+  type ProviderEvent,
+  ProviderRepository,
+} from "../../../domain/repositories/provider.repository";
+import type { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
@@ -21,6 +27,7 @@ import * as InMemoryProviderRepository from "../../repositories/provider/in-memo
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { listDojosController } from "../dojo/list-dojos.controller";
+import { retryTurnController } from "../session/retry-turn.controller";
 import { listLessonsController } from "./list-lessons.controller";
 import { startNextLessonController } from "./start-next-lesson.controller";
 
@@ -49,6 +56,23 @@ const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
 const NEXT_STARTED: ReadonlyArray<ProviderEvent> = [
   { _tag: "SessionStarted", nativeId: SessionNativeId.make("n2") },
 ];
+
+const NEXT_CRASHED: ReadonlyArray<ProviderEvent> = [
+  ...NEXT_STARTED,
+  {
+    _tag: "TurnEnded",
+    reason: "failed",
+    kind: "crash",
+    message: "The CLI exited.",
+    retryAt: Option.none(),
+  },
+];
+
+const LATER_REJOIN = {
+  text: "Today is 2026-12-21. Your earlier session with this learner was lost; the conversation so far follows.\nThe learner wants to learn: Rust para firmware",
+};
+
+const NUDGE = { text: "Please continue where you left off." };
 
 type Stage = "studying" | "reviewing" | "ready";
 
@@ -145,6 +169,21 @@ describe("startNextLessonController", () => {
       }).pipe(Effect.provide(fakes())),
     );
 
+    it.effect("should point the Dojo at the new session before its kickoff goes", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* withLesson("ready", TURN_ENDED);
+        const first = yield* liveSessionId(dojoId);
+
+        // When
+        yield* startNextLessonController({ dojoId });
+
+        // Then
+        const probe = yield* SendProbe;
+        expect(yield* Ref.get(probe.liveAtSend)).toEqual([first, yield* liveSessionId(dojoId)]);
+      }).pipe(Effect.provide(fakes())),
+    );
+
     it.effect("should move the Dojo back to planning", () =>
       Effect.gen(function* () {
         // Given
@@ -175,6 +214,68 @@ describe("startNextLessonController", () => {
         expect(listed.map(({ number, status }) => ({ number, status }))).toEqual([
           { number: 1, status: "published" },
           { number: 2, status: "agreeing" },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 reviewed, and a kickoff that can't go", () => {
+    it.effect("should fail, leaving the Dojo on its session and closing the new one", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* withLesson("ready", TURN_ENDED);
+        const before = yield* liveSession(dojoId);
+        const lines = yield* transcriptLength();
+        yield* Ref.set((yield* SendProbe).failing, true);
+
+        // When
+        const response = yield* startNextLessonController({ dojoId });
+
+        // Then
+        const sessions = yield* (yield* InMemoryProviderRepository.InMemoryProviderStore).sessions;
+        expect({
+          response,
+          live: yield* liveSession(dojoId),
+          closed: sessions.map((session) => session.closed),
+          lines: yield* transcriptLength(),
+        }).toEqual({
+          response: { status: 500, body: { _tag: "InternalError" } },
+          live: new LiveSession({
+            id: before.id,
+            nativeId: Option.some(SessionNativeId.make("n1")),
+          }),
+          closed: [false, true],
+          lines,
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 2's session lost after it crashed", () => {
+    it.effect("should tell the fresh session it rejoins a later session, then retry", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* withLesson("ready", TURN_ENDED);
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* TestClock.setTime(NEXT_DAY.epochMilliseconds);
+        yield* provider.script(NEXT_CRASHED);
+        yield* startNextLessonController({ dojoId });
+        yield* InMemoryClientEventRepository.awaitPublished(7);
+        yield* provider.script([{ _tag: "ResumeFailed" }]);
+
+        // When
+        yield* retryTurnController({ dojoId });
+
+        // Then
+        const sessions = yield* provider.awaitSessions((all) => (all[3]?.sends.length ?? 0) > 0);
+        expect(sessions.map(({ spec, sends }) => ({ resume: spec.resume, sends }))).toEqual([
+          { resume: Option.none(), sends: [[expect.anything()]] },
+          { resume: Option.none(), sends: [[LATER_KICKOFF]] },
+          { resume: Option.some("n2"), sends: [[NUDGE]] },
+          {
+            resume: Option.none(),
+            sends: [[LATER_REJOIN, LATER_KICKOFF, { text: "Earlier conversation:\n" }, NUDGE]],
+          },
         ]);
       }).pipe(Effect.provide(fakes())),
     );
@@ -251,10 +352,59 @@ describe("startNextLessonController", () => {
   });
 });
 
+// The provider is the app's boundary, so the tests watch and break the sends there.
+class SendProbe extends Context.Service<
+  SendProbe,
+  {
+    /** The Dojo's live session as each send went, in order. */
+    readonly liveAtSend: Ref.Ref<ReadonlyArray<SessionId | undefined>>;
+    /** While set, every send fails, as a CLI gone before it read the message does. */
+    readonly failing: Ref.Ref<boolean>;
+  }
+>()("test/SendProbe") {}
+
+const probeLayer = Layer.effect(
+  SendProbe,
+  Effect.all({
+    liveAtSend: Ref.make<ReadonlyArray<SessionId | undefined>>([]),
+    failing: Ref.make(false),
+  }).pipe(Effect.map(SendProbe.of)),
+);
+
+// The tests hold one Dojo, so the first is the one sent to.
+const probedProvider = Layer.effect(
+  ProviderRepository,
+  Effect.gen(function* () {
+    const inner = yield* ProviderRepository;
+    const dojos = yield* DojoRepository;
+    const probe = yield* SendProbe;
+    return ProviderRepository.of({
+      ...inner,
+      open: (spec) =>
+        Effect.map(inner.open(spec), (session) => ({
+          ...session,
+          send: (messages) =>
+            Effect.gen(function* () {
+              const [dojo] = yield* dojos.list;
+              const live = Option.getOrUndefined(
+                Option.flatMap(Option.fromUndefinedOr(dojo), (it) => it.liveSession),
+              );
+              yield* Ref.update(probe.liveAtSend, (all) => [...all, live?.id]);
+              if (yield* Ref.get(probe.failing))
+                return yield* new InfrastructureException({ cause: new Error("The CLI is gone.") });
+              yield* session.send(messages);
+            }),
+        })),
+    });
+  }),
+);
+
 function fakes() {
   return SessionSupervisor.layer.pipe(
+    Layer.provide(probedProvider),
     Layer.provideMerge(
       Layer.mergeAll(
+        probeLayer,
         InMemoryDojoRepository.layer,
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
@@ -316,6 +466,11 @@ const liveSession = Effect.fn(function* (dojoId: DojoId) {
 const liveSessionId = Effect.fn(function* (dojoId: DojoId) {
   return (yield* liveSession(dojoId)).id;
 });
+
+const transcriptLength = () =>
+  InMemoryTranscriptRepository.InMemoryTranscriptStore.use((store) =>
+    Effect.map(Ref.get(store.lines), (lines) => lines.length),
+  );
 
 // The supervisor records a session's start on a fiber of its own, and the test clock never moves.
 const awaitSessionsStarted = (count: number) =>

@@ -1,6 +1,9 @@
-import { type DojoDto, DojoId, LessonNumber } from "@dojo/api-schema";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type DojoDto, DojoId, LessonNumber, Seq } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Ref } from "effect";
+import { DateTime, Effect, Layer, Option, Ref, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
@@ -9,10 +12,13 @@ import { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
+import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
@@ -21,9 +27,14 @@ import * as InMemoryLessonFileRepository from "../../repositories/lesson/in-memo
 import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { listDojosController } from "../dojo/list-dojos.controller";
+import { deleteQueuedMessageController } from "../session/delete-queued-message.controller";
+import { getTranscriptController } from "../session/get-transcript.controller";
+import { retryTurnController } from "../session/retry-turn.controller";
+import { sendMessageController } from "../session/send-message.controller";
 import { finishLessonController } from "./finish-lesson.controller";
 
 const CREATED_AT = DateTime.makeUnsafe("2026-12-20T09:00:00Z");
@@ -91,6 +102,7 @@ const FINISH = {
     ),
     "```",
   ].join("\n"),
+  lessonFinished: LessonNumber.make(1),
 };
 
 const KICKOFF = {
@@ -103,6 +115,20 @@ const TURN_ENDED: ReadonlyArray<ProviderEvent> = [
   { _tag: "TextDelta", text: ", ¿para qué?" },
   { _tag: "TurnEnded", reason: "completed" },
 ];
+
+const REJOIN = {
+  text: "Today is 2026-12-20. Your earlier session with this learner was lost; the conversation so far follows.\nThe learner wants to learn: Rust para firmware",
+};
+
+const NUDGE = { text: "Please continue where you left off." };
+
+const CRASHED: ProviderEvent = {
+  _tag: "TurnEnded",
+  reason: "failed",
+  kind: "crash",
+  message: "The CLI exited.",
+  retryAt: Option.none(),
+};
 
 const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
   { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
@@ -166,6 +192,69 @@ describe("finishLessonController", () => {
         });
       }).pipe(Effect.provide(fakes())),
     );
+
+    it.effect("should record the answers as the lesson finished, which the chat marks", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(TURN_ENDED, 4);
+        yield* TestClock.setTime(FINISHED_AT.epochMilliseconds);
+
+        // When
+        yield* finishLessonController({ dojoId, number: 1 });
+
+        // Then
+        const events = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+        const transcript = (yield* getTranscriptController({ dojoId })).body as {
+          items: ReadonlyArray<unknown>;
+        };
+        expect({
+          recorded: (yield* transcriptEntries()).slice(4),
+          pushed: (yield* SubscriptionRef.get(events.published)).slice(4),
+          items: transcript.items,
+        }).toEqual({
+          recorded: [
+            entryAt(5, { _tag: "LessonFinished", number: LessonNumber.make(1), text: FINISH.text }),
+            entryAt(6, { _tag: "TurnChanged", turn: "tutor" }),
+          ],
+          pushed: [
+            { topic: "dojo", event: { _tag: "LessonFinished", dojoId, seq: 5, number: 1 } },
+            { topic: "dojo", event: { _tag: "TurnChanged", dojoId, seq: 6, turn: "tutor" } },
+          ],
+          items: [
+            { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
+            { kind: "event", text: "Lesson 1 finished" },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should give a fresh session the answers, should the session be lost", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(TURN_ENDED, 4);
+        yield* TestClock.setTime(FINISHED_AT.epochMilliseconds);
+        yield* finishLessonController({ dojoId, number: 1 });
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* provider.emit([CRASHED]);
+        yield* InMemoryClientEventRepository.awaitPublished(8);
+        yield* provider.script([{ _tag: "ResumeFailed" }]);
+
+        // When
+        yield* retryTurnController({ dojoId });
+
+        // Then
+        const sessions = yield* provider.awaitSessions((all) => (all[2]?.sends.length ?? 0) > 0);
+        expect(sessions.at(-1)?.sends).toEqual([
+          [
+            REJOIN,
+            {
+              text: `Earlier conversation:\n\nTutor: Hola, ¿para qué?\nLearner: ${FINISH.text}`,
+            },
+            NUDGE,
+          ],
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
   });
 
   describe("given lesson 1 in progress during the tutor's turn", () => {
@@ -184,13 +273,143 @@ describe("finishLessonController", () => {
         expect({
           response,
           received: (yield* provider.sessions).map((session) => session.received),
-          last: last?._tag === "MessageQueued" ? { _tag: last._tag, text: last.text } : last,
+          last: last?._tag === "MessageQueued" ? { ...last, id: "queued" } : last,
         }).toEqual({
           response: { status: 200, body: {} },
           received: [[KICKOFF]],
-          last: { _tag: "MessageQueued", text: FINISH.text },
+          last: {
+            _tag: "MessageQueued",
+            id: "queued",
+            text: FINISH.text,
+            from: "app",
+            lessonFinished: LessonNumber.make(1),
+          },
         });
       }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should mark the lesson finished in the chat once the answers went", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(OPEN_TURN, 2);
+        yield* finishLessonController({ dojoId, number: 1 });
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* InMemoryClientEventRepository.awaitPublished(6);
+
+        // Then
+        const transcript = (yield* getTranscriptController({ dojoId })).body as {
+          items: ReadonlyArray<unknown>;
+          queued: ReadonlyArray<unknown>;
+        };
+        expect({
+          received: (yield* provider.sessions).map((session) => session.received),
+          items: transcript.items,
+          queued: transcript.queued,
+        }).toEqual({
+          received: [[KICKOFF, FINISH]],
+          items: [
+            { kind: "message", role: "tutor", text: "Hola" },
+            { kind: "event", text: "Lesson 1 finished" },
+          ],
+          queued: [],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should refuse to delete the queued answers, which still go", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(OPEN_TURN, 2);
+        yield* finishLessonController({ dojoId, number: 1 });
+        const id = yield* queuedId();
+
+        // When
+        const response = yield* deleteQueuedMessageController({ dojoId, id });
+
+        // Then
+        const transcript = (yield* getTranscriptController({ dojoId })).body as {
+          queued: ReadonlyArray<unknown>;
+        };
+        expect({ response, queued: transcript.queued }).toEqual({
+          response: { status: 409, body: { _tag: "MessageNotDeletable" } },
+          queued: [{ id, text: FINISH.text, from: "app", lessonFinished: 1 }],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the app quit with the answers queued, and no connection at the next launch", () => {
+    it.effect("should fail the turn with Try again, keeping the answers queued", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          const dojoId = yield* studying(OPEN_TURN, 2);
+          yield* finishLessonController({ dojoId, number: 1 });
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        const body = response.body as {
+          items: ReadonlyArray<unknown>;
+          queued: ReadonlyArray<unknown>;
+        };
+        expect({ last: body.items.at(-1), queued: body.queued }).toEqual({
+          last: { kind: "failure", failure: "connection", retryAt: null },
+          queued: [{ id: expect.any(String), text: FINISH.text, from: "app", lessonFinished: 1 }],
+        });
+      }),
+    );
+  });
+
+  describe("given the app quit with the answers and a learner's message queued", () => {
+    it.effect("should send the learner's message and the answers on the next launch", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const { dojoId, mine } = yield* Effect.gen(function* () {
+          const dojoId = yield* studying(OPEN_TURN, 2);
+          const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          yield* finishLessonController({ dojoId, number: 1 });
+          return { dojoId, mine: (sent.body as { queued: { id: string } }).queued.id };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { sessions, recorded } = yield* Effect.gen(function* () {
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          const sessions = yield* provider.awaitSessions((all) => all.length === 1);
+          yield* InMemoryClientEventRepository.awaitPublished(2);
+          return { sessions, recorded: yield* liveTranscript(dojoId) };
+        }).pipe(Effect.provide(fsFakes(folder, { connected: true })));
+
+        // Then
+        const app = recorded.find(
+          ({ event }) => event._tag === "MessageQueued" && event.from === "app",
+        );
+        expect({
+          sessions: sessions.map(({ spec, sends }) => ({ resume: spec.resume, sends })),
+          last: recorded.slice(-4).map(({ event }) => event),
+        }).toEqual({
+          sessions: [{ resume: Option.some("n1"), sends: [[{ text: "Y en no_std?" }, FINISH]] }],
+          last: [
+            { _tag: "TurnEnded", reason: "stopped-on-quit" },
+            { _tag: "QueuedMessageSent", id: mine },
+            {
+              _tag: "QueuedMessageSent",
+              id: app?.event._tag === "MessageQueued" ? app.event.id : undefined,
+            },
+            { _tag: "TurnChanged", turn: "tutor" },
+          ],
+        });
+      }),
     );
   });
 
@@ -268,6 +487,31 @@ function fakes() {
   return withProgress(InMemoryLessonProgressRepository.layer);
 }
 
+// The Dojos and transcripts on disk, so a second layer reads them as a new launch does; it finds
+// a connection in use when `connected`.
+function fsFakes(folder: string, options: { readonly connected?: boolean } = {}) {
+  const seeded = Layer.effectDiscard(options.connected === true ? connect() : Effect.void);
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(seeded),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
+        InMemoryMcpServerRepository.layer,
+        InMemoryReferenceRepository.layer,
+        InMemoryLessonFileRepository.layer,
+        InMemoryLessonProgressRepository.layer,
+      ),
+    ),
+  );
+}
+
 function failingProgress() {
   return withProgress(InMemoryLessonProgressRepository.layerFailing);
 }
@@ -295,12 +539,7 @@ function withProgress<A, R>(progress: Layer.Layer<A, never, R>) {
 // answered as ANSWERS says; `published` counts the client events those make.
 const studying = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>, published: number) {
   yield* TestClock.setTime(CREATED_AT.epochMilliseconds);
-  yield* InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-    Ref.set(
-      store.connection,
-      new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
-    ),
-  );
+  yield* connect();
   yield* InMemoryProviderRepository.InMemoryProviderStore.use((store) => store.script(events));
   const response = yield* createDojoController({ topic: "Rust para firmware" });
   const dojoId = DojoId.make((response.body as DojoDto).id);
@@ -331,6 +570,39 @@ const studying = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>, publ
   );
   return dojoId;
 });
+
+const connect = () =>
+  InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+    Ref.set(
+      store.connection,
+      new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+    ),
+  );
+
+const transcriptEntries = () =>
+  InMemoryTranscriptRepository.InMemoryTranscriptStore.use((store) =>
+    Effect.map(Ref.get(store.lines), (lines) => lines.map((line) => line.entry)),
+  );
+
+const liveTranscript = Effect.fn(function* (dojoId: DojoId) {
+  return yield* (yield* TranscriptRepository).read(dojoId, yield* liveSessionId(dojoId));
+});
+
+const queuedId = Effect.fn(function* () {
+  const queued = (yield* transcriptEntries()).find(({ event }) => event._tag === "MessageQueued");
+  return queued?.event._tag === "MessageQueued" ? queued.event.id : undefined;
+});
+
+function entryAt(seq: number, event: TranscriptEntry["event"]) {
+  return new TranscriptEntry({ seq: Seq.make(seq), at: FINISHED_AT, event });
+}
+
+function temporaryFolder() {
+  return Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-finish-"))),
+    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+  );
+}
 
 const liveSessionId = Effect.fn(function* (dojoId: DojoId) {
   const dojo = yield* (yield* DojoRepository).get(dojoId);

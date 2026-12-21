@@ -724,6 +724,45 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given the app's answers to lesson 1 queued", () => {
+    it("should name the lesson finished, with no Delete", async () => {
+      // Given
+      const queued = new Transcript({ ...WRITING, seq: Seq.make(2), queued: [FINISH_QUEUED] });
+
+      // When
+      renderAt(`/dojos/${RUST}/`, { dojos: [WORKING_DOJO], transcripts: [[RUST, queued]] });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+      expect(queuedMessages()).toEqual([
+        { text: "Lesson 1 finished", status: "Queued", deletable: false },
+      ]);
+    });
+  });
+
+  describe("given the app's answers to lesson 1 sent", () => {
+    it("should mark the lesson finished between rules, not as the learner's message", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({
+        _tag: "LessonFinished",
+        dojoId: RUST,
+        seq: Seq.make(5),
+        number: LessonNumber.make(1),
+      });
+
+      // Then
+      await waitFor(() => expect(eventTexts()).toEqual(["Lesson 1 finished"]));
+      expect(threadTexts()).toEqual(["Hola, ¿para qué?"]);
+    });
+  });
+
   describe("given a message queued", () => {
     it("should remove it from the thread once deleted", async () => {
       // Given
@@ -748,7 +787,7 @@ describe("InterviewPage", () => {
         transcripts: [[RUST, WRITING]],
       });
       await screen.findByText("Busco guías.");
-      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), id: QUEUED_A.id, text: "a" });
+      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), ...QUEUED_A });
       await waitFor(() => expect(queuedMessages()).toHaveLength(1));
 
       // When
@@ -759,6 +798,28 @@ describe("InterviewPage", () => {
       // Then
       await waitFor(() => expect(queuedMessages()).toEqual([]));
       expect(threadTexts()).toEqual(["Busco guías.", "a"]);
+    });
+
+    it("should mark the lesson finished, between rules, once the app's answers went", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), ...FINISH_QUEUED });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+      emit({ _tag: "QueuedMessageSent", dojoId: RUST, seq: Seq.make(4), id: FINISH_QUEUED.id });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+      expect({ thread: threadTexts(), events: eventTexts() }).toEqual({
+        thread: ["Busco guías."],
+        events: ["Lesson 1 finished"],
+      });
     });
 
     it("should drop it once main says it was deleted", async () => {
@@ -1104,7 +1165,19 @@ const WRITING = new Transcript({
   queued: [],
 });
 
-const QUEUED_A = { id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"), text: "a" };
+const QUEUED_A = {
+  id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"),
+  text: "a",
+  from: "learner" as const,
+  lessonFinished: null,
+};
+
+const FINISH_QUEUED = {
+  id: QueuedMessageId.make("6c2f3a4b-5d6e-4f7a-8b9c-0d1e2f3a4b5c"),
+  text: 'The learner finished lesson 1. Their answers, by block:\n\n```json\n[{ "id": "w1", "type": "quiz", "unanswered": true }]\n```',
+  from: "app" as const,
+  lessonFinished: LessonNumber.make(1),
+};
 
 const QUEUED = new Transcript({
   seq: Seq.make(2),
@@ -2149,6 +2222,14 @@ function queuedMessages() {
       status: within(item).queryByText("Queued")?.textContent,
       deletable: within(item).queryByRole("button", { name: "Delete" }) !== null,
     }));
+}
+
+// The lines that mark what happened between the messages.
+function eventTexts() {
+  const thread = screen.getByRole("log", { name: "Conversation" });
+  return within(thread)
+    .queryAllByRole("separator")
+    .map((line) => line.textContent);
 }
 
 function threadTexts() {

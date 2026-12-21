@@ -14,6 +14,16 @@ function toConversationEvent(event: TranscriptEvent): Api.ConversationEvent {
   switch (event._tag) {
     case "ToolActivity":
       return { ...event, _tag: "ToolActivityChanged" };
+    case "LessonFinished":
+      return { _tag: "LessonFinished", number: event.number };
+    case "MessageQueued":
+      return {
+        _tag: "MessageQueued",
+        id: event.id,
+        text: event.text,
+        from: event.from,
+        lessonFinished: event.lessonFinished ?? null,
+      };
     case "TurnFailed":
       return {
         _tag: "TurnFailed",

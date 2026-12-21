@@ -41,7 +41,7 @@ const QUEUED = new Transcript({
   seq: Seq.make(3),
   turn: "tutor",
   items: [{ kind: "message", role: "tutor", text: "Hola" }],
-  queued: [{ id: QUEUED_ID, text: "Y en no_std?" }],
+  queued: [{ id: QUEUED_ID, text: "Y en no_std?", from: "learner", lessonFinished: null }],
 });
 
 export const sessionRepositoryConformance = (
@@ -127,7 +127,7 @@ export const sessionRepositoryConformance = (
               seq: Seq.make(3),
               turn: "tutor",
               items: [{ kind: "message", role: "tutor", text: "Hola" }],
-              queued: [{ id, text: "Y en no_std?" }],
+              queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
             }),
           });
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, WORKING]]) }))),

@@ -1,7 +1,9 @@
 import * as Schema from "effect/Schema";
+import type { LessonNumber } from "../../value-objects/lesson-number.vo";
 import { Seq } from "../../value-objects/seq.vo";
 import { Turn } from "../../value-objects/turn.vo";
 import type { LearnerMessageDto } from "./learner-message.dto";
+import type { LessonFinishedDto } from "./lesson-finished.dto";
 import type { MessageQueuedDto } from "./message-queued.dto";
 import type { QueuedMessageDeletedDto } from "./queued-message-deleted.dto";
 import { QueuedMessageDto } from "./queued-message.dto";
@@ -9,6 +11,7 @@ import type { QueuedMessageSentDto } from "./queued-message-sent.dto";
 import type { SessionStartedDto } from "./session-started.dto";
 import type { ToolActivityChangedDto } from "./tool-activity-changed.dto";
 import { TranscriptActivityDto } from "./transcript-activity.dto";
+import { TranscriptEventLineDto } from "./transcript-event-line.dto";
 import { TranscriptFailureDto } from "./transcript-failure.dto";
 import { TranscriptMessageDto } from "./transcript-message.dto";
 import { TranscriptStoppedOnQuitDto } from "./transcript-stopped-on-quit.dto";
@@ -30,6 +33,7 @@ export const TranscriptDto = Schema.Struct({
       TranscriptActivityDto,
       TranscriptFailureDto,
       TranscriptStoppedOnQuitDto,
+      TranscriptEventLineDto,
     ]),
   ),
   queued: Schema.Array(QueuedMessageDto),
@@ -42,6 +46,7 @@ export type Conversation = Pick<TranscriptDto, "items" | "queued">;
 export type ConversationEvent =
   | Omit<SessionStartedDto, "dojoId" | "seq">
   | Omit<LearnerMessageDto, "dojoId" | "seq">
+  | Omit<LessonFinishedDto, "dojoId" | "seq">
   | Omit<TutorTextDeltaDto, "dojoId" | "seq">
   | Omit<TurnChangedDto, "dojoId" | "seq">
   | Omit<ToolActivityChangedDto, "dojoId" | "seq">
@@ -69,6 +74,8 @@ export function applyToConversation(
         items: [...items, { kind: "message", role: "learner", text: event.text }],
         queued,
       };
+    case "LessonFinished":
+      return { items: [...items, finishedLine(event.number)], queued };
     case "TutorTextDelta":
       return { items: withTutorText(items, event.text), queued };
     case "ToolActivityChanged":
@@ -82,12 +89,28 @@ export function applyToConversation(
         queued,
       };
     case "MessageQueued":
-      return { items, queued: [...queued, { id: event.id, text: event.text }] };
+      return {
+        items,
+        queued: [
+          ...queued,
+          {
+            id: event.id,
+            text: event.text,
+            from: event.from,
+            lessonFinished: event.lessonFinished,
+          },
+        ],
+      };
     case "QueuedMessageSent": {
       const sent = queued.find((message) => message.id === event.id);
       if (sent === undefined) return conversation;
       return {
-        items: [...items, { kind: "message", role: "learner", text: sent.text }],
+        items: [
+          ...items,
+          sent.lessonFinished === null
+            ? { kind: "message", role: "learner", text: sent.text }
+            : finishedLine(sent.lessonFinished),
+        ],
         queued: queued.filter((message) => message !== sent),
       };
     }
@@ -103,6 +126,16 @@ export function applyToConversation(
     case "TurnEnded":
       return { items: [...items, { kind: "stopped-on-quit" }], queued };
   }
+}
+
+/** How the chat names the app's message that the learner finished lesson `number`. */
+export function lessonFinishedText(number: LessonNumber): string {
+  return `Lesson ${number} finished`;
+}
+
+// The app's message carries the learner's answers for the tutor; the chat only marks the moment.
+function finishedLine(number: LessonNumber): TranscriptEventLineDto {
+  return { kind: "event", text: lessonFinishedText(number) };
 }
 
 // A delta extends the tutor's last message unless anything has come since.

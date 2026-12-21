@@ -134,6 +134,61 @@ describe("label", () => {
     });
   });
 
+  describe("given the tutor giving feedback", () => {
+    it("should say so while it runs, when it fails and when it is done", () => {
+      // Given
+      const activity = (status: "running" | "failed" | "done") =>
+        ({
+          root: "/d",
+          tool: "mcp__dojo__give_feedback",
+          input: { items: [{ blockId: "w1", verdict: "correct", comment: "Bien." }] },
+          status,
+          ...(status === "done" ? { result: "Feedback saved." } : {}),
+        }) as const;
+
+      // When
+      const texts = [
+        label(activity("running")),
+        label(activity("failed")),
+        label(activity("done")),
+      ];
+
+      // Then
+      expect(texts).toEqual([
+        Option.some("Reviewing your answers"),
+        Option.some("Reviewing your answers"),
+        Option.some("Feedback saved"),
+      ]);
+    });
+  });
+
+  describe("given the tutor proposing a lesson", () => {
+    it("should say so while it runs, and name the lesson once it is done", () => {
+      // Given
+      const activity = (status: "running" | "failed" | "done") =>
+        ({
+          root: "/d",
+          tool: "mcp__dojo__propose_lesson",
+          input: { title: "Ownership", objective: "Predict moves", duration: 15 },
+          status,
+        }) as const;
+
+      // When
+      const texts = [
+        label(activity("running")),
+        label(activity("failed")),
+        label(activity("done")),
+      ];
+
+      // Then
+      expect(texts).toEqual([
+        Option.some("Proposing a lesson"),
+        Option.some("Proposing a lesson"),
+        Option.some("Proposed Ownership"),
+      ]);
+    });
+  });
+
   describe("given activity the learner never sees", () => {
     it.each([
       ["Read", { file_path: "/d/NOTES.md" }, "running"],

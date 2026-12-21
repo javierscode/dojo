@@ -60,7 +60,14 @@ export const layer = Layer.effect(
             const id = QueuedMessageId.make(crypto.randomUUID());
             yield* save(
               input.dojoId,
-              before.apply({ _tag: "MessageQueued", seq: Seq.make(before.seq + 1), id, text }),
+              before.apply({
+                _tag: "MessageQueued",
+                seq: Seq.make(before.seq + 1),
+                id,
+                text,
+                from: "learner",
+                lessonFinished: null,
+              }),
             );
             return { _tag: "Queued" as const, id };
           }

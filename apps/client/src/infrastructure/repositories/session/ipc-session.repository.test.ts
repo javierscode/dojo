@@ -138,7 +138,7 @@ function stubMain(main: MainState): Invoke {
           transcripts.set(dojoId, {
             ...transcript,
             seq: Seq.make(transcript.seq + 1),
-            queued: [...transcript.queued, { id, text }],
+            queued: [...transcript.queued, { id, text, from: "learner", lessonFinished: null }],
           });
           return {
             status: 202,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { LessonNumber } from "../../value-objects/lesson-number.vo";
 import { QueuedMessageId } from "../../value-objects/queued-message-id.vo";
 import {
   applyToConversation,
@@ -127,13 +128,22 @@ describe("applyToConversation", () => {
   describe("given a message queued while the tutor works", () => {
     it("should hold it in the queue, out of the items", () => {
       // Given
-      const event = { _tag: "MessageQueued" as const, id: A, text: "Y en no_std?" };
+      const event = {
+        _tag: "MessageQueued" as const,
+        id: A,
+        text: "Y en no_std?",
+        from: "learner" as const,
+        lessonFinished: null,
+      };
 
       // When
       const after = applyToConversation({ items: ASKED, queued: [] }, event);
 
       // Then
-      expect(after).toEqual({ items: ASKED, queued: [{ id: A, text: "Y en no_std?" }] });
+      expect(after).toEqual({
+        items: ASKED,
+        queued: [{ id: A, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+      });
     });
   });
 
@@ -142,10 +152,7 @@ describe("applyToConversation", () => {
       // Given
       const before: Conversation = {
         items: ASKED,
-        queued: [
-          { id: A, text: "a" },
-          { id: B, text: "b" },
-        ],
+        queued: [learnerQueued(A, "a"), learnerQueued(B, "b")],
       };
 
       // When
@@ -157,7 +164,52 @@ describe("applyToConversation", () => {
           { kind: "message", role: "tutor", text: "Hola" },
           { kind: "message", role: "learner", text: "a" },
         ],
-        queued: [{ id: B, text: "b" }],
+        queued: [learnerQueued(B, "b")],
+      });
+    });
+  });
+
+  describe("given the app's message that the learner finished a lesson", () => {
+    it("should append it as an event naming the lesson", () => {
+      // Given
+      const event = { _tag: "LessonFinished" as const, number: LessonNumber.make(3) };
+
+      // When
+      const items = itemsAfter(ASKED, event);
+
+      // Then
+      expect(items).toEqual([
+        { kind: "message", role: "tutor", text: "Hola" },
+        { kind: "event", text: "Lesson 3 finished" },
+      ]);
+    });
+  });
+
+  describe("given the app's queued message that the learner finished a lesson, once it went", () => {
+    it("should move it from the queue to an event naming the lesson", () => {
+      // Given
+      const before: Conversation = {
+        items: ASKED,
+        queued: [
+          {
+            id: A,
+            text: "The learner finished lesson 3. Their answers, by block:",
+            from: "app",
+            lessonFinished: LessonNumber.make(3),
+          },
+        ],
+      };
+
+      // When
+      const after = applyToConversation(before, { _tag: "QueuedMessageSent", id: A });
+
+      // Then
+      expect(after).toEqual({
+        items: [
+          { kind: "message", role: "tutor", text: "Hola" },
+          { kind: "event", text: "Lesson 3 finished" },
+        ],
+        queued: [],
       });
     });
   });
@@ -167,17 +219,14 @@ describe("applyToConversation", () => {
       // Given
       const before: Conversation = {
         items: ASKED,
-        queued: [
-          { id: A, text: "a" },
-          { id: B, text: "b" },
-        ],
+        queued: [learnerQueued(A, "a"), learnerQueued(B, "b")],
       };
 
       // When
       const after = applyToConversation(before, { _tag: "QueuedMessageDeleted", id: A });
 
       // Then
-      expect(after).toEqual({ items: ASKED, queued: [{ id: B, text: "b" }] });
+      expect(after).toEqual({ items: ASKED, queued: [learnerQueued(B, "b")] });
     });
   });
 
@@ -202,7 +251,7 @@ describe("applyToConversation", () => {
       "should keep the same conversation on %s",
       (tag) => {
         // Given
-        const before: Conversation = { items: ASKED, queued: [{ id: B, text: "b" }] };
+        const before: Conversation = { items: ASKED, queued: [learnerQueued(B, "b")] };
 
         // When
         const after = applyToConversation(before, { _tag: tag, id: A });
@@ -216,6 +265,10 @@ describe("applyToConversation", () => {
 
 const A = QueuedMessageId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const B = QueuedMessageId.make("1f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+function learnerQueued(id: QueuedMessageId, text: string): Conversation["queued"][number] {
+  return { id, text, from: "learner", lessonFinished: null };
+}
 
 // The items after `event`, for events that touch nothing else.
 function itemsAfter(items: TranscriptDto["items"], event: ConversationEvent) {
