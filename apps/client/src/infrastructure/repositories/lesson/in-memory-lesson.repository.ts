@@ -3,16 +3,26 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import type { Lesson, QuizBlock, QuizReveal } from "../../../domain/entities/lesson.entity";
+import type {
+  FreeformBlock,
+  Lesson,
+  QuizBlock,
+  QuizReveal,
+} from "../../../domain/entities/lesson.entity";
 import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import type { QuizResult } from "../../../domain/entities/quiz-result.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
-import { LessonRepository } from "../../../domain/repositories/lesson.repository";
+import {
+  type AnswerBlockInput,
+  LessonRepository,
+  type RevealSolutionInput,
+} from "../../../domain/repositories/lesson.repository";
 
 /**
- * Each Dojo's lessons as main lists them, its published lessons in full, and what main reveals of
- * each quiz by block id once it is over; a Dojo absent from a map has none.
+ * Each Dojo's lessons as main lists them, its published lessons in full, what main reveals of each
+ * quiz and each freeform block's solution by block id, and every answer saved, in order; a Dojo
+ * absent from a map has none.
  */
 export class InMemoryLessonStore extends Context.Service<
   InMemoryLessonStore,
@@ -20,6 +30,8 @@ export class InMemoryLessonStore extends Context.Service<
     readonly lessons: Ref.Ref<ReadonlyMap<DojoId, ReadonlyArray<LessonSummary>>>;
     readonly published: Ref.Ref<ReadonlyMap<DojoId, ReadonlyArray<Lesson>>>;
     readonly quizKeys: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>>;
+    readonly solutions: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>;
+    readonly saved: Ref.Ref<ReadonlyArray<AnswerBlockInput>>;
   }
 >()("client/infrastructure/repositories/lesson/InMemoryLessonStore") {}
 
@@ -29,6 +41,8 @@ const storeLayer = Layer.effect(
     lessons: Ref.make<ReadonlyMap<DojoId, ReadonlyArray<LessonSummary>>>(new Map()),
     published: Ref.make<ReadonlyMap<DojoId, ReadonlyArray<Lesson>>>(new Map()),
     quizKeys: Ref.make<ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>>(new Map()),
+    solutions: Ref.make<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>(new Map()),
+    saved: Ref.make<ReadonlyArray<AnswerBlockInput>>([]),
   }).pipe(Effect.map(InMemoryLessonStore.of)),
 );
 
@@ -36,6 +50,35 @@ export const layer = Layer.effect(
   LessonRepository,
   Effect.gen(function* () {
     const store = yield* InMemoryLessonStore;
+    const freeformOf = ({ dojoId, number, blockId }: RevealSolutionInput) =>
+      Effect.gen(function* () {
+        const lesson = (yield* Ref.get(store.published))
+          .get(dojoId)
+          ?.find((candidate) => candidate.number === number);
+        const block = lesson?.blocks.find(
+          (candidate): candidate is FreeformBlock =>
+            candidate._tag === "Freeform" && candidate.id === blockId,
+        );
+        if (lesson === undefined || block === undefined)
+          return yield* refused(`No freeform block ${blockId} in lesson ${number}`);
+        return { lesson, block };
+      });
+    const replaceFreeform = ({ dojoId, number }: RevealSolutionInput, answered: FreeformBlock) =>
+      Ref.update(store.published, (published) =>
+        new Map(published).set(
+          dojoId,
+          (published.get(dojoId) ?? []).map((lesson) =>
+            lesson.number === number
+              ? {
+                  ...lesson,
+                  blocks: lesson.blocks.map((block) =>
+                    block._tag === "Freeform" && block.id === answered.id ? answered : block,
+                  ),
+                }
+              : lesson,
+          ),
+        ),
+      );
     return LessonRepository.of({
       list: (dojoId) => Effect.map(Ref.get(store.lessons), (lessons) => lessons.get(dojoId) ?? []),
       get: (dojoId, number) =>
@@ -78,11 +121,29 @@ export const layer = Layer.effect(
           );
           return { correct, attemptsLeft, reveal } satisfies QuizResult;
         }),
+      answerBlock: (input) =>
+        Effect.gen(function* () {
+          const { lesson, block } = yield* freeformOf(input);
+          if (lesson.finished) return yield* refused(`Lesson ${input.number} is finished`);
+          if (block.solution !== null) return yield* refused(`Block ${block.id} is frozen`);
+          yield* replaceFreeform(input, { ...block, answer: input.text });
+          yield* Ref.update(store.saved, (saved) => [...saved, input]);
+        }),
+      revealSolution: (input) =>
+        Effect.gen(function* () {
+          const { lesson, block } = yield* freeformOf(input);
+          const solution = (yield* Ref.get(store.solutions)).get(input.dojoId)?.get(block.id);
+          if (solution === undefined) return yield* refused(`No solution for ${block.id}`);
+          if (lesson.finished) return yield* refused(`Lesson ${input.number} is finished`);
+          if (block.answer.trim() === "") return yield* refused(`Nothing written in ${block.id}`);
+          yield* replaceFreeform(input, { ...block, solution });
+          return solution;
+        }),
     });
   }),
 ).pipe(Layer.provideMerge(storeLayer));
 
-// Main refuses such a pick with a 4xx the adapter doesn't map, so it fails as infrastructure.
+// Main refuses such a pick, answer or reveal with a 4xx the adapter doesn't map, so it fails as infrastructure.
 function refused(reason: string) {
   return Effect.fail(new InfrastructureException({ cause: new Error(reason) }));
 }

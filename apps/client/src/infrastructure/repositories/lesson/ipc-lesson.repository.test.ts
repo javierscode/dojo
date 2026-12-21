@@ -29,9 +29,34 @@ describe("IpcLessonRepository", () => {
   });
 });
 
-// Main's side of the channels, answering with the API's DTOs and keeping each pick.
+// Main's side of the channels, answering with the API's DTOs and keeping each pick and answer.
 function stubMain(main: MainState): Invoke {
   let published = main.published ?? new Map<DojoId, ReadonlyArray<Api.LessonDto>>();
+  const replaceBlock = (
+    dojoId: DojoId,
+    number: number,
+    blockId: string,
+    f: (block: Api.FreeformBlockDto) => Api.FreeformBlockDto,
+  ) => {
+    published = new Map(published).set(
+      dojoId,
+      (published.get(dojoId) ?? []).map((lesson) =>
+        lesson.number === number
+          ? {
+              ...lesson,
+              blocks: lesson.blocks.map((block) =>
+                block._tag === "Freeform" && block.id === blockId ? f(block) : block,
+              ),
+            }
+          : lesson,
+      ),
+    );
+  };
+  const freeformOf = (dojoId: DojoId, number: number, blockId: string) =>
+    published
+      .get(dojoId)
+      ?.find((lesson) => lesson.number === number)
+      ?.blocks.find((block) => block._tag === "Freeform" && block.id === blockId);
   return async (channel, body) => {
     switch (channel) {
       case "lesson.list": {
@@ -85,6 +110,33 @@ function stubMain(main: MainState): Invoke {
           reveal: answered.reveal,
         };
         return { status: 200, body: result };
+      }
+      case "lesson.answerBlock": {
+        const { dojoId, number, blockId, text } = body as Api.AnswerBlockRequestDto;
+        if (freeformOf(dojoId, number, blockId) === undefined)
+          return {
+            status: 400,
+            body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          };
+        replaceBlock(dojoId, number, blockId, (block) => ({ ...block, answer: text }));
+        return { status: 200, body: {} };
+      }
+      case "lesson.revealSolution": {
+        const { dojoId, number, blockId } = body as Api.RevealSolutionRequestDto;
+        const block = freeformOf(dojoId, number, blockId);
+        const solution = main.solutions?.get(dojoId)?.get(blockId);
+        if (block?._tag !== "Freeform" || solution === undefined)
+          return {
+            status: 400,
+            body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          };
+        if (block.answer.trim() === "")
+          return {
+            status: 409,
+            body: { _tag: "NothingWrittenYet" } satisfies Api.NothingWrittenYetErrorDto,
+          };
+        replaceBlock(dojoId, number, blockId, (block) => ({ ...block, solution }));
+        return { status: 200, body: { solution } satisfies Api.SolutionDto };
       }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };

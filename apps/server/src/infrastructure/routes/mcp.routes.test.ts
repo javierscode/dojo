@@ -486,7 +486,8 @@ describe("mcpRoutes", () => {
         yield* seedProgress([
           LessonProgressMother.create({
             sessionId: SESSION,
-            answers: { w1: { picks: [0] }, f1: { text: "s.len()", revealed: false } },
+            answers: { f1: { text: "s.len()", revealed: false } },
+            quizHistory: { w1: { picks: [0], outcome: "got-it" } },
           }),
         ]);
         const client = yield* clientOf(yield* connect(RUST));
@@ -499,7 +500,10 @@ describe("mcpRoutes", () => {
           content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
         });
         expect(yield* progressOf(RUST)).toEqual([
-          LessonProgressMother.create({ sessionId: SESSION, answers: { w1: { picks: [0] } } }),
+          LessonProgressMother.create({
+            sessionId: SESSION,
+            quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+          }),
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
     );

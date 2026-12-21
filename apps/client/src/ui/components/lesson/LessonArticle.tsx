@@ -1,7 +1,9 @@
 import type { DojoId } from "@dojo/api-schema";
 import { BookOpenIcon, ClockIcon, TargetIcon } from "lucide-react";
 import { useEffect } from "react";
+import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
+import { useRevealSolution } from "../../../application/mutations/lesson/use-reveal-solution.mutation";
 import type { Lesson } from "../../../domain/entities/lesson.entity";
 import { ExternalLink } from "../shared/ExternalLink";
 import { LessonBlocks } from "./LessonBlocks";
@@ -21,6 +23,15 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         if (!answerQuiz.isPending)
           answerQuiz.mutate({ dojoId, number: lesson.number, blockId, option });
       };
+  const answerBlock = useAnswerBlock();
+  const revealSolution = useRevealSolution();
+  const answer = lesson.finished
+    ? undefined
+    : (blockId: string, text: string) =>
+        answerBlock.mutate({ dojoId, number: lesson.number, blockId, text });
+  const reveal = lesson.finished
+    ? undefined
+    : (blockId: string) => revealSolution.mutate({ dojoId, number: lesson.number, blockId });
   useQuizKeys(lesson, pick);
   return (
     <article className="mx-auto max-w-[calc(68ch+152px)] px-19 pt-4 pb-32">
@@ -44,7 +55,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
           </ExternalLink>
         </div>
       </header>
-      <LessonBlocks blocks={lesson.blocks} onPick={pick} />
+      <LessonBlocks blocks={lesson.blocks} onPick={pick} onAnswer={answer} onReveal={reveal} />
     </article>
   );
 }

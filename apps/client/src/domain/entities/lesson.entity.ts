@@ -34,12 +34,18 @@ export const QuizBlock = Schema.TaggedStruct("Quiz", {
 });
 export type QuizBlock = typeof QuizBlock.Type;
 
+/**
+ * `answer` is what main holds of the learner's writing, empty until they write; `solution` stays
+ * null until they reveal it, which freezes the answer.
+ */
 export const FreeformBlock = Schema.TaggedStruct("Freeform", {
   id: Schema.String,
   warmup: Schema.Boolean,
   mode: Schema.Literals(["recall", "write", "code"]),
   language: Schema.NullOr(Schema.String),
   prompt: Schema.String,
+  answer: Schema.String,
+  solution: Schema.NullOr(Schema.String),
 });
 export type FreeformBlock = typeof FreeformBlock.Type;
 

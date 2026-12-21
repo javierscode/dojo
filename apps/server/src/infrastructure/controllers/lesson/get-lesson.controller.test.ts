@@ -1,3 +1,4 @@
+import type * as Api from "@dojo/api-schema";
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Ref } from "effect";
@@ -13,6 +14,8 @@ import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-
 import { getLessonController } from "./get-lesson.controller";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+const LEN = "fn len(s: &str) -> usize { s.len() }";
 
 describe("getLessonController", () => {
   describe("given a valid request for a published lesson", () => {
@@ -61,6 +64,8 @@ describe("getLessonController", () => {
                 mode: "code",
                 language: "rust",
                 prompt: "Write a function that takes a `&str` and returns its length.",
+                answer: "",
+                solution: null,
               },
               { _tag: "Custom", id: "order", answer: true },
             ],
@@ -145,6 +150,56 @@ describe("getLessonController", () => {
             ],
           }),
         });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a freeform block answered and not revealed", () => {
+    it.effect("should give the answer without the solution", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [LessonFileMother.create()],
+          [LessonProgressMother.create({ answers: { f1: { text: LEN, revealed: false } } })],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(freeformOf(response)).toEqual({
+          _tag: "Freeform",
+          id: "f1",
+          warmup: false,
+          mode: "code",
+          language: "rust",
+          prompt: "Write a function that takes a `&str` and returns its length.",
+          answer: LEN,
+          solution: null,
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a freeform block whose solution was revealed", () => {
+    it.effect("should give the answer with the solution", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [LessonFileMother.create()],
+          [LessonProgressMother.create({ answers: { f1: { text: LEN, revealed: true } } })],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(freeformOf(response)).toEqual(
+          expect.objectContaining({
+            answer: LEN,
+            solution: "```rust\nfn len(s: &str) -> usize { s.len() }\n```",
+          }),
+        );
       }).pipe(Effect.provide(fakes())),
     );
   });
@@ -277,3 +332,7 @@ const seed = Effect.fn(function* (
     Ref.set(store.progress, new Map([[RUST, progress]])),
   );
 });
+
+function freeformOf(response: { status: number; body: unknown }) {
+  return (response.body as Api.LessonDto).blocks.find((block) => block._tag === "Freeform");
+}

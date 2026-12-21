@@ -2,16 +2,22 @@ import type * as Api from "@dojo/api-schema";
 import { DojoId, LessonNumber, Seq, WebUrl } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
-import type { Lesson, QuizBlock, QuizReveal } from "../domain/entities/lesson.entity";
+import type {
+  FreeformBlock,
+  Lesson,
+  LessonBlock,
+  QuizBlock,
+  QuizReveal,
+} from "../domain/entities/lesson.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
@@ -23,7 +29,10 @@ import * as InMemoryServerEventRepository from "../infrastructure/repositories/s
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import { routeTree } from "../routeTree.gen";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
@@ -86,6 +95,8 @@ const LESSON: Lesson = {
       mode: "code",
       language: "rust",
       prompt: "Write a function that takes a `&str` and returns its length.",
+      answer: "",
+      solution: null,
     },
     { _tag: "Custom", id: "order", answer: true },
     { _tag: "Custom", id: "stack", answer: false },
@@ -151,6 +162,47 @@ const COPIES_KEY: QuizReveal = {
   explanation: null,
 };
 
+const LEN = "fn len(s: &str) -> usize { s.len() }";
+
+const LEN_SOLUTION = `\`\`\`rust\n${LEN}\n\`\`\``;
+
+const F1: FreeformBlock = {
+  _tag: "Freeform",
+  id: "f1",
+  warmup: false,
+  mode: "code",
+  language: "rust",
+  prompt: "Write a function that takes a `&str` and returns its length.",
+  answer: "",
+  solution: null,
+};
+
+const RECALL: FreeformBlock = {
+  _tag: "Freeform",
+  id: "r1",
+  warmup: false,
+  mode: "recall",
+  language: null,
+  prompt: "Name the trait that lets a value be copied.",
+  answer: "",
+  solution: null,
+};
+
+const ESSAY: FreeformBlock = {
+  _tag: "Freeform",
+  id: "e1",
+  warmup: false,
+  mode: "write",
+  language: null,
+  prompt: "Explain when a value moves.",
+  answer: "",
+  solution: null,
+};
+
+function lessonOf(...blocks: ReadonlyArray<LessonBlock>): Lesson {
+  return { ...LESSON, blocks: [LESSON.blocks[0] as LessonBlock, ...blocks] };
+}
+
 function quizLesson(...quizzes: ReadonlyArray<QuizBlock>): Lesson {
   return { ...LESSON, blocks: [LESSON.blocks[0] as Api.LessonBlockDto, ...quizzes] };
 }
@@ -214,7 +266,11 @@ describe("LessonPage", () => {
               { text: "3Borrows it until b drops", disabled: false },
             ],
           },
-          { number: "02", head: "Recall in codeRust", options: [] },
+          {
+            number: "02",
+            head: "Recall in codeRust",
+            options: [{ text: "Show solution", disabled: true }],
+          },
           { number: "03", head: "InteractiveNot answered", options: [] },
         ],
         figure: "Interactive figure",
@@ -456,6 +512,216 @@ describe("LessonPage", () => {
       // Then
       await settle();
       expect(picks()).toEqual({ w1: [0], w2: [] });
+    });
+  });
+
+  describe("given a published code freeform block left empty", () => {
+    it("should lock the solution until the learner writes something", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(F1)));
+
+      // When
+      const panel = await findPanel(0);
+
+      // Then
+      expect(freeformState(panel)).toEqual({
+        head: "Recall in codeRust",
+        answer: "",
+        readOnly: false,
+        reveal: "disabled",
+        hint: "Write something first",
+        solution: null,
+      });
+    });
+
+    it("should save what the learner types once they pause for 500 ms", async () => {
+      // Given
+      const { saved } = renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(F1)));
+      const answer = answerOf(await findPanel(0));
+      // user-event waits on timers the fake clock would hold, so the keys go in as changes.
+      vi.useFakeTimers();
+
+      // When
+      fireEvent.change(answer, { target: { value: "a" } });
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      fireEvent.change(answer, { target: { value: "ab" } });
+      fireEvent.change(answer, { target: { value: "abc" } });
+      await act(() => vi.advanceTimersByTimeAsync(499));
+      const paused = saved();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      await act(() => vi.advanceTimersByTimeAsync(50));
+
+      // Then
+      expect({
+        paused,
+        saved: saved(),
+        head: freeformState(answer.closest("section") as HTMLElement).head,
+      }).toEqual({
+        paused: [],
+        saved: [{ dojoId: RUST, number: 1, blockId: "f1", text: "abc" }],
+        head: "Recall in codeRustSaved",
+      });
+    });
+
+    it("should warn that revealing freezes the answer once the learner writes", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(F1)));
+      const panel = await findPanel(0);
+
+      // When
+      await user.type(answerOf(panel), "fn");
+
+      // Then
+      const { reveal, hint } = freeformState(panel);
+      expect({ reveal, hint }).toEqual({
+        reveal: "enabled",
+        hint: "Revealing the solution freezes your answer",
+      });
+    });
+
+    it("should save what is still unsaved before revealing the solution", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { saved } = renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(F1)));
+      const panel = await findPanel(0);
+      await user.type(answerOf(panel), "abc");
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Show solution" }));
+
+      // Then
+      await waitFor(() => expect(freeformState(panel).solution).toEqual(`Solution${LEN}`));
+      expect({ saved: saved(), state: freeformState(panel) }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "f1", text: "abc" }],
+        state: {
+          head: "Recall in codeRustAnswer frozen",
+          answer: "abc",
+          readOnly: true,
+          reveal: "disabled",
+          hint: "Answer frozen",
+          solution: `Solution${LEN}`,
+        },
+      });
+    });
+
+    it("should indent with 4 spaces at the cursor when the learner presses Tab", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(F1)));
+      const answer = answerOf(await findPanel(0));
+      await user.type(answer, "ab");
+      answer.setSelectionRange(1, 1);
+
+      // When
+      await user.keyboard("{Tab}");
+
+      // Then
+      expect({
+        value: answer.value,
+        caret: answer.selectionStart,
+        focused: document.activeElement === answer,
+      }).toEqual({ value: "a    b", caret: 5, focused: true });
+    });
+  });
+
+  describe("given a published code freeform block with an answer", () => {
+    it("should show the solution and freeze the answer when the learner reveals it", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf({ ...F1, answer: LEN })));
+      const panel = await findPanel(0);
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Show solution" }));
+
+      // Then
+      await waitFor(() =>
+        expect(freeformState(panel)).toEqual({
+          head: "Recall in codeRustAnswer frozen",
+          answer: LEN,
+          readOnly: true,
+          reveal: "disabled",
+          hint: "Answer frozen",
+          solution: `Solution${LEN}`,
+        }),
+      );
+    });
+
+    it("should say it is saved and that revealing freezes it", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf({ ...F1, answer: LEN })));
+
+      // When
+      const panel = await findPanel(0);
+
+      // Then
+      expect(freeformState(panel)).toEqual({
+        head: "Recall in codeRustSaved",
+        answer: LEN,
+        readOnly: false,
+        reveal: "enabled",
+        hint: "Revealing the solution freezes your answer",
+        solution: null,
+      });
+    });
+  });
+
+  describe("given a published freeform block whose solution was revealed", () => {
+    it("should show it as it was left", async () => {
+      // Given
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...F1, answer: LEN, solution: LEN_SOLUTION })),
+      );
+
+      // When
+      const panel = await findPanel(0);
+
+      // Then
+      expect(freeformState(panel)).toEqual({
+        head: "Recall in codeRustAnswer frozen",
+        answer: LEN,
+        readOnly: true,
+        reveal: "disabled",
+        hint: "Answer frozen",
+        solution: `Solution${LEN}`,
+      });
+    });
+  });
+
+  describe("given a published freeform block of each mode", () => {
+    it("should give recall a field, write a text area and code a highlighted editor", async () => {
+      // Given
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf(RECALL, ESSAY, { ...F1, answer: "fn main() {}" })),
+      );
+
+      // When
+      const panels = await Promise.all([findPanel(0), findPanel(1), findPanel(2)]);
+
+      // Then
+      const code = panels[2] as HTMLElement;
+      await waitFor(
+        () =>
+          expect(code.querySelector('[data-slot="code-editor"] pre.shiki')?.textContent).toEqual(
+            "fn main() {}\n",
+          ),
+        { timeout: 3000 },
+      );
+      expect(
+        panels.map((panel) => ({
+          head: panel.querySelector('[data-slot="practice-panel-head"]')?.textContent,
+          control: answerOf(panel).tagName,
+          overHighlight:
+            answerOf(panel).closest('[data-slot="code-editor"]')?.querySelector("pre") != null,
+        })),
+      ).toEqual([
+        { head: "Recall", control: "INPUT", overHighlight: false },
+        { head: "Write", control: "TEXTAREA", overHighlight: false },
+        { head: "Recall in codeRustSaved", control: "TEXTAREA", overHighlight: true },
+      ]);
     });
   });
 
@@ -713,6 +979,7 @@ function answerable(lesson: Lesson) {
       ["w1", MOVES_KEY],
       ["w2", COPIES_KEY],
     ]),
+    solutions: new Map([["f1", LEN_SOLUTION]]),
   };
 }
 
@@ -739,6 +1006,33 @@ function quizState(quiz: HTMLElement) {
   };
 }
 
+async function findPanel(index: number) {
+  await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" });
+  const panels = screen
+    .getAllByRole("region")
+    .filter((panel) => panel.getAttribute("data-slot") === "practice-panel");
+  return panels[index] as HTMLElement;
+}
+
+function answerOf(panel: HTMLElement) {
+  return within(panel).getByRole("textbox", { name: "Your answer" }) as
+    | HTMLInputElement
+    | HTMLTextAreaElement;
+}
+
+function freeformState(panel: HTMLElement) {
+  const answer = answerOf(panel);
+  const reveal = within(panel).getByRole("button", { name: "Show solution" }) as HTMLButtonElement;
+  return {
+    head: panel.querySelector('[data-slot="practice-panel-head"]')?.textContent,
+    answer: answer.value,
+    readOnly: answer.readOnly,
+    reveal: reveal.disabled ? "disabled" : "enabled",
+    hint: panel.querySelector('[data-slot="freeform-hint"]')?.textContent,
+    solution: panel.querySelector('[data-slot="freeform-solution"]')?.textContent ?? null,
+  };
+}
+
 // Lets a pick that shouldn't happen have its chance to reach the fake.
 function settle() {
   return act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -762,6 +1056,7 @@ function renderAt(
     lessons: ReadonlyArray<LessonSummary>;
     published?: ReadonlyArray<Lesson>;
     quizKeys?: ReadonlyMap<string, QuizReveal>;
+    solutions?: ReadonlyMap<string, string>;
   },
 ) {
   const runtime = ManagedRuntime.make(
@@ -826,6 +1121,15 @@ function renderAt(
       Ref.set(store.quizKeys, new Map([[RUST, main.quizKeys ?? new Map()]])),
     ),
   );
+  runtime.runSync(
+    InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
+      Ref.set(store.solutions, new Map([[RUST, main.solutions ?? new Map()]])),
+    ),
+  );
+  const saved = () =>
+    runtime.runSync(
+      InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.saved)),
+    );
   const picks = () =>
     Object.fromEntries(
       (
@@ -849,6 +1153,7 @@ function renderAt(
     setPublished,
     setPhase,
     picks,
+    saved,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
   };
 }

@@ -17,6 +17,22 @@ export const AnswerQuizInput = Schema.Struct({
 });
 export type AnswerQuizInput = typeof AnswerQuizInput.Type;
 
+/** What the learner has written so far in a freeform block, replacing what it held. */
+export const AnswerBlockInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+  text: Schema.String,
+});
+export type AnswerBlockInput = typeof AnswerBlockInput.Type;
+
+export const RevealSolutionInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+});
+export type RevealSolutionInput = typeof RevealSolutionInput.Type;
+
 /** The Dojo's lessons, as main reads them. */
 export class LessonRepository extends Context.Service<
   LessonRepository,
@@ -34,5 +50,10 @@ export class LessonRepository extends Context.Service<
     readonly answerQuiz: (
       input: AnswerQuizInput,
     ) => Effect.Effect<QuizResult, InfrastructureException>;
+    readonly answerBlock: (input: AnswerBlockInput) => Effect.Effect<void, InfrastructureException>;
+    /** The block's solution, in Markdown; main freezes its answer. */
+    readonly revealSolution: (
+      input: RevealSolutionInput,
+    ) => Effect.Effect<string, InfrastructureException>;
   }
 >()("client/domain/repositories/LessonRepository") {}

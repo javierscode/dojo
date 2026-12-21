@@ -4,9 +4,9 @@ import type { Block, QuizReveal } from "../entities/block.entity";
 import type { LessonProgress } from "../entities/lesson-progress.entity";
 
 /**
- * A block as the learner may see it: no option says whether it is correct, and no explanation,
- * solution or custom HTML goes out, until `progress` says the quiz is over. A draft has no
- * progress.
+ * A block as the learner may see it: no option says whether it is correct and no explanation
+ * goes out until `progress` says the quiz is over, no solution until the learner revealed it, and
+ * no custom HTML. A draft has no progress.
  */
 export function blockView(block: Block, progress: LessonProgress | null): Api.LessonBlockDto {
   switch (block._tag) {
@@ -27,7 +27,8 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
         reveal: attempts?.outcome == null ? null : quizRevealDto(block.reveal()),
       };
     }
-    case "FreeformBlock":
+    case "FreeformBlock": {
+      const answer = progress?.answers[block.id];
       return {
         _tag: "Freeform",
         id: block.id,
@@ -35,7 +36,10 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
         mode: block.mode,
         language: Option.getOrNull(block.language),
         prompt: block.prompt,
+        answer: answer?.text ?? "",
+        solution: answer?.revealed === true ? block.shownSolution() : null,
       };
+    }
     case "CustomBlock":
       return { _tag: "Custom", id: block.id, answer: block.answer };
   }

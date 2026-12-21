@@ -1,7 +1,9 @@
 import { LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
+import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
+import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
 import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
 import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
 import { BlockId } from "../value-objects/block-id.vo";
@@ -9,6 +11,9 @@ import { QuizBlock } from "./block.entity";
 import * as LessonProgressMother from "./lesson-progress.mother";
 
 const W1 = BlockId.make("w1");
+const F1 = BlockId.make("f1");
+
+const LEN = "fn len(s: &str) -> usize { s.len() }";
 
 const MOVES = new QuizBlock({
   id: W1,
@@ -46,19 +51,25 @@ describe("LessonProgress", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          answers: { w1: { picks: [0] }, f1: { text: "s.len()" } },
+          answers: {
+            f1: { text: "s.len()", revealed: false },
+            f2: { text: "Moves", revealed: true },
+          },
           uiState: { w1: { open: true }, order: { tab: 2 } },
           quizHistory: { w1: { picks: [0], outcome: "got-it" } },
         });
 
         // When
-        const republished = yield* progress.republish("ownership-and-borrowing", new Set(["w1"]));
+        const republished = yield* progress.republish(
+          "ownership-and-borrowing",
+          new Set(["w1", "f1"]),
+        );
 
         // Then
         expect(republished).toEqual(
           LessonProgressMother.create({
             slug: "ownership-and-borrowing",
-            answers: { w1: { picks: [0] } },
+            answers: { f1: { text: "s.len()", revealed: false } },
             uiState: { w1: { open: true } },
             quizHistory: { w1: { picks: [0], outcome: "got-it" } },
           }),
@@ -179,7 +190,150 @@ describe("LessonProgress", () => {
     );
   });
 
+  describe("given an untouched freeform block", () => {
+    it.effect("should save what the learner wrote", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create();
+
+        // When
+        const answered = yield* progress.answer(F1, LEN);
+
+        // Then
+        expect(answered).toEqual(
+          LessonProgressMother.create({ answers: { f1: { text: LEN, revealed: false } } }),
+        );
+      }),
+    );
+
+    it.effect("should fail to reveal its solution", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create();
+
+        // When
+        const error = yield* Effect.flip(progress.revealSolution(F1));
+
+        // Then
+        expect(error).toEqual(new NothingWrittenYetException({ blockId: F1 }));
+      }),
+    );
+  });
+
+  describe("given a freeform block holding only blank space", () => {
+    it.effect("should fail to reveal its solution", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          answers: { f1: { text: "  \n ", revealed: false } },
+        });
+
+        // When
+        const error = yield* Effect.flip(progress.revealSolution(F1));
+
+        // Then
+        expect(error).toEqual(new NothingWrittenYetException({ blockId: F1 }));
+      }),
+    );
+  });
+
+  describe("given a freeform block with an answer", () => {
+    it.effect("should replace it with what the learner wrote since", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          answers: { f1: { text: "fn len", revealed: false } },
+        });
+
+        // When
+        const answered = yield* progress.answer(F1, LEN);
+
+        // Then
+        expect(answered).toEqual(
+          LessonProgressMother.create({ answers: { f1: { text: LEN, revealed: false } } }),
+        );
+      }),
+    );
+
+    it.effect("should reveal its solution, freezing the answer", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          answers: { f1: { text: LEN, revealed: false } },
+        });
+
+        // When
+        const revealed = yield* progress.revealSolution(F1);
+
+        // Then
+        expect(revealed).toEqual(
+          LessonProgressMother.create({ answers: { f1: { text: LEN, revealed: true } } }),
+        );
+      }),
+    );
+  });
+
+  describe("given a freeform block whose solution was revealed", () => {
+    it.effect("should fail to change its answer", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          answers: { f1: { text: LEN, revealed: true } },
+        });
+
+        // When
+        const error = yield* Effect.flip(progress.answer(F1, "s.len()"));
+
+        // Then
+        expect(error).toEqual(new AnswerFrozenException({ blockId: F1 }));
+      }),
+    );
+
+    it.effect("should reveal it again, changing nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          answers: { f1: { text: LEN, revealed: true } },
+        });
+
+        // When
+        const revealed = yield* progress.revealSolution(F1);
+
+        // Then
+        expect(revealed).toEqual(progress);
+      }),
+    );
+  });
+
   describe("given a finished lesson", () => {
+    it.effect("should fail to save an answer", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({ finished: true });
+
+        // When
+        const error = yield* Effect.flip(progress.answer(F1, LEN));
+
+        // Then
+        expect(error).toEqual(new LessonFinishedException({ number: LessonNumber.make(1) }));
+      }),
+    );
+
+    it.effect("should fail to reveal a solution", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({
+          finished: true,
+          answers: { f1: { text: LEN, revealed: false } },
+        });
+
+        // When
+        const error = yield* Effect.flip(progress.revealSolution(F1));
+
+        // Then
+        expect(error).toEqual(new LessonFinishedException({ number: LessonNumber.make(1) }));
+      }),
+    );
     it.effect("should fail to record a pick", () =>
       Effect.gen(function* () {
         // Given

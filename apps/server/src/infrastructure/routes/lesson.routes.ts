@@ -3,9 +3,11 @@ import type { DojoRepository } from "../../domain/repositories/dojo.repository";
 import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
 import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
+import { answerBlockController } from "../controllers/lesson/answer-block.controller";
 import { answerQuizController } from "../controllers/lesson/answer-quiz.controller";
 import { getLessonController } from "../controllers/lesson/get-lesson.controller";
 import { listLessonsController } from "../controllers/lesson/list-lessons.controller";
+import { revealSolutionController } from "../controllers/lesson/reveal-solution.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerLessonRoutes = (
@@ -18,4 +20,10 @@ export const registerLessonRoutes = (
   registry.register("lesson.list", (body) => runtime.runPromise(listLessonsController(body)));
   registry.register("lesson.get", (body) => runtime.runPromise(getLessonController(body)));
   registry.register("lesson.answerQuiz", (body) => runtime.runPromise(answerQuizController(body)));
+  registry.register("lesson.answerBlock", (body) =>
+    runtime.runPromise(answerBlockController(body)),
+  );
+  registry.register("lesson.revealSolution", (body) =>
+    runtime.runPromise(revealSolutionController(body)),
+  );
 };

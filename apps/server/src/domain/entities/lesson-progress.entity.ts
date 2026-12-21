@@ -1,6 +1,8 @@
 import { LessonNumber } from "@dojo/api-schema";
 import { Effect, Option, Record, Schema } from "effect";
+import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
 import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
+import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
 import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
 import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
 import type { BlockId } from "../value-objects/block-id.vo";
@@ -9,6 +11,10 @@ import type { QuizBlock, QuizReveal } from "./block.entity";
 
 // Keyed by block id; a key whose block is gone is dropped on republish.
 const ByBlock = Schema.Record(Schema.String, Schema.Unknown);
+
+/** What the learner wrote in a freeform block, frozen once they revealed its solution. */
+export const FreeformAnswer = Schema.Struct({ text: Schema.String, revealed: Schema.Boolean });
+export type FreeformAnswer = typeof FreeformAnswer.Type;
 
 /** Every option the learner picked, from 0, and how the quiz ended once it has. */
 export const QuizAttempts = Schema.Struct({
@@ -36,7 +42,7 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
   sessionId: SessionId,
   published: Schema.Boolean,
   finished: Schema.Boolean,
-  answers: ByBlock,
+  answers: Schema.Record(Schema.String, FreeformAnswer),
   uiState: ByBlock,
   quizHistory: Schema.Record(Schema.String, QuizAttempts),
   feedback: Schema.Option(Schema.Unknown),
@@ -104,5 +110,38 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
         reveal: outcome === null ? Option.none() : Option.some(quiz.reveal()),
       },
     });
+  }
+
+  /** Replaces what the learner wrote in the freeform block `blockId`. */
+  answer(
+    blockId: BlockId,
+    text: string,
+  ): Effect.Effect<LessonProgress, AnswerFrozenException | LessonFinishedException> {
+    if (this.finished) return Effect.fail(new LessonFinishedException({ number: this.number }));
+    if (this.answers[blockId]?.revealed === true)
+      return Effect.fail(new AnswerFrozenException({ blockId }));
+    return Effect.succeed(
+      new LessonProgress({
+        ...this,
+        answers: { ...this.answers, [blockId]: { text, revealed: false } },
+      }),
+    );
+  }
+
+  /** Reveals the freeform block's solution, which freezes its answer. */
+  revealSolution(
+    blockId: BlockId,
+  ): Effect.Effect<LessonProgress, NothingWrittenYetException | LessonFinishedException> {
+    if (this.finished) return Effect.fail(new LessonFinishedException({ number: this.number }));
+    const answer = this.answers[blockId];
+    if (answer === undefined || answer.text.trim() === "")
+      return Effect.fail(new NothingWrittenYetException({ blockId }));
+    if (answer.revealed) return Effect.succeed(this);
+    return Effect.succeed(
+      new LessonProgress({
+        ...this,
+        answers: { ...this.answers, [blockId]: { ...answer, revealed: true } },
+      }),
+    );
   }
 }

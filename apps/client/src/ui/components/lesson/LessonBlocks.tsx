@@ -11,10 +11,19 @@ export type LessonBlocksProps = {
   drafting?: boolean;
   /** Picks a quiz's option, from 0; without it, no quiz can be answered. */
   onPick?: ((blockId: string, option: number) => void) | undefined;
+  /** Saves a freeform block's answer; without it, no freeform block can be written in. */
+  onAnswer?: ((blockId: string, text: string) => void) | undefined;
+  onReveal?: ((blockId: string) => void) | undefined;
 };
 
 /** A lesson's blocks in order, the practice ones numbered. */
-export function LessonBlocks({ blocks, drafting = false, onPick }: LessonBlocksProps) {
+export function LessonBlocks({
+  blocks,
+  drafting = false,
+  onPick,
+  onAnswer,
+  onReveal,
+}: LessonBlocksProps) {
   const numbers = practiceNumbers(blocks);
   // A lesson's blocks keep their order while it is open, so their place is their identity.
   return blocks.map((block, index) =>
@@ -27,7 +36,14 @@ export function LessonBlocks({ blocks, drafting = false, onPick }: LessonBlocksP
         <Block block={block} number={numbers[index] ?? null} />
       </div>
     ) : (
-      <Block key={index} block={block} number={numbers[index] ?? null} onPick={onPick} />
+      <Block
+        key={index}
+        block={block}
+        number={numbers[index] ?? null}
+        onPick={onPick}
+        onAnswer={onAnswer}
+        onReveal={onReveal}
+      />
     ),
   );
 }
@@ -36,11 +52,12 @@ function Block({
   block,
   number,
   onPick,
+  onAnswer,
+  onReveal,
 }: {
   block: LessonBlock;
   number: number | null;
-  onPick?: ((blockId: string, option: number) => void) | undefined;
-}) {
+} & Pick<LessonBlocksProps, "onPick" | "onAnswer" | "onReveal">) {
   switch (block._tag) {
     case "Prose":
       return <ProseBlock block={block} />;
@@ -55,7 +72,16 @@ function Block({
         />
       );
     case "Freeform":
-      return <FreeformBlock block={block} number={number ?? 0} />;
+      return (
+        <FreeformBlock
+          // What the learner is typing belongs to this block, wherever a republish moves it.
+          key={block.id}
+          block={block}
+          number={number ?? 0}
+          onAnswer={onAnswer === undefined ? undefined : (text) => onAnswer(block.id, text)}
+          onReveal={onReveal === undefined ? undefined : () => onReveal(block.id)}
+        />
+      );
     case "Custom":
       return <CustomBlockShell block={block} number={number} />;
   }

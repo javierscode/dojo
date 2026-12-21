@@ -44,6 +44,20 @@ export const layer = (invoke: Invoke) =>
               : Effect.fail(unexpected(response)),
           ),
         ),
+      answerBlock: (input) =>
+        send(invoke, "lesson.answerBlock", input satisfies Api.AnswerBlockRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
+      revealSolution: (input) =>
+        send(invoke, "lesson.revealSolution", input satisfies Api.RevealSolutionRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? Effect.map(decode(Api.SolutionDto, response.body), (body) => body.solution)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );
 

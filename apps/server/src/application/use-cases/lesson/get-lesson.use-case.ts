@@ -1,5 +1,6 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
+import type { FreeformBlock } from "../../../domain/entities/block.entity";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
@@ -8,6 +9,7 @@ import { ReferenceRepository } from "../../../domain/repositories/reference.repo
 import { type ParsedLesson, parse } from "../../../domain/services/lesson-parser.service";
 import { lessonFileName } from "../../../domain/services/lesson-path.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+import { FreeformBlockNotFoundException } from "../../exceptions/lesson/freeform-block-not-found.exception";
 import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
 import { LessonUnreadableException } from "../../exceptions/lesson/lesson-unreadable.exception";
 
@@ -48,6 +50,22 @@ export const readPublishedLesson = Effect.fn("readPublishedLesson")(function* (
     lesson: result.value,
     progress: progress.value,
   } satisfies LessonReading;
+});
+
+/** The published lesson's freeform block that `request` names. */
+export const findFreeform = Effect.fn("findFreeform")(function* (request: {
+  readonly dojoId: DojoId;
+  readonly number: LessonNumber;
+  readonly blockId: string;
+}) {
+  const { lesson } = yield* readPublishedLesson(request);
+  const block = lesson.blocks.find(
+    (candidate): candidate is FreeformBlock =>
+      candidate._tag === "FreeformBlock" && candidate.id === request.blockId,
+  );
+  if (block === undefined)
+    return yield* new FreeformBlockNotFoundException({ blockId: request.blockId });
+  return block;
 });
 
 /** A published lesson with its progress, for the learner to read and answer. */

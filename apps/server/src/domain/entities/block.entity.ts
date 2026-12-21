@@ -68,7 +68,12 @@ export class FreeformBlock extends Schema.TaggedClass<
   language: Schema.Option(Schema.String),
   prompt: Schema.NonEmptyString,
   solution: Schema.NonEmptyString,
-}) {}
+}) {
+  /** The solution as the learner reads it, without the newline a YAML block scalar ends with. */
+  shownSolution(): string {
+    return this.solution.trimEnd();
+  }
+}
 
 /** Agent-written HTML; `answer` makes it a practice panel that records an answer. */
 export class CustomBlock extends Schema.TaggedClass<

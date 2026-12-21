@@ -9,12 +9,13 @@ import { LessonRepository } from "../../../domain/repositories/lesson.repository
 
 /**
  * Each Dojo's lessons as main lists them, its published lessons in full, and what main reveals of
- * each quiz by block id once it is over.
+ * each quiz once it is over and of each freeform block once asked, by block id.
  */
 export type MainState = {
   lessons?: ReadonlyMap<DojoId, ReadonlyArray<LessonSummary>>;
   published?: ReadonlyMap<DojoId, ReadonlyArray<Lesson>>;
   quizKeys?: ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>;
+  solutions?: ReadonlyMap<DojoId, ReadonlyMap<string, string>>;
 };
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -59,6 +60,8 @@ const OWNERSHIP: Lesson = {
       mode: "code",
       language: "rust",
       prompt: "Write `len`.",
+      answer: "",
+      solution: null,
     },
     { _tag: "Custom", id: "order", answer: true },
   ],
@@ -70,9 +73,31 @@ const MOVES: QuizReveal = {
   explanation: null,
 };
 
+const LEN = "fn len(s: &str) -> usize { s.len() }";
+
+const SOLUTION = `\`\`\`rust\n${LEN}\n\`\`\``;
+
 const ANSWERABLE: MainState = {
   published: new Map([[RUST, [OWNERSHIP]]]),
   quizKeys: new Map([[RUST, new Map([["w1", MOVES]])]]),
+  solutions: new Map([[RUST, new Map([["f1", SOLUTION]])]]),
+};
+
+const ANSWERED: MainState = {
+  ...ANSWERABLE,
+  published: new Map([
+    [
+      RUST,
+      [
+        {
+          ...OWNERSHIP,
+          blocks: OWNERSHIP.blocks.map((block) =>
+            block._tag === "Freeform" ? { ...block, answer: LEN } : block,
+          ),
+        },
+      ],
+    ],
+  ]),
 };
 
 export const lessonRepositoryConformance = (
@@ -204,8 +229,73 @@ export const lessonRepositoryConformance = (
         }).pipe(Effect.provide(layer(ANSWERABLE))),
       );
     });
+    describe("given an untouched freeform block", () => {
+      it.effect("should save an answer and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.answerBlock({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "f1",
+            text: LEN,
+          });
+
+          // Then
+          expect(freeformOf(yield* lessons.get(RUST, LessonNumber.make(1)))).toEqual(
+            expect.objectContaining({ answer: LEN, solution: null }),
+          );
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+
+      it.effect("should fail to reveal its solution", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(
+            lessons.revealSolution({ dojoId: RUST, number: LessonNumber.make(1), blockId: "f1" }),
+          );
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
+
+    describe("given an answered freeform block", () => {
+      it.effect("should reveal its solution and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const solution = yield* lessons.revealSolution({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "f1",
+          });
+
+          // Then
+          expect({
+            solution,
+            block: freeformOf(yield* lessons.get(RUST, LessonNumber.make(1))),
+          }).toEqual({
+            solution: SOLUTION,
+            block: expect.objectContaining({ answer: LEN, solution: SOLUTION }),
+          });
+        }).pipe(Effect.provide(layer(ANSWERED))),
+      );
+    });
   });
 };
+
+function freeformOf(lesson: Lesson) {
+  return lesson.blocks.find((block) => block._tag === "Freeform");
+}
 
 function quizOf(lesson: Lesson) {
   return lesson.blocks.find((block) => block._tag === "Quiz");
