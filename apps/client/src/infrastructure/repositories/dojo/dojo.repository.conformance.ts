@@ -13,6 +13,7 @@ const RUST = new Dojo({
   name: "Rust para firmware",
   phase: "planning",
   turn: "learner",
+  missionSaved: true,
 });
 
 const BREAD = new Dojo({

@@ -87,6 +87,8 @@ const DojoFile = Schema.fromJsonString(
     model: Schema.NullOr(ModelId),
     effort: Schema.NullOr(Effort),
     archived: Schema.Boolean,
+    // Added within version 1, so a dojo.json written before it reads as not saved yet.
+    missionSaved: Schema.optionalKey(Schema.Boolean),
   }),
   { space: 2 },
 );
@@ -112,6 +114,7 @@ function toDojo(id: DojoId, file: DojoFile): Dojo {
     createdAt: file.createdAt,
     model: Option.fromNullOr(file.model),
     effort: Option.fromNullOr(file.effort),
+    missionSaved: file.missionSaved ?? false,
   });
 }
 
@@ -130,6 +133,7 @@ function toFile(dojo: Dojo): DojoFile {
     model: Option.getOrNull(dojo.model),
     effort: Option.getOrNull(dojo.effort),
     archived: false,
+    missionSaved: dojo.missionSaved,
   };
 }
 

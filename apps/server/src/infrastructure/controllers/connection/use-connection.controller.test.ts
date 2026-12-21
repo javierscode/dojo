@@ -9,6 +9,7 @@ import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
@@ -187,7 +188,7 @@ describe("useConnectionController", () => {
         const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
         yield* useConnectionController({ method: "api-key" });
@@ -221,7 +222,7 @@ describe("useConnectionController", () => {
         yield* useConnectionController({ method: "api-key" });
         const closedOnSwitch = yield* closedSessions();
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
         const closedAfterTurn = yield* settledClosedSessions([true]);
         yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
 
@@ -253,7 +254,7 @@ describe("useConnectionController", () => {
         // When
         yield* useConnectionController({ method: "api-key" });
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(6);
+        yield* InMemoryClientEventRepository.awaitPublished(6);
 
         // Then
         expect(
@@ -298,7 +299,7 @@ describe("useConnectionController", () => {
 
         // When
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(5);
+        yield* InMemoryClientEventRepository.awaitPublished(5);
 
         // Then
         const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
@@ -328,7 +329,7 @@ describe("useConnectionController", () => {
         const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
         yield* useConnectionController({ method: "api-key" });
         yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
 
@@ -340,7 +341,7 @@ describe("useConnectionController", () => {
           { _tag: "SessionStarted", nativeId: SessionNativeId.make("n3") },
           { _tag: "TurnEnded", reason: "completed" },
         ]);
-        yield* publishedOnce(7);
+        yield* InMemoryClientEventRepository.awaitPublished(7);
 
         // Then
         expect(
@@ -405,6 +406,7 @@ describe("useConnectionController", () => {
                 InMemoryConnectionRepository.layer,
                 InMemoryClientEventRepository.layer,
                 InMemoryLearningRecordRepository.layer,
+                InMemoryMissionRepository.layer,
               ),
             ),
           ),
@@ -424,6 +426,7 @@ function fakes() {
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -439,6 +442,7 @@ function unreadableFakes() {
         InMemoryConnectionRepository.layerUnreadable,
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -460,7 +464,7 @@ const dojoOnTheLoginWhoseTutorWorks = Effect.fn(function* () {
   yield* Ref.set(provider.answers["api-key"], "passed");
   yield* provider.script(OPEN_TURN);
   const response = yield* createDojoController({ topic: "Rust para firmware" });
-  yield* publishedOnce(2);
+  yield* InMemoryClientEventRepository.awaitPublished(2);
   return DojoId.make((response.body as DojoDto).id);
 });
 
@@ -495,15 +499,6 @@ const settledClosedSessions = Effect.fn(function* (expected: ReadonlyArray<boole
     yield* Effect.yieldNow;
   }
   return yield* closedSessions();
-});
-
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
 });
 
 // toEqual sees nothing inside a Redacted, so keys are compared in clear.

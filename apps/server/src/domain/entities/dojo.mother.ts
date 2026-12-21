@@ -10,6 +10,7 @@ export function create(overrides: Partial<ConstructorParameters<typeof Dojo>[0]>
     createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
     model: Option.none(),
     effort: Option.none(),
+    missionSaved: false,
     ...overrides,
   });
 }

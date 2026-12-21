@@ -33,6 +33,7 @@ describe("dojoRoutes", () => {
           turn: "tutor",
           model: null,
           effort: null,
+          missionSaved: false,
         },
       });
     });

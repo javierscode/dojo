@@ -1,3 +1,5 @@
+import { WebUrl } from "@dojo/api-schema";
+import { Schema } from "effect";
 import type { ListItem } from "mdast";
 import {
   type ContractIssue,
@@ -23,9 +25,11 @@ export interface ResourceEntry {
   readonly note: string;
 }
 
+/** `peopleToAskNote` is what "People to ask" says outside its list, as Markdown; empty if nothing. */
 export interface ResourcesContent {
   readonly toLearnFrom: ReadonlyArray<ResourceEntry>;
   readonly peopleToAsk: ReadonlyArray<ResourceEntry>;
+  readonly peopleToAskNote: string;
   readonly stillMissing: string;
 }
 
@@ -75,11 +79,17 @@ export const resourcesContract = (text: string): ContractResult<ResourcesContent
           line: lineOf(item),
           message: 'Each resource starts with its link: "- [Title](https://…): why it is here."',
         });
+      else if (!isWebUrl(entry.url))
+        issues.push({
+          line: lineOf(item),
+          message: "Each resource links to a web page (http or https).",
+        });
       return entry === undefined ? [] : [{ item, entry }];
     });
   };
   const toLearnFrom = resources(TO_LEARN_FROM, true);
   const peopleToAsk = resources(PEOPLE_TO_ASK, false);
+  const peopleToAskNote = noteOf(text, checked.found.get(PEOPLE_TO_ASK));
   const learnFromSection = checked.found.get(TO_LEARN_FROM);
   if (learnFromSection !== undefined)
     issues.push(...primaryIssues(learnFromSection, [...toLearnFrom, ...peopleToAsk]));
@@ -95,9 +105,22 @@ export const resourcesContract = (text: string): ContractResult<ResourcesContent
   return verdict(issues, () => ({
     toLearnFrom: toLearnFrom.map(({ entry }) => entry),
     peopleToAsk: peopleToAsk.map(({ entry }) => entry),
+    peopleToAskNote,
     stillMissing,
   }));
 };
+
+const isWebUrl = Schema.is(WebUrl);
+
+// Each block outside the section's lists, in order, as the tutor wrote it.
+function noteOf(text: string, section: Section | undefined): string {
+  if (section === undefined) return "";
+  return section.nodes
+    .filter((node) => node.type !== "list")
+    .map((node) => sourceOf(text, [node]))
+    .filter((block) => block !== "")
+    .join("\n\n");
+}
 
 // With none marked the issue sits on "## To learn from"; past the first, on each extra one.
 function primaryIssues(

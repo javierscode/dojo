@@ -11,4 +11,6 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   model: Schema.NullOr(ModelId).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   /** Null is Default: the model uses its own level. */
   effort: Schema.NullOr(Effort).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  /** Once the tutor saved a valid mission, the interview stays aside, whatever it writes since. */
+  missionSaved: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
 }) {}

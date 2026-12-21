@@ -5,10 +5,11 @@ import {
   Context,
   Effect,
   Layer,
-  type Option,
+  Option,
   Queue,
   Ref,
   Stream,
+  SubscriptionRef,
 } from "effect";
 import type { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
@@ -45,6 +46,13 @@ export class InMemoryProviderStore extends Context.Service<
     readonly models: Ref.Ref<ReadonlyArray<ModelInfo>>;
     /** One entry per opened session, in the order they opened. */
     readonly sessions: Effect.Effect<ReadonlyArray<InMemorySession>>;
+    /**
+     * Waits until the sessions are as `reached` asks, and gives them: the supervisor works on
+     * fibers of its own, and the test clock never moves.
+     */
+    readonly awaitSessions: (
+      reached: (sessions: ReadonlyArray<InMemorySession>) => boolean,
+    ) => Effect.Effect<ReadonlyArray<InMemorySession>>;
     /** Queues the events the next session to open will emit. */
     readonly script: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
     /** Has the last session opened emit these events now. */
@@ -61,13 +69,14 @@ interface StoreState {
   readonly outlets: ReadonlyArray<Queue.Queue<ProviderEvent, Cause.Done>>;
 }
 
-class InMemoryProviderState extends Context.Service<InMemoryProviderState, Ref.Ref<StoreState>>()(
-  "server/infrastructure/repositories/provider/InMemoryProviderState",
-) {}
+class InMemoryProviderState extends Context.Service<
+  InMemoryProviderState,
+  SubscriptionRef.SubscriptionRef<StoreState>
+>()("server/infrastructure/repositories/provider/InMemoryProviderState") {}
 
 const stateLayer = Layer.effect(
   InMemoryProviderState,
-  Ref.make<StoreState>({ scripts: [], sessions: [], outlets: [] }),
+  SubscriptionRef.make<StoreState>({ scripts: [], sessions: [], outlets: [] }),
 );
 
 const storeLayer = Layer.effect(
@@ -81,15 +90,25 @@ const storeLayer = Layer.effect(
         "claude-code": yield* Ref.make<ConnectionCheck>("passed"),
       },
       models: yield* Ref.make<ReadonlyArray<ModelInfo>>([]),
-      sessions: Effect.map(Ref.get(state), (current) => current.sessions),
+      sessions: Effect.map(SubscriptionRef.get(state), (current) => current.sessions),
+      awaitSessions: (reached) =>
+        SubscriptionRef.changes(state).pipe(
+          Stream.map((current) => current.sessions),
+          Stream.filter(reached),
+          Stream.runHead,
+          Effect.map(Option.getOrElse((): ReadonlyArray<InMemorySession> => [])),
+        ),
       script: (events) =>
-        Ref.update(state, (current) => ({ ...current, scripts: [...current.scripts, events] })),
+        SubscriptionRef.update(state, (current) => ({
+          ...current,
+          scripts: [...current.scripts, events],
+        })),
       emit: (events) =>
-        Effect.flatMap(Ref.get(state), (current) => {
+        Effect.flatMap(SubscriptionRef.get(state), (current) => {
           const outlet = current.outlets.at(-1);
           return outlet === undefined ? Effect.void : Queue.offerAll(outlet, events);
         }),
-      end: Effect.flatMap(Ref.get(state), (current) => {
+      end: Effect.flatMap(SubscriptionRef.get(state), (current) => {
         const outlet = current.outlets.at(-1);
         return outlet === undefined ? Effect.void : Queue.end(outlet).pipe(Effect.asVoid);
       }),
@@ -98,10 +117,10 @@ const storeLayer = Layer.effect(
 );
 
 // The stream stays open after its script, as a live session does until its scope closes.
-const open = (state: Ref.Ref<StoreState>, spec: SessionSpec) =>
+const open = (state: SubscriptionRef.SubscriptionRef<StoreState>, spec: SessionSpec) =>
   Effect.gen(function* () {
     const outlet = yield* Queue.unbounded<ProviderEvent, Cause.Done>();
-    const { index, script } = yield* Ref.modify(state, (current) => {
+    const { index, script } = yield* SubscriptionRef.modify(state, (current) => {
       const [next = [], ...rest] = current.scripts;
       const index = current.sessions.length;
       const session: InMemorySession = {
@@ -123,7 +142,7 @@ const open = (state: Ref.Ref<StoreState>, spec: SessionSpec) =>
     });
     yield* Queue.offerAll(outlet, script);
     const updateSession = (update: (session: InMemorySession) => InMemorySession) =>
-      Ref.update(state, (current) => ({
+      SubscriptionRef.update(state, (current) => ({
         ...current,
         sessions: current.sessions.map((session, at) => (at === index ? update(session) : session)),
       }));

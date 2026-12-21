@@ -1,4 +1,4 @@
-import { access, readFile, realpath } from "node:fs/promises";
+import { access, readdir, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
@@ -191,7 +191,7 @@ function sessionOptions(
     env: { ...credentialsEnv(spec.credentials), CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1" },
     systemPrompt: spec.systemPrompt,
     hooks: {
-      PreToolUse: [{ hooks: [keepInside(spec.cwd)], onFailure: "block" }],
+      PreToolUse: [{ hooks: [keepInside(spec.cwd, validateWrite)], onFailure: "block" }],
       PostToolUse: [{ hooks: [checkContract(spec.cwd, validateWrite)] }],
     },
     ...Option.match(spec.model, { onNone: () => ({}), onSome: (model) => ({ model }) }),
@@ -381,7 +381,10 @@ const PathFields = Schema.Struct({
 // The CLI reports and writes paths with symlinks resolved (/private/tmp for /tmp), so both the
 // folder and each target are resolved before the policy compares them. Anything the hook cannot
 // work out is denied, because a hook that throws lets the tool run.
-function keepInside(cwd: string): HookCallback {
+function keepInside(
+  cwd: string,
+  validateWrite: (path: string, content: string) => Promise<ReadonlyArray<string>>,
+): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     const tool = input.tool_name;
@@ -390,9 +393,10 @@ function keepInside(cwd: string): HookCallback {
         const root = await realPathOf(resolve(cwd));
         for (const target of targets) {
           const path = await realPathOf(resolve(root, target));
-          // Only a write's target matters: a write to a learning record on disk is an edit.
-          const exists = !readTools.has(tool) && (await isOnDisk(path));
-          const decision = decide({ root, tool, path, exists });
+          const facts = readTools.has(tool)
+            ? { writtenValid: false, siblings: [] }
+            : await writeTargetFacts(path, validateWrite);
+          const decision = decide({ root, tool, path, ...facts });
           if (decision !== "allow") return decision;
         }
         return "allow";
@@ -410,11 +414,41 @@ function keepInside(cwd: string): HookCallback {
 }
 
 function denialReason(tool: string, decision: Exclude<PathDecision, "allow">): string {
-  if (decision === "deny-written-record")
-    return "Learning records are never edited once written. Write a new one that supersedes it.";
-  return readTools.has(tool)
-    ? "Dojo's tutor can only read inside its Dojo."
-    : "Dojo's tutor can only write inside its Dojo, and never under .dojo/.";
+  switch (decision) {
+    case "deny-written-record":
+      return "This learning record meets its format, so it is never edited again: write a new one that supersedes it. A record can be written again only while the app still reports issues with it.";
+    case "deny-record-name":
+      return "A learning record's file is named NNNN-<slug>.md, as in 0007-asignar-un-string.md: four digits, a dash, then lowercase letters, digits and dashes.";
+    case "deny-record-number":
+      return "Another learning record already has that number. Number a new record from the highest existing one.";
+    case "deny-reference-name":
+      return "A reference's file is named <dash-case-name>.md, as in borrow-checker.md: lowercase letters, digits and dashes only.";
+    case "deny":
+      return readTools.has(tool)
+        ? "Dojo's tutor can only read inside its Dojo."
+        : "Dojo's tutor can only write inside its Dojo, and never under .dojo/.";
+  }
+}
+
+// A file already on disk is checked as it stands, so a learning record the app reports issues
+// with can be written again until it meets its contract; only then is it locked.
+async function writeTargetFacts(
+  path: string,
+  validateWrite: (path: string, content: string) => Promise<ReadonlyArray<string>>,
+): Promise<{ readonly writtenValid: boolean; readonly siblings: ReadonlyArray<string> }> {
+  const siblings = await namesIn(dirname(path));
+  if (!(await isOnDisk(path))) return { writtenValid: false, siblings };
+  const issues = await validateWrite(path, await readFile(path, "utf8"));
+  return { writtenValid: issues.length === 0, siblings };
+}
+
+async function namesIn(folder: string): Promise<ReadonlyArray<string>> {
+  try {
+    return await readdir(folder);
+  } catch (error) {
+    if (isMissing(error)) return [];
+    throw error;
+  }
 }
 
 async function isOnDisk(path: string): Promise<boolean> {

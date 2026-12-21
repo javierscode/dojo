@@ -7,6 +7,7 @@ import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
@@ -77,7 +78,7 @@ describe("saveApiKeyController", () => {
         ]);
         const created = yield* createDojoController({ topic: "Rust para firmware" });
         const dojoId = DojoId.make((created.body as DojoDto).id);
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(2);
 
         // When
         yield* saveApiKeyController({ key: "sk-ant-good" });
@@ -217,20 +218,11 @@ function withSupervisor<C, P>(connections: Layer.Layer<C>, provider: Layer.Layer
         connections,
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
 }
-
-// The supervisor consumes the session on a fiber of its own, so the test lets it run.
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
-});
 
 // toEqual sees nothing inside a Redacted, so keys are compared in clear.
 const sideEffects = Effect.fn(function* () {

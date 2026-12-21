@@ -94,6 +94,23 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
       );
     });
 
+    describe("given a Dojo saved with its mission saved", () => {
+      it.effect("should get it back with its mission saved", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const saved = DojoMother.create({ id: RUST, missionSaved: true });
+          yield* dojos.save(saved);
+
+          // When
+          const found = yield* dojos.get(RUST);
+
+          // Then
+          expect(found).toEqual(Option.some(saved));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
     describe("given a saved Dojo to update", () => {
       it.effect("should save the change and give it back", () =>
         Effect.gen(function* () {

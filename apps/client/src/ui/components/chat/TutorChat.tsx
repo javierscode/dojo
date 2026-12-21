@@ -50,22 +50,19 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
     <div
       data-leaving={leaving ? "" : undefined}
       className={cn(
-        "grid h-full grid-rows-[auto_minmax(0,1fr)_auto]",
+        "grid h-full",
+        centre ? "grid-rows-[auto_minmax(0,1fr)_auto]" : "grid-rows-[minmax(0,1fr)_auto]",
         leaving &&
           "animate-out fill-mode-forwards duration-180 ease-in fade-out slide-out-to-right-16",
       )}
     >
-      <div
-        className={cn(
-          "flex w-full items-center justify-between gap-3",
-          centre ? "mx-auto max-w-[68ch] px-6 pt-2" : "px-4",
-        )}
-      >
-        <span className={cn("truncate text-sm", centre ? "text-muted-foreground" : "font-medium")}>
-          {centre ? dojo.name : "Tutor"}
-        </span>
-        <DojoStatus phase={dojo.phase} turn={turn} />
-      </div>
+      {/* In the column, the chat's bar in the shell holds this row. */}
+      {centre ? (
+        <div className="mx-auto flex w-full max-w-[68ch] items-center justify-between gap-3 px-6 pt-2">
+          <span className="truncate text-sm text-muted-foreground">{dojo.name}</span>
+          <DojoStatus phase={dojo.phase} turn={turn} />
+        </div>
+      ) : null}
       <div className="overflow-auto">
         <div
           className={cn(

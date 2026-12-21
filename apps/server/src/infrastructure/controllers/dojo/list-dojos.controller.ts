@@ -29,7 +29,7 @@ export const listDojosController = (
   );
 
 // The phase is planning until plan 06.
-export function toDojoDto({ dojo, turn, name }: ListedDojo): Api.DojoDto {
+export function toDojoDto({ dojo, turn, name, missionSaved }: ListedDojo): Api.DojoDto {
   return {
     id: dojo.id,
     name,
@@ -37,5 +37,6 @@ export function toDojoDto({ dojo, turn, name }: ListedDojo): Api.DojoDto {
     turn,
     model: Option.getOrNull(dojo.model),
     effort: Option.getOrNull(dojo.effort),
+    missionSaved,
   };
 }

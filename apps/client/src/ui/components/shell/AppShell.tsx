@@ -14,9 +14,11 @@ export type AppShellProps = {
   title?: ReactNode;
   children: ReactNode;
   chat?: ReactNode;
+  /** What the chat's bar shows on its left, beside its toggle. */
+  chatHeader?: ReactNode;
 };
 
-export function AppShell({ sidebar, title, children, chat }: AppShellProps) {
+export function AppShell({ sidebar, title, children, chat, chatHeader }: AppShellProps) {
   const sidebarShown = useLayout((layout) => layout.sidebar === "shown");
   const chatShown = useLayout((layout) => layout.chat === "shown");
   const settingsMode = useSettingsPanel((panel) => (panel.status === "open" ? panel.mode : null));
@@ -89,7 +91,8 @@ export function AppShell({ sidebar, title, children, chat }: AppShellProps) {
             className="h-full"
           >
             <div className="flex h-full w-[360px] flex-col border-l bg-background">
-              <div className="flex h-[52px] shrink-0 items-center justify-end px-4 [-webkit-app-region:drag]">
+              <div className="flex h-[52px] shrink-0 items-center justify-between gap-3 px-4 [-webkit-app-region:drag]">
+                <div className="flex min-w-0 items-center gap-3">{chatHeader}</div>
                 <SideToggle
                   label="Hide chat"
                   shortcut="⌥⌘B"

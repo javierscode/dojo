@@ -15,9 +15,11 @@ import { useMission } from "../application/queries/files/use-mission.query";
 import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
-import type { Mission } from "../domain/entities/mission.entity";
+import { useTranscript } from "../application/queries/session/use-transcript.query";
+import type { Dojo } from "../domain/entities/dojo.entity";
 import { TutorChat } from "../ui/components/chat/TutorChat";
 import { DojoSidebar } from "../ui/components/dojo/DojoSidebar";
+import { DojoStatus } from "../ui/components/dojo/DojoStatus";
 import { AppShell } from "../ui/components/shell/AppShell";
 
 export const Route = createFileRoute("/dojos/$dojoId")({
@@ -32,8 +34,8 @@ function DojoLayout() {
   );
 }
 
-// The interview fills the centre until the mission is valid; then the chat column holds it and
-// the centre shows the Dojo's views.
+// The interview fills the centre until the tutor first saves a valid mission; from then on the
+// chat column holds it and the centre shows the Dojo's views, even if a later mission breaks.
 function DojoFrame() {
   const { dojoId } = Route.useParams();
   // An id that fails to decode is a Dojo that doesn't exist.
@@ -44,7 +46,7 @@ function DojoFrame() {
   const { data: resources } = useResources(id);
   const { data: records } = useLearningRecords(id);
   const { data: references } = useReferences(id);
-  const leaving = useMoveOnArrival(id, mission?.kind);
+  const leaving = useMoveOnArrival(id, dojo?.missionSaved);
   const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
     return (
@@ -69,9 +71,8 @@ function DojoFrame() {
     );
   if (dojo === undefined || (isPending && id !== null))
     return <AppShell sidebar={sidebar}>{null}</AppShell>;
-  // A mission that breaks its contract still opens from the sidebar, so only the Overview waits
-  // for a valid one.
-  if (onOverview && (mission?.kind !== "valid" || leaving)) {
+  // The other views open from the sidebar during the interview, so only the Overview waits for it.
+  if (onOverview && (!dojo.missionSaved || leaving)) {
     return (
       <AppShell sidebar={sidebar}>
         <TutorChat dojo={dojo} placement="centre" leaving={leaving} />
@@ -79,9 +80,24 @@ function DojoFrame() {
     );
   }
   return (
-    <AppShell sidebar={sidebar} chat={<TutorChat dojo={dojo} placement="column" />}>
+    <AppShell
+      sidebar={sidebar}
+      chatHeader={<ChatHeader dojo={dojo} />}
+      chat={<TutorChat dojo={dojo} placement="column" />}
+    >
       <Outlet />
     </AppShell>
+  );
+}
+
+function ChatHeader({ dojo }: { dojo: Dojo }) {
+  // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
+  const turn = useTranscript(dojo.id).data?.turn ?? dojo.turn;
+  return (
+    <>
+      <span className="truncate text-sm font-medium">Tutor</span>
+      <DojoStatus phase={dojo.phase} turn={turn} />
+    </>
   );
 }
 
@@ -90,22 +106,17 @@ const EXIT_MS = 180;
 
 type Move = { readonly id: DojoId; readonly motion: boolean };
 
-// Only a mission seen invalid, then valid, on the same Dojo plays the move; a Dojo opened with
+// Only a mission seen unsaved, then saved, on the same Dojo plays the move; a Dojo opened with
 // its mission already saved just opens on the Overview. It's caught while rendering, so the
 // interview stays mounted in the centre for its exit instead of the columns showing first.
-function useMoveOnArrival(id: DojoId | null, kind: Mission["kind"] | undefined): boolean {
+function useMoveOnArrival(id: DojoId | null, saved: boolean | undefined): boolean {
   const setArrival = useSetMissionArrival();
   const setLayout = useSetLayout();
-  const [seen, setSeen] = useState({ id, kind });
+  const [seen, setSeen] = useState({ id, saved });
   const [move, setMove] = useState<Move | null>(null);
-  if (seen.id !== id || seen.kind !== kind) {
-    setSeen({ id, kind });
-    const arrived =
-      id !== null &&
-      kind === "valid" &&
-      seen.id === id &&
-      seen.kind !== undefined &&
-      seen.kind !== "valid";
+  if (seen.id !== id || seen.saved !== saved) {
+    setSeen({ id, saved });
+    const arrived = id !== null && saved === true && seen.id === id && seen.saved === false;
     const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setMove(arrived ? { id, motion } : null);
   }

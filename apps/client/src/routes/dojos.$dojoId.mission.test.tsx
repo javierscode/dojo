@@ -88,6 +88,31 @@ describe("MissionPage", () => {
     });
   });
 
+  describe("given a mission whose link is no web URL main would open", () => {
+    it.each(["https:www.rust-lang.org", "file:///Users/me/notes.md"])(
+      "should show the link to %s as its text",
+      async (url) => {
+        // Given
+        renderAt(`/dojos/${RUST}/mission/`, {
+          mission: {
+            kind: "valid",
+            name: "Rust para firmware en ESP32",
+            why: `Quiero llevar mi firmware a [Rust](${url}).`,
+            successLooksLike: ["Un blinky."],
+            constraints: ["5 horas por semana."],
+            outOfScope: ["Bluetooth."],
+          },
+        });
+
+        // When
+        await screen.findByText(/Quiero llevar mi firmware a/);
+
+        // Then
+        expect(screen.queryByRole("link", { name: "Rust" })).toEqual(null);
+      },
+    );
+  });
+
   describe("given a mission that breaks its contract", () => {
     it("should show it as Markdown, with the same note", async () => {
       // Given

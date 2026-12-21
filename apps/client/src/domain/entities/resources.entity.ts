@@ -9,11 +9,15 @@ export const Resource = Schema.Struct({
 });
 export type Resource = typeof Resource.Type;
 
-/** Resources that meet their contract; `stillMissing` is Markdown. */
+/**
+ * Resources that meet their contract; `stillMissing` is Markdown, and so is `peopleToAskNote`,
+ * what "People to ask" says outside its list, empty if nothing.
+ */
 export const ValidResources = Schema.Struct({
   kind: Schema.Literal("valid"),
   toLearnFrom: Schema.Array(Resource),
   peopleToAsk: Schema.Array(Resource),
+  peopleToAskNote: Schema.String,
   stillMissing: Schema.String,
 });
 export type ValidResources = typeof ValidResources.Type;

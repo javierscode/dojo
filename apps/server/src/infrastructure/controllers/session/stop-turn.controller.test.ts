@@ -15,6 +15,7 @@ import type { ProviderEvent } from "../../../domain/repositories/provider.reposi
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
@@ -34,7 +35,7 @@ describe("stopTurnController", () => {
         const response = yield* stopTurnController({ dojoId });
 
         // Then
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         expect({
           response,
@@ -65,7 +66,7 @@ describe("stopTurnController", () => {
         yield* stopTurnController({ dojoId });
 
         // Then
-        yield* publishedOnce(8);
+        yield* InMemoryClientEventRepository.awaitPublished(8);
         expect({ received: yield* received(), transcript: yield* transcript() }).toEqual({
           received: [[KICKOFF, { text: "a" }, { text: "b" }]],
           transcript: [
@@ -159,6 +160,7 @@ function fakes() {
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -175,7 +177,7 @@ const workingDojo = Effect.fn(function* () {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   yield* provider.script(OPEN_TURN);
   const response = yield* createDojoController({ topic: "Rust para firmware" });
-  yield* publishedOnce(2);
+  yield* InMemoryClientEventRepository.awaitPublished(2);
   return DojoId.make((response.body as DojoDto).id);
 });
 
@@ -190,7 +192,7 @@ const queue = Effect.fn(function* (dojoId: DojoId, text: string) {
 const endTurn = Effect.fn(function* (reason: "completed" | "interrupted", published: number) {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   yield* provider.emit([{ _tag: "TurnEnded", reason }]);
-  yield* publishedOnce(published);
+  yield* InMemoryClientEventRepository.awaitPublished(published);
 });
 
 const received = Effect.fn(function* () {
@@ -201,16 +203,6 @@ const received = Effect.fn(function* () {
 const transcript = Effect.fn(function* () {
   const store = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
   return (yield* Ref.get(store.lines)).map((line) => line.entry);
-});
-
-// The supervisor consumes the session on a fiber of its own, so the test lets it run.
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
 });
 
 function entry(seq: number, event: TranscriptEntry["event"]) {

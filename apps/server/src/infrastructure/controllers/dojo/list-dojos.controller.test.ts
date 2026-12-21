@@ -41,6 +41,7 @@ describe("listDojosController", () => {
               turn: "tutor",
               model: "sonnet",
               effort: "high",
+              missionSaved: false,
             },
             {
               id: (a.body as DojoDto).id,
@@ -49,6 +50,7 @@ describe("listDojosController", () => {
               turn: "tutor",
               model: null,
               effort: null,
+              missionSaved: false,
             },
           ],
         });
@@ -84,6 +86,7 @@ describe("listDojosController", () => {
               turn: "learner",
               model: null,
               effort: null,
+              missionSaved: false,
             },
           ],
         });
@@ -111,6 +114,7 @@ describe("listDojosController", () => {
               turn: "learner",
               model: null,
               effort: null,
+              missionSaved: true,
             },
           ],
         });
@@ -138,6 +142,35 @@ describe("listDojosController", () => {
               turn: "learner",
               model: null,
               effort: null,
+              missionSaved: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo whose mission was saved, then broken", () => {
+    it.effect("should name it after its topic, and keep it saved", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedRust("# Rust para firmware en ESP32\nSome text", true);
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: RUST,
+              name: "Rust para firmware",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: true,
             },
           ],
         });
@@ -168,6 +201,7 @@ describe("listDojosController", () => {
               turn: "learner",
               model: null,
               effort: null,
+              missionSaved: false,
             },
           ],
         });
@@ -261,10 +295,10 @@ const MISSION = [
   "",
 ].join("\n");
 
-const seedRust = Effect.fn(function* (mission: string) {
+const seedRust = Effect.fn(function* (mission: string, missionSaved = false) {
   const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
   yield* Ref.set(dojos.dojos, [
-    DojoMother.create({ id: RUST, topic: DojoTopic.make("Rust para firmware") }),
+    DojoMother.create({ id: RUST, topic: DojoTopic.make("Rust para firmware"), missionSaved }),
   ]);
   const missions = yield* InMemoryMissionRepository.InMemoryMissionStore;
   yield* Ref.set(missions.missions, new Map([[RUST, new Mission({ text: mission })]]));

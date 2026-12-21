@@ -49,6 +49,7 @@ const RESOURCES: Resources = {
       note: "…",
     },
   ],
+  peopleToAskNote: "",
   stillMissing: "A paragraph on what the tutor couldn't find yet.",
 };
 

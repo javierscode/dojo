@@ -15,7 +15,7 @@ export const Route = createFileRoute("/dojos/$dojoId/")({
   component: OverviewPage,
 });
 
-// The Dojo's layout shows the interview in its place until the mission is valid.
+// The Dojo's layout shows the interview in its place until the mission is first saved.
 function OverviewPage() {
   const { dojoId } = Route.useParams();
   const id = Schema.is(DojoId)(dojoId) ? dojoId : null;
@@ -24,7 +24,14 @@ function OverviewPage() {
   const { data: resources } = useResources(id);
   const { data: records = [] } = useLearningRecords(id);
   const { data: references = [] } = useReferences(id);
-  if (dojo === undefined || dojo === null || mission?.kind !== "valid") return null;
+  if (
+    dojo === undefined ||
+    dojo === null ||
+    !dojo.missionSaved ||
+    mission === undefined ||
+    mission.kind === "missing"
+  )
+    return null;
   return (
     <Overview
       dojo={dojo}

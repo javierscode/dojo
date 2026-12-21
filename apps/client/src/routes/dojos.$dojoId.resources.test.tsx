@@ -45,6 +45,7 @@ const RESOURCES: Resources = {
       note: "…",
     },
   ],
+  peopleToAskNote: "",
   stillMissing: "A paragraph on what the tutor couldn't find yet.",
 };
 
@@ -86,6 +87,48 @@ describe("ResourcesPage", () => {
           location: before,
         }),
       );
+    });
+  });
+
+  describe("given People to ask saying why there is no one to ask", () => {
+    it("should show the group with what the tutor said, and no sources", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/resources/`, {
+        resources: {
+          ...RESOURCES,
+          peopleToAsk: [],
+          peopleToAskNote: "You'd rather work **alone** for now.",
+        },
+      });
+
+      // When
+      const group = await screen.findByRole("region", { name: "People to ask" });
+
+      // Then
+      expect({
+        text: group.textContent,
+        sources: within(group).queryAllByRole("listitem").length,
+      }).toEqual({ text: "People to askYou'd rather work alone for now.", sources: 0 });
+    });
+  });
+
+  describe("given People to ask with prose beside its sources", () => {
+    it("should show the prose under the heading, then the sources", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/resources/`, {
+        resources: { ...RESOURCES, peopleToAskNote: "Ask in English." },
+      });
+
+      // When
+      const group = await screen.findByRole("region", { name: "People to ask" });
+
+      // Then
+      expect([...group.querySelectorAll("h2, p, a")].map((node) => node.textContent)).toEqual([
+        "People to ask",
+        "Ask in English.",
+        "Rust Embedded on Matrix",
+        "…",
+      ]);
     });
   });
 

@@ -32,7 +32,7 @@ export const learningRecordContract = (input: {
   readonly existing: ReadonlyArray<number>;
 }): ContractResult<LearningRecordContent> => {
   const issues: Array<ContractIssue> = [];
-  const number = numberOf(input.fileName);
+  const number = learningRecordNumberOf(input.fileName);
   if (number === undefined)
     issues.push({
       line: 1,
@@ -77,7 +77,8 @@ export const learningRecordContract = (input: {
   }));
 };
 
-function numberOf(fileName: string): number | undefined {
+/** The number a learning record's file name gives it, if the name is `NNNN-<slug>.md`. */
+export function learningRecordNumberOf(fileName: string): number | undefined {
   const digits = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.exec(fileName)?.[1];
   const number = Number(digits);
   return digits === undefined || number === 0 ? undefined : number;

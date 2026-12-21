@@ -1,5 +1,6 @@
 import { cleanup, isInaccessible, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { SelectiveProvider } from "react-selective-context";
 import { afterEach, describe, expect, it } from "vitest";
 import { LayoutContext } from "../../../application/contexts/layout/layout.context";
@@ -60,6 +61,23 @@ describe("AppShell", () => {
     });
   });
 
+  describe("given a chat header", () => {
+    it("should show it in the chat's bar, before the toggle", () => {
+      // Given
+      renderShell(<span>Tutor</span>);
+
+      // When
+      const bar = screen.getByRole("button", { name: "Hide chat" }).parentElement;
+
+      // Then
+      expect(
+        [...(bar?.querySelectorAll("span, button") ?? [])].map(
+          (node) => node.textContent || node.getAttribute("aria-label"),
+        ),
+      ).toEqual(["Tutor", "Hide chat"]);
+    });
+  });
+
   describe("given the sidebar shown", () => {
     it("should name ⌘B in the hide sidebar tooltip", async () => {
       // Given
@@ -75,12 +93,12 @@ describe("AppShell", () => {
   });
 });
 
-function renderShell() {
+function renderShell(chatHeader?: ReactNode) {
   const user = userEvent.setup();
   render(
     <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
       <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
-        <AppShell sidebar={<p>Sidebar</p>} chat={<p>Chat</p>}>
+        <AppShell sidebar={<p>Sidebar</p>} chat={<p>Chat</p>} chatHeader={chatHeader}>
           <h1>Centre</h1>
         </AppShell>
       </SelectiveProvider>

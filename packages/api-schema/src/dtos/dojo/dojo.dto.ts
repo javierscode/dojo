@@ -12,5 +12,7 @@ export const DojoDto = Schema.Struct({
   turn: Turn,
   model: Schema.NullOr(ModelId),
   effort: Schema.NullOr(Effort),
+  /** Once true, the interview has moved aside for good, whatever the mission says since. */
+  missionSaved: Schema.Boolean,
 });
 export type DojoDto = typeof DojoDto.Type;

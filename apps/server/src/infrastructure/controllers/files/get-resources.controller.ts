@@ -39,7 +39,13 @@ const decodeRequest = Schema.decodeUnknownEffect(Api.GetResourcesRequestDto);
 function toResourcesDto(reading: ResourcesReading): Api.ResourcesDto {
   switch (reading._tag) {
     case "Valid":
-      return { kind: "valid", ...reading.content };
+      return {
+        kind: "valid",
+        toLearnFrom: reading.content.toLearnFrom,
+        peopleToAsk: reading.content.peopleToAsk,
+        peopleToAskNote: reading.content.peopleToAskNote,
+        stillMissing: reading.content.stillMissing,
+      };
     case "Raw":
       return { kind: "raw", markdown: reading.text };
     case "Missing":

@@ -8,13 +8,14 @@ import {
 } from "../../../application/contexts/dojo/mission-arrival.context";
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
-import type { ValidMission } from "../../../domain/entities/mission.entity";
+import type { RawMission, ValidMission } from "../../../domain/entities/mission.entity";
 import { Markdown } from "../shared/Markdown";
 import { OverviewTile } from "./OverviewTile";
 
 export type OverviewProps = {
   dojo: Dojo;
-  mission: ValidMission;
+  /** Once saved, a mission the tutor later breaks still shows, as the Markdown it wrote. */
+  mission: ValidMission | RawMission;
   /** One tile per file; a tile left out says what is coming. */
   lesson?: ReactNode;
   resources?: ReactNode;
@@ -39,7 +40,7 @@ export function Overview({
   const blocks = [
     <div key="head" className="mb-6">
       <h1 className="mb-1.5 text-[28px] leading-[1.15] font-bold tracking-[-0.02em]">
-        {mission.name}
+        {mission.kind === "valid" ? mission.name : dojo.name}
       </h1>
       <p className="text-sm text-muted-foreground">
         {dojo.phase === "planning"
@@ -68,14 +69,20 @@ export function Overview({
       onFlashEnd={() => setArrival(null)}
       className="mb-4"
     >
-      <Markdown className="font-serif text-lg leading-snug">{mission.why}</Markdown>
-      <ul className="mt-3 list-disc pl-5 font-serif text-[15px] text-muted-foreground">
-        {mission.successLooksLike.map((item, index) => (
-          <li key={index} className="my-1">
-            <Markdown inline>{item}</Markdown>
-          </li>
-        ))}
-      </ul>
+      {mission.kind === "valid" ? (
+        <>
+          <Markdown className="font-serif text-lg leading-snug">{mission.why}</Markdown>
+          <ul className="mt-3 list-disc pl-5 font-serif text-[15px] text-muted-foreground">
+            {mission.successLooksLike.map((item, index) => (
+              <li key={index} className="my-1">
+                <Markdown inline>{item}</Markdown>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <Markdown className="font-serif text-[15px] leading-normal">{mission.markdown}</Markdown>
+      )}
     </OverviewTile>,
     <div key="lesson" className="mb-4">
       {lesson ?? (

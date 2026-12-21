@@ -1286,6 +1286,7 @@ describe("OverviewPage", () => {
             name: "Rust para firmware en ESP32",
             phase: "planning",
             turn: "learner",
+            missionSaved: true,
           }),
         ],
         transcripts: [[RUST, ASKED]],
@@ -1306,6 +1307,73 @@ describe("OverviewPage", () => {
     });
   });
 
+  describe("given a Dojo whose saved mission the tutor then breaks", () => {
+    it("should keep the Overview, showing the mission as the tutor wrote it", async () => {
+      // Given
+      const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // When
+      setMission(RUST, { kind: "raw", markdown: "Quiero **Rust** en mi ESP32." });
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware" });
+      expect({
+        ...moveState(),
+        mission: within(screen.getByRole("region", { name: "Mission" })).getByText(/Quiero/)
+          .textContent,
+      }).toEqual({
+        centreThread: null,
+        chatThread: ["Hola, ¿para qué?"],
+        overview: "Rust para firmware",
+        flash: false,
+        mission: "Quiero Rust en mi ESP32.",
+      });
+    });
+  });
+
+  describe("given the chat in its column", () => {
+    it("should name the tutor and say whose turn it is in the chat's bar, beside its toggle", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+
+      // When
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // Then
+      const chat = screen.getByRole("complementary", { name: "Chat" });
+      expect({
+        bar: within(chat).getByRole("button", { name: "Hide chat" }).parentElement?.textContent,
+        tutorLabels: within(chat).getAllByText("Tutor").length,
+      }).toEqual({ bar: "TutorPlanningYour turn", tutorLabels: 1 });
+    });
+  });
+
   describe("given a planning Dojo with only its mission", () => {
     it("should say what is coming in each tile", async () => {
       // Given
@@ -1316,6 +1384,7 @@ describe("OverviewPage", () => {
             name: "Rust para firmware en ESP32",
             phase: "planning",
             turn: "learner",
+            missionSaved: true,
           }),
         ],
         transcripts: [[RUST, ASKED]],
@@ -1348,6 +1417,7 @@ describe("OverviewPage", () => {
             name: "Rust para firmware en ESP32",
             phase: "planning",
             turn: "tutor",
+            missionSaved: true,
           }),
         ],
         transcripts: [
@@ -1375,6 +1445,7 @@ describe("OverviewPage", () => {
             name: "Rust para firmware en ESP32",
             phase: "planning",
             turn: "learner",
+            missionSaved: true,
           }),
         ],
         transcripts: [[RUST, ASKED]],
@@ -1407,6 +1478,7 @@ describe("OverviewPage", () => {
             name: "Rust para firmware en ESP32",
             phase: "planning",
             turn: "learner",
+            missionSaved: true,
           }),
         ],
         transcripts: [[RUST, ASKED]],
@@ -1438,6 +1510,7 @@ describe("OverviewPage", () => {
             name: "Rust para firmware en ESP32",
             phase: "planning",
             turn: "learner",
+            missionSaved: true,
           }),
         ],
         transcripts: [[RUST, ASKED]],
@@ -1542,6 +1615,7 @@ const RESOURCES: Resources = {
       note: "…",
     },
   ],
+  peopleToAskNote: "",
   stillMissing: "A paragraph on what the tutor couldn't find yet.",
 };
 
@@ -1572,6 +1646,7 @@ const STUDYING = {
       name: "Rust para firmware en ESP32",
       phase: "studying",
       turn: "learner",
+      missionSaved: true,
     }),
   ],
   transcripts: [[RUST, ASKED]],
@@ -1734,12 +1809,24 @@ function renderAt(
     // What main pushes may not decode, so a test can push anything.
     emit: (event: Api.DojoEventDto | Record<string, unknown>) =>
       act(() => events.emit("dojo", event)),
-    // Main reads the mission written since; the page learns of it only from a pushed event.
+    // Main reads the mission written since, and saves the first valid one in the Dojo; the page
+    // learns of either only from a pushed event.
     setMission: (dojoId: DojoId, mission: Mission) =>
       runtime.runSync(
-        InMemoryFilesRepository.InMemoryFilesStore.use((store) =>
-          Ref.update(store.missions, (missions) => new Map(missions).set(dojoId, mission)),
-        ),
+        Effect.all([
+          InMemoryFilesRepository.InMemoryFilesStore.use((store) =>
+            Ref.update(store.missions, (missions) => new Map(missions).set(dojoId, mission)),
+          ),
+          InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+            Ref.update(store.dojos, (dojos) =>
+              dojos.map((dojo) =>
+                dojo.id === dojoId && mission.kind === "valid"
+                  ? new Dojo({ ...dojo, missionSaved: true })
+                  : dojo,
+              ),
+            ),
+          ),
+        ]),
       ),
     // Refetches only the list, as creating a Dojo does, with main answering `dojos`.
     reloadDojos: async (dojos: ReadonlyArray<Dojo>) => {

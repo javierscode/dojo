@@ -1,3 +1,5 @@
+import { WebUrl } from "@dojo/api-schema";
+import * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
 import { useOpenExternalLink } from "../../../application/mutations/app/use-open-external-link.mutation";
 
@@ -22,7 +24,5 @@ export function ExternalLink({ href, className, children }: ExternalLinkProps) {
   );
 }
 
-function isWebUrl(href: string): boolean {
-  const protocol = URL.parse(href)?.protocol;
-  return protocol === "http:" || protocol === "https:";
-}
+// The same rule main checks the tutor's links with, so a link it accepts always opens.
+const isWebUrl = Schema.is(WebUrl);

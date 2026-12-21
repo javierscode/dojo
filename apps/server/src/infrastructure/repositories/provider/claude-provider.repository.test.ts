@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   HookCallback,
@@ -19,6 +19,7 @@ import {
   ProviderRepository,
   type SessionSpec,
 } from "../../../domain/repositories/provider.repository";
+import { learningRecordContract } from "../../../domain/services/learning-record-contract.service";
 import { missionContract } from "../../../domain/services/mission-contract.service";
 import type {
   ContractIssue,
@@ -978,9 +979,31 @@ describe("ClaudeProviderRepository's written files", () => {
             hookEventName: "PreToolUse",
             permissionDecision: "deny",
             permissionDecisionReason:
-              "Learning records are never edited once written. Write a new one that supersedes it.",
+              "This learning record meets its format, so it is never edited again: write a new one that supersedes it. A record can be written again only while the app still reports issues with it.",
           },
         });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("should allow a Write to a record the app still reports issues with", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const record = join(folders.dojo, "learning-records", "0005-x.md");
+        yield* writeText(record, "# X\nY\n");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo, validateWrite: recordValidator }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: record, content: "---\nkind: prior\n---\n# X\nY\n" },
+        });
+
+        // Then
+        expect(output).toEqual({});
       }).pipe(Effect.scoped),
     );
 
@@ -1002,6 +1025,48 @@ describe("ClaudeProviderRepository's written files", () => {
 
         // Then
         expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Write of a new file the app could not show by its name", () => {
+    it.effect.each([
+      [
+        "learning-records/notes.md",
+        "A learning record's file is named NNNN-<slug>.md, as in 0007-asignar-un-string.md: four digits, a dash, then lowercase letters, digits and dashes.",
+      ],
+      [
+        "learning-records/0005-y.md",
+        "Another learning record already has that number. Number a new record from the highest existing one.",
+      ],
+      [
+        "reference/Cheat Sheet.md",
+        "A reference's file is named <dash-case-name>.md, as in borrow-checker.md: lowercase letters, digits and dashes only.",
+      ],
+    ] as const)("should deny %s, saying how to name it", ([file, reason]) =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        yield* writeText(join(folders.dojo, "learning-records", "0005-x.md"), "# X\n");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: join(folders.dojo, file), content: "# Y" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: reason,
+          },
+        });
       }).pipe(Effect.scoped),
     );
   });
@@ -1362,6 +1427,14 @@ const missionValidator = Effect.gen(function* () {
     );
   return { calls, validateWrite };
 });
+
+// Stands in for the supervisor's contracts on learning records, which it checks for real.
+const recordValidator: SessionSpec["validateWrite"] = (path, content) =>
+  Effect.succeed(
+    issuesOf(learningRecordContract({ text: content, fileName: basename(path), existing: [] })).map(
+      (issue) => issue.message,
+    ),
+  );
 
 function issuesOf<A>(result: ContractResult<A>): ReadonlyArray<ContractIssue> {
   return result._tag === "Issues" ? result.issues : [];

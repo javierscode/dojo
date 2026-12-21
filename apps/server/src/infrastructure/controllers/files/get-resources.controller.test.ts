@@ -51,6 +51,43 @@ describe("getResourcesController", () => {
                 note: "…",
               },
             ],
+            peopleToAskNote: "",
+            stillMissing: "A paragraph on what the tutor couldn't find yet.",
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given People to ask that says why there is no one", () => {
+    it.effect("should read what it says as its note", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed({
+          resources: RESOURCES.replace(
+            "- [Rust Embedded on Matrix](https://matrix.to/#/#rust-embedded:matrix.org): …",
+            "You'd rather work **alone** for now.",
+          ),
+        });
+
+        // When
+        const response = yield* getResourcesController({ dojoId: RUST });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            kind: "valid",
+            toLearnFrom: [
+              {
+                title: "The Rust Book, ch. 4–10",
+                url: "https://doc.rust-lang.org/book/",
+                primary: true,
+                note: "why it is here and how to use it.",
+              },
+            ],
+            peopleToAsk: [],
+            peopleToAskNote: "You'd rather work **alone** for now.",
             stillMissing: "A paragraph on what the tutor couldn't find yet.",
           },
         });

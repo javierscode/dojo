@@ -33,6 +33,7 @@ import { ClientEventRepository } from "../../../domain/repositories/client-event
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import { MissionRepository } from "../../../domain/repositories/mission.repository";
 import {
   type ProviderEvent,
   type ProviderSession,
@@ -42,6 +43,7 @@ import {
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { conversationOf } from "../../../domain/services/conversation.service";
 import { dojoFileAt, issuesOf } from "../../../domain/services/dojo-file.service";
+import { missionContract } from "../../../domain/services/mission-contract.service";
 import { label } from "../../../domain/services/tool-activity-label.service";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
@@ -153,6 +155,7 @@ export const layer = Layer.effect(
     const transcripts = yield* TranscriptRepository;
     const clientEvents = yield* ClientEventRepository;
     const learningRecords = yield* LearningRecordRepository;
+    const missions = yield* MissionRepository;
     const lives = yield* Ref.make<ReadonlyMap<DojoId, Live>>(new Map());
 
     const liveOf = (id: DojoId) =>
@@ -231,7 +234,8 @@ export const layer = Layer.effect(
     });
 
     // Callers hold the Dojo's lock. The client reads the file again on this; the transcript keeps
-    // no trace of it, so the event carries the seq of the last entry.
+    // no trace of it, so the event carries the seq of the last entry. The first mission that meets
+    // its contract is saved before the event goes, so the client reads the Dojo with it.
     const fileWritten = Effect.fn("SessionSupervisor.fileWritten")(function* (
       id: DojoId,
       seq: Seq,
@@ -239,12 +243,23 @@ export const layer = Layer.effect(
     ) {
       const target = dojoFileAt(dojos.folder(id), path);
       if (Option.isNone(target)) return;
+      if (target.value.file === "mission")
+        yield* saveMissionOnce(id).pipe(
+          Effect.catchCause((cause) => Effect.logError("Saving the mission failed", cause)),
+        );
       yield* clientEvents.publish("dojo", {
         _tag: "DojoFileChanged",
         dojoId: id,
         seq,
         file: target.value.file,
       } satisfies Api.DojoFileChangedDto);
+    });
+
+    const saveMissionOnce = Effect.fn("SessionSupervisor.saveMissionOnce")(function* (id: DojoId) {
+      if ((yield* storedDojo(id)).missionSaved) return;
+      const mission = yield* missions.get(id);
+      if (!Option.exists(mission, ({ text }) => missionContract(text)._tag === "Valid")) return;
+      yield* dojos.update(id, (dojo) => dojo.saveMission());
     });
 
     // A failed check must not hold the tutor up, so it lets the file through.

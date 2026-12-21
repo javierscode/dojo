@@ -10,7 +10,7 @@ import {
   Seq,
 } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Ref } from "effect";
+import { DateTime, Effect, Layer, Option, Ref, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
@@ -21,6 +21,7 @@ import type { ProviderEvent } from "../../../domain/repositories/provider.reposi
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -50,7 +51,7 @@ describe("sendMessageController", () => {
           { _tag: "TurnEnded", reason: "completed" },
         ]);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(4);
+        yield* InMemoryClientEventRepository.awaitPublished(4);
 
         // When
         const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
@@ -64,7 +65,7 @@ describe("sendMessageController", () => {
           response,
           received: sessions.map((session) => session.received),
           transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry),
-          pushed: (yield* Ref.get(clientEvents.published)).slice(4),
+          pushed: (yield* SubscriptionRef.get(clientEvents.published)).slice(4),
         }).toEqual({
           response: { status: 200, body: { seq: 6 } },
           received: [[KICKOFF, { text: "Para un ESP32" }]],
@@ -96,7 +97,7 @@ describe("sendMessageController", () => {
         yield* connect();
         yield* script(OPEN_TURN);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(2);
+        yield* InMemoryClientEventRepository.awaitPublished(2);
 
         // When
         const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
@@ -110,7 +111,7 @@ describe("sendMessageController", () => {
           response,
           received: (yield* provider.sessions).map((session) => session.received),
           transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry),
-          pushed: (yield* Ref.get(clientEvents.published)).slice(2),
+          pushed: (yield* SubscriptionRef.get(clientEvents.published)).slice(2),
         }).toEqual({
           response: { status: 202, body: { queued: { id } } },
           received: [[KICKOFF]],
@@ -138,14 +139,14 @@ describe("sendMessageController", () => {
         yield* connect();
         yield* script(OPEN_TURN);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(2);
+        yield* InMemoryClientEventRepository.awaitPublished(2);
         const a = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
         const b = queuedIdOf(yield* sendMessageController({ dojoId, text: "b" }));
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
 
         // When
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(8);
+        yield* InMemoryClientEventRepository.awaitPublished(8);
 
         // Then
         const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
@@ -182,7 +183,7 @@ describe("sendMessageController", () => {
           },
         ]);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
         const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
@@ -215,7 +216,7 @@ describe("sendMessageController", () => {
         yield* connect();
         yield* script(OPEN_TURN);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(2);
+        yield* InMemoryClientEventRepository.awaitPublished(2);
         const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         yield* provider.emit([
@@ -227,7 +228,7 @@ describe("sendMessageController", () => {
             retryAt: Option.none(),
           },
         ]);
-        yield* publishedOnce(5);
+        yield* InMemoryClientEventRepository.awaitPublished(5);
 
         // When
         const response = yield* sendMessageController({ dojoId, text: "b" });
@@ -259,7 +260,7 @@ describe("sendMessageController", () => {
         yield* connect();
         yield* script([{ _tag: "TextDelta", text: "Hola" }, CRASHED]);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
         const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
@@ -307,7 +308,7 @@ describe("sendMessageController", () => {
             { _tag: "TurnEnded", reason: "completed" },
           ]);
           const dojoId = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(3);
+          yield* InMemoryClientEventRepository.awaitPublished(3);
           const dojos = yield* DojoRepository;
           const dojo = Option.getOrThrow(yield* dojos.get(dojoId));
           yield* dojos.save(dojo.withModelAndEffort(ModelId.make("sonnet"), Option.some("high")));
@@ -358,7 +359,7 @@ describe("sendMessageController", () => {
           yield* connect();
           yield* script(OPEN_TURN);
           const dojoId = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(2);
+          yield* InMemoryClientEventRepository.awaitPublished(2);
           const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
           return { dojoId, queued };
         }).pipe(Effect.provide(fsFakes(folder)));
@@ -410,14 +411,14 @@ describe("sendMessageController", () => {
             { _tag: "TurnEnded", reason: "completed" },
           ]);
           const dojoId = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(4);
+          yield* InMemoryClientEventRepository.awaitPublished(4);
           yield* sendMessageController({ dojoId, text: "Para un ESP32" });
           const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
           yield* provider.emit([
             { _tag: "TextDelta", text: "Hola, ¿para qué?" },
             { _tag: "TurnEnded", reason: "completed" },
           ]);
-          yield* publishedOnce(8);
+          yield* InMemoryClientEventRepository.awaitPublished(8);
           return dojoId;
         }).pipe(Effect.provide(fsFakes(folder)));
 
@@ -427,7 +428,7 @@ describe("sendMessageController", () => {
           yield* script([{ _tag: "ResumeFailed" }]);
           yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n2") }]);
           const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
-          yield* publishedOnce(3);
+          yield* InMemoryClientEventRepository.awaitPublished(3);
           const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
           const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
           return {
@@ -478,7 +479,7 @@ describe("sendMessageController", () => {
         yield* connect();
         yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }, CRASHED]);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
         yield* sendMessageController({ dojoId, text: "Para un ESP32" });
         const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
         yield* Ref.set(
@@ -489,7 +490,7 @@ describe("sendMessageController", () => {
 
         // When
         yield* provider.emit([{ _tag: "ResumeFailed" }]);
-        yield* publishedOnce(7);
+        yield* InMemoryClientEventRepository.awaitPublished(7);
 
         // Then
         const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
@@ -587,6 +588,7 @@ function fakes() {
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -603,6 +605,7 @@ function fsFakes(folder: string) {
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -631,16 +634,6 @@ const script = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>) {
 const createDojo = Effect.fn(function* (topic: string) {
   const response = yield* createDojoController({ topic });
   return DojoId.make((response.body as DojoDto).id);
-});
-
-// The supervisor consumes the session on a fiber of its own, so the test lets it run.
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
 });
 
 function entry(seq: number, event: TranscriptEntry["event"]) {

@@ -42,6 +42,7 @@ describe("resourcesContract", () => {
               note: "…",
             },
           ],
+          peopleToAskNote: "",
           stillMissing: "A paragraph on what the tutor couldn't find yet.",
         },
       });
@@ -49,14 +50,14 @@ describe("resourcesContract", () => {
   });
 
   describe("given People to ask saying the learner wants no communities", () => {
-    it("should give no one to ask", () => {
+    it("should give no one to ask, and what it says as its note", () => {
       // Given
       const text = lines(
         "# Resources",
         "## To learn from",
         BOOK,
         "## People to ask",
-        "The learner prefers to work alone.",
+        "The learner prefers to work **alone**.",
         "## Still missing",
         "Nada.",
       );
@@ -65,7 +66,70 @@ describe("resourcesContract", () => {
       const result = resourcesContract(text);
 
       // Then
-      expect(result._tag === "Valid" ? result.value.peopleToAsk : result).toEqual([]);
+      expect(
+        result._tag === "Valid"
+          ? { peopleToAsk: result.value.peopleToAsk, note: result.value.peopleToAskNote }
+          : result,
+      ).toEqual({ peopleToAsk: [], note: "The learner prefers to work **alone**." });
+    });
+  });
+
+  describe("given People to ask with prose around its list", () => {
+    it("should give the people, and the prose as its note", () => {
+      // Given
+      const text = lines(
+        "# Resources",
+        "## To learn from",
+        BOOK,
+        "## People to ask",
+        "Start with the chat.",
+        "",
+        MATRIX,
+        "",
+        "Ask in English.",
+        "## Still missing",
+        "Nada.",
+      );
+
+      // When
+      const result = resourcesContract(text);
+
+      // Then
+      expect(
+        result._tag === "Valid"
+          ? {
+              people: result.value.peopleToAsk.map((entry) => entry.title),
+              note: result.value.peopleToAskNote,
+            }
+          : result,
+      ).toEqual({
+        people: ["Rust Embedded on Matrix"],
+        note: "Start with the chat.\n\nAsk in English.",
+      });
+    });
+  });
+
+  describe("given a resource whose link is no web page", () => {
+    it("should give an issue on its line", () => {
+      // Given
+      const text = lines(
+        "# Resources",
+        "## To learn from",
+        BOOK,
+        "## People to ask",
+        "- [Mis notas](file:///Users/me/notes.md): lo que apunté.",
+        "## Still missing",
+        "Nada.",
+      );
+
+      // When
+      const result = resourcesContract(text);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Issues",
+        issues: [{ line: 5, message: "Each resource links to a web page (http or https)." }],
+      });
     });
   });
 
