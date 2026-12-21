@@ -32,10 +32,8 @@ export type BlockHtml = {
 export const getBlockHtml = Effect.fn("getBlockHtml")(function* (request: GetBlockHtmlRequest) {
   // While its Write streams, the file on disk is an older attempt, or not there yet.
   const draft = yield* (yield* SessionSupervisor).draftBlocks(request.dojoId, request.number);
-  // Nothing in a draft can be answered, so its blocks start with nothing saved.
-  if (Option.isSome(draft))
-    return Option.map(customBlockOf(draft.value, request.blockId), (block) => htmlOf(block));
-  const block = customBlockOf(yield* fileBlocks(request), request.blockId);
+  const blocks = Option.isSome(draft) ? draft.value : yield* fileBlocks(request);
+  const block = customBlockOf(blocks, request.blockId);
   if (Option.isNone(block)) return Option.none<BlockHtml>();
   const progress = yield* (yield* LessonProgressRepository).get(request.dojoId, request.number);
   return Option.some(htmlOf(block.value, Option.getOrUndefined(progress)));

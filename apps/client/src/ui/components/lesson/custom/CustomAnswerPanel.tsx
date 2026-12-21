@@ -42,6 +42,8 @@ export function CustomAnswerPanel({
       footer={footer}
     >
       <CustomBlockFrame
+        // The tutor's fix to a block loads at once, broken or not.
+        key={block.version}
         src={src}
         title={`Interactive: ${block.id}`}
         source={source}

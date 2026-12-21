@@ -72,7 +72,7 @@ const OWNERSHIP: Lesson = {
       answer: "",
       solution: null,
     },
-    { _tag: "Custom", id: "order", answer: true, value: null, state: null },
+    { _tag: "Custom", id: "order", answer: true, value: null, state: null, version: "10aa84dd" },
   ],
   feedback: null,
   finishedAt: null,
@@ -124,7 +124,14 @@ const ANSWERED: MainState = {
   ]),
 };
 
-const FIGURE = { _tag: "Custom", id: "stack", answer: false, value: null, state: null } as const;
+const FIGURE = {
+  _tag: "Custom",
+  id: "stack",
+  answer: false,
+  value: null,
+  state: null,
+  version: "00b9db44",
+} as const;
 
 const WITH_FIGURE: MainState = {
   published: new Map([[RUST, [{ ...OWNERSHIP, blocks: [...OWNERSHIP.blocks, FIGURE] }]]]),
@@ -364,6 +371,7 @@ export const lessonRepositoryConformance = (
             answer: true,
             value: [3, 1, 0, 2],
             state: null,
+            version: "10aa84dd",
           });
         }).pipe(Effect.provide(layer(ANSWERABLE))),
       );
@@ -388,6 +396,7 @@ export const lessonRepositoryConformance = (
             answer: true,
             value: null,
             state: { step: 2 },
+            version: "10aa84dd",
           });
         }).pipe(Effect.provide(layer(ANSWERABLE))),
       );

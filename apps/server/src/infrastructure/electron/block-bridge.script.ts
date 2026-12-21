@@ -1,7 +1,8 @@
 /**
  * The script every `custom` block runs ahead of its own: it speaks the bridge with the lesson
  * over `postMessage`, as `{ dojo: <kind>, … }`, gives the block the `dojo` API, applies the theme,
- * and reports the body's height and any uncaught error.
+ * and reports the body's height and any uncaught error, unhandled rejection or script that fails
+ * to load.
  * It runs in the block's opaque origin, so it is plain JavaScript and trusts only its parent.
  */
 export const BLOCK_BRIDGE_SCRIPT = `(() => {
@@ -20,9 +21,12 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   let state = start.state ?? null;
   let readOnly = start.readOnly === true;
   // Kept as the JSON the lesson stores, so the block reads back what it gets on its next load.
+  // Main refuses more than 64 KiB, so the block hears of it here rather than lose it silently.
   const asJson = (value) => {
     const json = JSON.stringify(value);
     if (json === undefined) throw new TypeError("A block can save only a JSON value.");
+    if (new TextEncoder().encode(json).length > 64 * 1024)
+      throw new RangeError("A block can save at most 64 KiB of JSON.");
     return JSON.parse(json);
   };
   Object.defineProperty(window, "dojo", {
@@ -64,8 +68,19 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
     if (event.source !== parent || message === null || typeof message !== "object") return;
     if (Object.hasOwn(fromHost, message.dojo)) fromHost[message.dojo](message);
   });
-  addEventListener("error", (event) =>
-    post({ dojo: "error", message: event.error == null ? event.message : String(event.error) }),
+  // Captured, because a script that fails to load fires an error that doesn't bubble.
+  addEventListener(
+    "error",
+    (event) => {
+      if (event instanceof ErrorEvent)
+        post({ dojo: "error", message: event.error == null ? event.message : String(event.error) });
+      else if (event.target instanceof HTMLScriptElement)
+        post({ dojo: "error", message: "Couldn't load " + event.target.src });
+    },
+    true,
+  );
+  addEventListener("unhandledrejection", (event) =>
+    post({ dojo: "error", message: String(event.reason) }),
   );
   addEventListener("load", () => {
     reportHeight();

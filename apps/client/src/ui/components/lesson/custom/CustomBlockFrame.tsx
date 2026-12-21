@@ -16,6 +16,11 @@ const SILENCE_MS = 5000;
 
 const SILENT = "The block didn't report its size within 5 seconds.";
 
+// A script the block waits on, such as a CDN that never answers, can hold its load back forever.
+const LOAD_MS = 30_000;
+
+const NEVER_LOADED = "The block didn't load within 30 seconds.";
+
 const SAVE_STATE_AFTER_MS = 300;
 
 export type CustomBlockFrameProps = {
@@ -34,19 +39,25 @@ export type CustomBlockFrameProps = {
   onAnswer?: ((value: CustomBlock["value"]) => void) | undefined;
   /** Saves the block's UI state once it pauses; without it, its state is dropped. */
   onState?: ((value: CustomBlock["state"]) => void) | undefined;
+  /** Hears whether the block shows its broken notice, which has a Reload of its own. */
+  onBrokenChange?: ((broken: boolean) => void) | undefined;
 };
 
 /**
  * A `custom` block's page in a sandboxed frame, as tall as the block reports and never scrolling
  * inside. A skeleton of its last height holds its place while it loads, and a theme change loads it
- * afresh in the new theme, as a change to `readOnly` does. A block that breaks, or stays silent 5 seconds after loading, gives way
- * to a notice that can reload it or tell the tutor. Remount it to reload it.
+ * afresh in the new theme, as a change to `readOnly` does. A block that breaks, stays silent 5
+ * seconds after loading, or isn't shown 30 seconds after it mounts gives way to a notice that can
+ * reload it or tell the tutor. Remount it to reload it.
  */
-export function CustomBlockFrame({ source, ...props }: CustomBlockFrameProps) {
+export function CustomBlockFrame({ source, onBrokenChange, ...props }: CustomBlockFrameProps) {
   const theme = useDarkTheme() ? "dark" : "light";
   const readOnly = props.readOnly ?? false;
   const [loads, setLoads] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
+  const broken = failure !== null;
+  const brokenChanged = useEffectEvent((value: boolean) => onBrokenChange?.(value));
+  useEffect(() => brokenChanged(broken), [broken]);
   const askAboutSelection = useAskAboutSelection();
   const ask = (text: string) => {
     const passage = passageOf(text, source);
@@ -90,7 +101,7 @@ function Frame({
   theme: "light" | "dark";
   readOnly: boolean;
   onAsk: (text: string) => void;
-  /** The block broke, or never reported its height. */
+  /** The block broke, never loaded, or never reported its height. */
   onFailure: (message: string) => void;
 }) {
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -124,6 +135,7 @@ function Frame({
   useEffect(() => {
     const frame = iframe.current;
     if (frame === null || shown) return;
+    const unloaded = setTimeout(() => fail(NEVER_LOADED), LOAD_MS);
     let silence: ReturnType<typeof setTimeout> | undefined;
     const watch = () => {
       clearTimeout(silence);
@@ -132,6 +144,7 @@ function Frame({
     frame.addEventListener("load", watch);
     return () => {
       frame.removeEventListener("load", watch);
+      clearTimeout(unloaded);
       clearTimeout(silence);
     };
   }, [shown]);

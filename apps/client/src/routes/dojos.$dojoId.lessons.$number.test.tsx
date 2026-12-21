@@ -101,8 +101,8 @@ const LESSON: Lesson = {
       answer: "",
       solution: null,
     },
-    { _tag: "Custom", id: "order", answer: true, value: null, state: null },
-    { _tag: "Custom", id: "stack", answer: false, value: null, state: null },
+    { _tag: "Custom", id: "order", answer: true, value: null, state: null, version: "10aa84dd" },
+    { _tag: "Custom", id: "stack", answer: false, value: null, state: null, version: "00b9db44" },
   ],
   feedback: null,
   finishedAt: null,
@@ -227,9 +227,23 @@ const REVIEWED: Lesson = {
 
 const NOT_ANSWERED = "Not answered. Your tutor takes it up in a later lesson.";
 
-const ORDER: CustomBlock = { _tag: "Custom", id: "order", answer: true, value: null, state: null };
+const ORDER: CustomBlock = {
+  _tag: "Custom",
+  id: "order",
+  answer: true,
+  value: null,
+  state: null,
+  version: "10aa84dd",
+};
 
-const STACK: CustomBlock = { _tag: "Custom", id: "stack", answer: false, value: null, state: null };
+const STACK: CustomBlock = {
+  _tag: "Custom",
+  id: "stack",
+  answer: false,
+  value: null,
+  state: null,
+  version: "00b9db44",
+};
 
 const INIT = { dojo: "init", answer: null, state: null, readOnly: false, theme: "light" };
 
@@ -747,6 +761,151 @@ describe("LessonPage", () => {
         broken: null,
         height: "190px",
       });
+    });
+  });
+
+  describe("given lesson 1 open, with a block whose frame never loads", () => {
+    it("should say the block didn't load 30 seconds after it was shown", async () => {
+      // Given
+      // The 30 seconds start as the frame mounts, so the clock is fake from the first render;
+      // it still moves with real time, which the queries wait on.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      await act(() => vi.advanceTimersByTimeAsync(29_000));
+      const waiting = brokenOf(panel);
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+      // Then
+      expect({ waiting, broken: brokenOf(panel)?.error }).toEqual({
+        waiting: null,
+        broken: "The block didn't load within 30 seconds.",
+      });
+    });
+
+    it("should keep a block that shows within the 30 seconds", async () => {
+      // Given
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      frames.load(order);
+      frames.post(order, { dojo: "height", value: 190 });
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+
+      // Then
+      expect({ broken: brokenOf(panel), height: order.style.height }).toEqual({
+        broken: null,
+        height: "190px",
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with an answer block and a figure that broke", () => {
+    it("should load the answer block afresh once the tutor republishes it with new HTML", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { emit, setPublished } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const broken = await screen.findByTitle("Interactive: order");
+      const panel = broken.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(broken);
+      frames.post(broken, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      setPublished(customBlocks("8c4c0e50").published);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      const fresh = await within(panel).findByTitle("Interactive: order");
+      expect({ broken: brokenOf(panel), fresh: fresh !== broken }).toEqual({
+        broken: null,
+        fresh: true,
+      });
+    });
+
+    it("should load the figure afresh once the tutor republishes it with new HTML", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { emit, setPublished } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const broken = await screen.findByTitle("Interactive: fig");
+      const figure = broken.closest("figure") as HTMLElement;
+      frames.load(broken);
+      frames.post(broken, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      setPublished(customBlocks("8c4c0e50").published);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      const fresh = await within(figure).findByTitle("Interactive: fig");
+      expect({ broken: brokenOf(figure), fresh: fresh !== broken }).toEqual({
+        broken: null,
+        fresh: true,
+      });
+    });
+
+    it("should offer one Reload in the broken figure, and its caption's again once it reloads", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const first = await screen.findByTitle("Interactive: fig");
+      const figure = first.closest("figure") as HTMLElement;
+      frames.load(first);
+      frames.post(first, { dojo: "error", message: STEPS_ERROR });
+      const whileBroken = buttonsOf(figure);
+      const notice = figure.querySelector('[data-slot="broken-block"]') as HTMLElement;
+
+      // When
+      await user.click(within(notice).getByRole("button", { name: "Reload" }));
+
+      // Then
+      const second = within(figure).getByTitle("Interactive: fig");
+      frames.load(second);
+      frames.post(second, { dojo: "height", value: 150 });
+      expect({ whileBroken, reloaded: buttonsOf(figure) }).toEqual({
+        whileBroken: ["Reload", "Tell your tutor"],
+        reloaded: ["Reload"],
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with a figure whose caption the learner selects", () => {
+    it("should send the passage as the figure's", async () => {
+      // Given
+      const user = userEvent.setup();
+      fakeBlockFrames();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await focusedComposer();
+      await screen.findByTitle("Interactive: fig");
+      select("Interactive figure");
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "Interactive figure",
+              source: { _tag: "LessonBlock", lesson: 1, blockId: "fig", label: "figure" },
+            },
+          ],
+        },
+      ]);
     });
   });
 
@@ -1841,13 +2000,7 @@ describe("LessonPage", () => {
       // When
       renderAt(
         `/dojos/${RUST}/lessons/1/`,
-        answerable(
-          lessonOf(
-            { ...F1, answer: LEN },
-            { _tag: "Custom", id: "order", answer: true, value: null, state: null },
-            { _tag: "Custom", id: "stack", answer: false, value: null, state: null },
-          ),
-        ),
+        answerable(lessonOf({ ...F1, answer: LEN }, ORDER, STACK)),
       );
 
       // Then
@@ -3873,8 +4026,9 @@ function skeletonOf(block: HTMLElement) {
 
 const STEPS_ERROR = "ReferenceError: STEPS is not defined";
 
-// Lesson 1 with a quiz, an answer block second among the panels, and a figure.
-function customBlocks() {
+// Lesson 1 with a quiz, an answer block second among the panels, and a figure, each custom block
+// at `version`.
+function customBlocks(version = "10aa84dd") {
   return {
     lessons: [PUBLISHED],
     published: [
@@ -3882,8 +4036,8 @@ function customBlocks() {
         ...LESSON,
         blocks: [
           LESSON.blocks[1] as LessonBlock,
-          { _tag: "Custom", id: "order", answer: true, value: null, state: null },
-          { _tag: "Custom", id: "fig", answer: false, value: null, state: null },
+          { _tag: "Custom", id: "order", answer: true, value: null, state: null, version },
+          { _tag: "Custom", id: "fig", answer: false, value: null, state: null, version },
         ],
       },
     ],
@@ -3901,6 +4055,13 @@ function brokenOf(block: HTMLElement) {
     buttons: [...notice.querySelectorAll("button")].map((button) => button.textContent),
     frame: block.querySelector("iframe"),
   };
+}
+
+// Each button in `block` by its accessible name.
+function buttonsOf(block: HTMLElement) {
+  return [...block.querySelectorAll("button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent,
+  );
 }
 
 // The system appearance is a boundary the test drives, so matchMedia answers from a switch.

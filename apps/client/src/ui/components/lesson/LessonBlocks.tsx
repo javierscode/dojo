@@ -167,7 +167,8 @@ function practiceNumbers(blocks: ReadonlyArray<LessonBlock>): ReadonlyArray<numb
 
 /**
  * The block a passage selected in the lesson comes from, by id, and how the lesson names it: its
- * type and panel number, as in "quiz 01". Text outside the panels is "prose", named "text".
+ * type and panel number, as in "quiz 01", or "figure". Text outside the panels and figures is
+ * "prose", named "text".
  */
 export function passageBlockOf(
   blocks: ReadonlyArray<LessonBlock>,
@@ -177,9 +178,9 @@ export function passageBlockOf(
   const index = blocks.findIndex((block) => "id" in block && block.id === blockId);
   const block = blocks[index];
   const number = numbers[index];
-  if (blockId === null || block === undefined || number == null)
+  if (blockId === null || block === undefined || (number == null && block._tag !== "Custom"))
     return { blockId: "prose", label: "text" };
-  return { blockId, label: labelOf(block, number) };
+  return { blockId, label: labelOf(block, number ?? null) };
 }
 
 // A panel is named by its kind and number, as "quiz 01" or "interactive 02"; the one other block a

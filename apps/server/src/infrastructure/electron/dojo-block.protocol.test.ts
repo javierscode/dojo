@@ -173,6 +173,37 @@ describe("handleDojoBlock", () => {
       }).pipe(Effect.provide(fakes())),
     );
   });
+
+  describe("given lesson 1 published and answered, and the tutor rewriting it in this turn", () => {
+    it.effect("should start its answer block with the saved answer and state", () =>
+      Effect.gen(function* () {
+        // Given
+        const { id, folder } = yield* createWithSession();
+        yield* seedLessons([WITH_FIGURE], id);
+        yield* seedProgress(
+          [
+            LessonProgressMother.create({
+              answers: { order: { value: [3, 1, 0, 2] } },
+              uiState: { order: { step: 2 } },
+            }),
+          ],
+          id,
+        );
+        yield* writeDraft(join(folder, "lessons/0001-ownership.md"), WITH_FIGURE.text);
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${id}/1/order` });
+
+        // Then
+        expect((yield* read(response)).body).toEqual(
+          page(
+            '<div id="app"></div>',
+            '{"answerable":true,"answer":[3,1,0,2],"state":{"step":2},"readOnly":false}',
+          ),
+        );
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
 });
 
 // The example lesson, whose `order` block records an answer, with a figure after it.
@@ -239,15 +270,15 @@ function fakes() {
   );
 }
 
-const seedLessons = Effect.fn(function* (lessons: ReadonlyArray<LessonFile>) {
+const seedLessons = Effect.fn(function* (lessons: ReadonlyArray<LessonFile>, dojoId = RUST) {
   yield* InMemoryLessonFileRepository.InMemoryLessonFileStore.use((store) =>
-    Ref.set(store.lessons, new Map([[RUST, lessons]])),
+    Ref.set(store.lessons, new Map([[dojoId, lessons]])),
   );
 });
 
-const seedProgress = Effect.fn(function* (progress: ReadonlyArray<LessonProgress>) {
+const seedProgress = Effect.fn(function* (progress: ReadonlyArray<LessonProgress>, dojoId = RUST) {
   yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
-    Ref.set(store.progress, new Map([[RUST, progress]])),
+    Ref.set(store.progress, new Map([[dojoId, progress]])),
   );
 });
 
@@ -267,13 +298,13 @@ const createWithSession = Effect.fn(function* () {
 });
 
 // Streams the draft's Write and waits until the client was shown it, so the supervisor holds it.
-const writeDraft = Effect.fn(function* (path: string) {
+const writeDraft = Effect.fn(function* (path: string, content = DRAFT) {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   const write: ProviderEvent = {
     _tag: "FileWriteProgress",
     toolUseId: "toolu_1",
     path,
-    content: DRAFT,
+    content,
   };
   yield* provider.emit([write]);
   const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;

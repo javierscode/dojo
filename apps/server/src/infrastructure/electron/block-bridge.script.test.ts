@@ -26,6 +26,42 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 
+  describe("given a block whose promise rejects unhandled", () => {
+    it("should post the rejection's reason as the block's error", async () => {
+      // Given
+      // Chromium dispatches unhandledrejection on its own; happy-dom never does, so the block
+      // plays the browser's part.
+      const html = `<script>
+        const event = new Event("unhandledrejection");
+        event.reason = new TypeError("steps.map is not a function");
+        dispatchEvent(event);
+      </script>`;
+
+      // When
+      const posted = await runBlock(html);
+
+      // Then
+      expect(posted.filter(notHeight)).toEqual([
+        { dojo: "error", message: "TypeError: steps.map is not a function" },
+      ]);
+    });
+  });
+
+  describe("given a block whose CDN script fails to load", () => {
+    it("should post that it couldn't load the script", async () => {
+      // Given
+      const html = `<script async src="https://cdn.example.com/steps.js"></script>`;
+
+      // When
+      const posted = await runBlock(html);
+
+      // Then
+      expect(posted.filter(notHeight)).toEqual([
+        { dojo: "error", message: "Couldn't load https://cdn.example.com/steps.js" },
+      ]);
+    });
+  });
+
   describe("given a block that asks about something", () => {
     it("should post the text dojo.ask is given", async () => {
       // Given
@@ -115,6 +151,57 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 
+  describe("given a block that saves a value over 64 KiB as UTF-8 JSON", () => {
+    // 32,768 "é" make 65,538 bytes of JSON with their quotes, yet only 32,770 characters.
+    const TOO_BIG = "é".repeat(32_768);
+
+    it("should fail to set it as the answer, sending nothing", () => {
+      // Given
+      const { window, sent } = openBlock(ANSWER_BLOCK);
+
+      // When
+      const error = thrownBy(() => window.dojo.setAnswer(TOO_BIG));
+
+      // Then
+      expect({
+        error: error instanceof window.RangeError,
+        message: (error as Error | undefined)?.message,
+        sent,
+        answer: window.dojo.answer,
+      }).toEqual({
+        error: true,
+        message: "A block can save at most 64 KiB of JSON.",
+        sent: [],
+        answer: null,
+      });
+    });
+
+    it("should fail to set it as the UI state, sending nothing", () => {
+      // Given
+      const { window, sent } = openBlock(ANSWER_BLOCK);
+
+      // When
+      const error = thrownBy(() => window.dojo.setState({ text: TOO_BIG }));
+
+      // Then
+      expect({ error: error instanceof window.RangeError, sent, state: window.dojo.state }).toEqual(
+        { error: true, sent: [], state: null },
+      );
+    });
+
+    it("should send a value of exactly 64 KiB", () => {
+      // Given
+      const { window, sent } = openBlock(ANSWER_BLOCK);
+      const exact = "é".repeat(32_767);
+
+      // When
+      window.dojo.setAnswer(exact);
+
+      // Then
+      expect(sent).toEqual([{ dojo: "answer", value: exact }]);
+    });
+  });
+
   describe("given a figure", () => {
     it("should fail to set an answer, sending nothing", () => {
       // Given
@@ -167,9 +254,17 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
 // the bridge posts to the lesson arrives at the page itself.
 async function runBlock(html: string): Promise<ReadonlyArray<unknown>> {
   const page = new Window({
+    // happy-dom logs each script it fails to load; the bridge's report is what the test reads.
+    console: { ...console, error: () => undefined },
     settings: {
       enableJavaScriptEvaluation: true,
       suppressInsecureJavaScriptEnvironmentWarning: true,
+      // No request leaves the test: every script a block loads from a CDN is missing.
+      fetch: {
+        interceptor: {
+          beforeAsyncRequest: async ({ window }) => new window.Response("", { status: 404 }),
+        },
+      },
     },
   });
   pages.push(page);
