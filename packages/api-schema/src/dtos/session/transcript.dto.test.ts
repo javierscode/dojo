@@ -3,6 +3,7 @@ import { LessonNumber } from "../../value-objects/lesson-number.vo";
 import { QueuedMessageId } from "../../value-objects/queued-message-id.vo";
 import {
   applyToConversation,
+  NO_CONVERSATION,
   type Conversation,
   type ConversationEvent,
   type TranscriptDto,
@@ -19,7 +20,7 @@ describe("applyToConversation", () => {
         const event =
           tag === "TurnChanged" ? { _tag: tag, turn: "learner" as const } : { _tag: tag };
 
-        const before: Conversation = { items: ASKED, queued: [] };
+        const before: Conversation = { items: ASKED, queued: [], tutorWriting: false };
 
         // When
         const after = applyToConversation(before, event);
@@ -46,16 +47,78 @@ describe("applyToConversation", () => {
     });
   });
 
-  describe("given a tutor's delta after the tutor's message", () => {
+  describe("given a tutor's delta after the message the tutor is writing", () => {
     it("should extend that message", () => {
       // Given
       const event = { _tag: "TutorTextDelta" as const, text: ", ¿para qué?" };
 
       // When
-      const items = itemsAfter(ASKED, event);
+      const { items } = applyToConversation(
+        { items: ASKED, queued: [], tutorWriting: true },
+        event,
+      );
 
       // Then
       expect(items).toEqual([{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }]);
+    });
+  });
+
+  describe("given the tutor's deltas in one turn", () => {
+    it("should write them as one message", () => {
+      // Given
+      const events: ReadonlyArray<ConversationEvent> = [
+        { _tag: "TurnChanged", turn: "tutor" },
+        { _tag: "SessionStarted" },
+        { _tag: "TutorTextDelta", text: "Hola" },
+        { _tag: "TutorTextDelta", text: ", ¿para qué?" },
+      ];
+
+      // When
+      const { items } = fold(events);
+
+      // Then
+      expect(items).toEqual([{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }]);
+    });
+  });
+
+  describe("given a new turn that the tutor starts with no learner's message since its last", () => {
+    it("should start a new tutor message", () => {
+      // Given
+      const events: ReadonlyArray<ConversationEvent> = [
+        { _tag: "TutorTextDelta", text: "Noted." },
+        { _tag: "TurnChanged", turn: "learner" },
+        { _tag: "TurnChanged", turn: "tutor" },
+        { _tag: "TutorTextDelta", text: "Your records say shaping is next." },
+      ];
+
+      // When
+      const { items } = fold(events);
+
+      // Then
+      expect(items).toEqual([
+        { kind: "message", role: "tutor", text: "Noted." },
+        { kind: "message", role: "tutor", text: "Your records say shaping is next." },
+      ]);
+    });
+  });
+
+  describe("given a session that starts after the tutor's message", () => {
+    it("should start a new tutor message", () => {
+      // Given
+      const events: ReadonlyArray<ConversationEvent> = [
+        { _tag: "TutorTextDelta", text: "Noted." },
+        { _tag: "SessionStarted" },
+        { _tag: "TutorTextDelta", text: "Your records say shaping is next." },
+      ];
+
+      // When
+      const { items } = fold(events);
+
+      // Then
+      expect(items).toEqual([
+        { kind: "message", role: "tutor", text: "Noted." },
+        { kind: "message", role: "tutor", text: "Your records say shaping is next." },
+      ]);
     });
   });
 
@@ -137,12 +200,13 @@ describe("applyToConversation", () => {
       };
 
       // When
-      const after = applyToConversation({ items: ASKED, queued: [] }, event);
+      const after = applyToConversation({ items: ASKED, queued: [], tutorWriting: false }, event);
 
       // Then
       expect(after).toEqual({
         items: ASKED,
         queued: [{ id: A, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+        tutorWriting: false,
       });
     });
   });
@@ -153,6 +217,7 @@ describe("applyToConversation", () => {
       const before: Conversation = {
         items: ASKED,
         queued: [learnerQueued(A, "a"), learnerQueued(B, "b")],
+        tutorWriting: false,
       };
 
       // When
@@ -165,6 +230,7 @@ describe("applyToConversation", () => {
           { kind: "message", role: "learner", text: "a" },
         ],
         queued: [learnerQueued(B, "b")],
+        tutorWriting: false,
       });
     });
   });
@@ -198,6 +264,7 @@ describe("applyToConversation", () => {
             lessonFinished: LessonNumber.make(3),
           },
         ],
+        tutorWriting: false,
       };
 
       // When
@@ -210,6 +277,7 @@ describe("applyToConversation", () => {
           { kind: "event", text: "Lesson 3 finished" },
         ],
         queued: [],
+        tutorWriting: false,
       });
     });
   });
@@ -220,13 +288,14 @@ describe("applyToConversation", () => {
       const before: Conversation = {
         items: ASKED,
         queued: [learnerQueued(A, "a"), learnerQueued(B, "b")],
+        tutorWriting: false,
       };
 
       // When
       const after = applyToConversation(before, { _tag: "QueuedMessageDeleted", id: A });
 
       // Then
-      expect(after).toEqual({ items: ASKED, queued: [learnerQueued(B, "b")] });
+      expect(after).toEqual({ items: ASKED, queued: [learnerQueued(B, "b")], tutorWriting: false });
     });
   });
 
@@ -251,7 +320,11 @@ describe("applyToConversation", () => {
       "should keep the same conversation on %s",
       (tag) => {
         // Given
-        const before: Conversation = { items: ASKED, queued: [learnerQueued(B, "b")] };
+        const before: Conversation = {
+          items: ASKED,
+          queued: [learnerQueued(B, "b")],
+          tutorWriting: false,
+        };
 
         // When
         const after = applyToConversation(before, { _tag: tag, id: A });
@@ -272,5 +345,10 @@ function learnerQueued(id: QueuedMessageId, text: string): Conversation["queued"
 
 // The items after `event`, for events that touch nothing else.
 function itemsAfter(items: TranscriptDto["items"], event: ConversationEvent) {
-  return applyToConversation({ items, queued: [] }, event).items;
+  return applyToConversation({ items, queued: [], tutorWriting: false }, event).items;
+}
+
+// The conversation main and the client read from `events`, from the Dojo's first.
+function fold(events: ReadonlyArray<ConversationEvent>): Conversation {
+  return events.reduce(applyToConversation, NO_CONVERSATION);
 }

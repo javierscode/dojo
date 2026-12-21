@@ -75,11 +75,12 @@ test.describe("Finishing a lesson", () => {
       await expect(
         window.getByRole("list", { name: "Lessons" }).getByRole("link", { name: "2 Being agreed" }),
       ).toBeVisible();
+      const log = chat.getByRole("log", { name: "Conversation" });
+      // The summing up and the next session's proposal are two turns, so two messages.
+      const proposal = log.getByText(FAKE_NEXT_PROPOSAL, { exact: true });
       // Quitting while the tutor works asks the learner first, which would hold up the close.
-      const proposal = chat
-        .getByRole("log", { name: "Conversation" })
-        .getByText(FAKE_NEXT_PROPOSAL);
       await expect(proposal).toBeVisible();
+      await expect(log.getByText("Noted.", { exact: true })).toBeVisible();
       await expect(chat.getByText("Your turn")).toBeVisible();
       await expect(proposal).toBeInViewport();
     } finally {

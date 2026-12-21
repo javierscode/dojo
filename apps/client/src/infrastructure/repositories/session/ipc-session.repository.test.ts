@@ -115,6 +115,7 @@ function stubMain(main: MainState): Invoke {
         turn: transcript.turn,
         items: transcript.items,
         queued: transcript.queued,
+        tutorWriting: transcript.tutorWriting,
       },
     ]),
   );

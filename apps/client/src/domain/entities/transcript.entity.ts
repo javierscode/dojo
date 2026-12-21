@@ -8,6 +8,7 @@ import {
   Turn,
   TurnFailure,
 } from "@dojo/api-schema";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export const TranscriptMessage = Schema.Struct({
@@ -105,6 +106,8 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
   turn: Turn,
   items: Schema.Array(TranscriptItem),
   queued: Schema.Array(QueuedMessage),
+  /** Whether the turn the tutor last wrote in is still open, so a delta goes on with its message. */
+  tutorWriting: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
 }) {
   /** The index of the auth failure that ends the conversation on the learner's turn, if any. */
   get authFailureAt(): number | null {
@@ -117,12 +120,10 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
   /** The transcript after `event`, or this one when it already holds it. */
   apply(event: TranscriptEvent): Transcript {
     if (event.seq <= this.seq) return this;
-    const { items, queued } = applyToConversation(this, event);
     return new Transcript({
+      ...applyToConversation(this, event),
       seq: event.seq,
       turn: event._tag === "TurnChanged" ? event.turn : this.turn,
-      items,
-      queued,
     });
   }
 }

@@ -37,10 +37,15 @@ export const TranscriptDto = Schema.Struct({
     ]),
   ),
   queued: Schema.Array(QueuedMessageDto),
+  /** Whether the turn the tutor last wrote in is still open, so a delta goes on with its message. */
+  tutorWriting: Schema.Boolean,
 });
 export type TranscriptDto = typeof TranscriptDto.Type;
 
-export type Conversation = Pick<TranscriptDto, "items" | "queued">;
+export type Conversation = Pick<TranscriptDto, "items" | "queued" | "tutorWriting">;
+
+/** The conversation before the Dojo's first event. */
+export const NO_CONVERSATION: Conversation = { items: [], queued: [], tutorWriting: false };
 
 /** A Dojo event as the conversation reads it, whichever Dojo and `seq` it carries. */
 export type ConversationEvent =
@@ -64,33 +69,38 @@ export function applyToConversation(
   conversation: Conversation,
   event: ConversationEvent,
 ): Conversation {
-  const { items, queued } = conversation;
+  const { items, queued, tutorWriting } = conversation;
   switch (event._tag) {
+    // A turn, or a session, can open without the learner's message, after the tutor's last.
     case "SessionStarted":
     case "TurnChanged":
-      return conversation;
+      return tutorWriting ? { ...conversation, tutorWriting: false } : conversation;
     case "LearnerMessage":
       return {
+        ...conversation,
         items: [...items, { kind: "message", role: "learner", text: event.text }],
-        queued,
       };
     case "LessonFinished":
-      return { items: [...items, finishedLine(event.number)], queued };
+      return { ...conversation, items: [...items, finishedLine(event.number)] };
     case "TutorTextDelta":
-      return { items: withTutorText(items, event.text), queued };
+      return {
+        ...conversation,
+        items: withTutorText(items, event.text, tutorWriting),
+        tutorWriting: true,
+      };
     case "ToolActivityChanged":
       return {
+        ...conversation,
         items: withActivity(items, {
           kind: "activity",
           id: event.id,
           label: event.label,
           status: event.status,
         }),
-        queued,
       };
     case "MessageQueued":
       return {
-        items,
+        ...conversation,
         queued: [
           ...queued,
           {
@@ -105,6 +115,7 @@ export function applyToConversation(
       const sent = queued.find((message) => message.id === event.id);
       if (sent === undefined) return conversation;
       return {
+        ...conversation,
         items: [
           ...items,
           sent.lessonFinished === null
@@ -116,15 +127,19 @@ export function applyToConversation(
     }
     case "QueuedMessageDeleted":
       return queued.some((message) => message.id === event.id)
-        ? { items, queued: queued.filter((message) => message.id !== event.id) }
+        ? { ...conversation, queued: queued.filter((message) => message.id !== event.id) }
         : conversation;
     case "TurnFailed":
       return {
+        ...conversation,
         items: [...items, { kind: "failure", failure: event.failure, retryAt: event.retryAt }],
-        queued,
       };
     case "TurnEnded":
-      return { items: [...items, { kind: "stopped-on-quit" }], queued };
+      return {
+        ...conversation,
+        items: [...items, { kind: "stopped-on-quit" }],
+        tutorWriting: false,
+      };
   }
 }
 
@@ -138,10 +153,14 @@ function finishedLine(number: LessonNumber): TranscriptEventLineDto {
   return { kind: "event", text: lessonFinishedText(number) };
 }
 
-// A delta extends the tutor's last message unless anything has come since.
-function withTutorText(items: TranscriptDto["items"], text: string): TranscriptDto["items"] {
+// A delta extends the tutor's last message while it writes it, unless anything has come since.
+function withTutorText(
+  items: TranscriptDto["items"],
+  text: string,
+  writing: boolean,
+): TranscriptDto["items"] {
   const last = items.at(-1);
-  return last?.kind === "message" && last.role === "tutor"
+  return writing && last?.kind === "message" && last.role === "tutor"
     ? [...items.slice(0, -1), { ...last, text: last.text + text }]
     : [...items, { kind: "message", role: "tutor", text }];
 }

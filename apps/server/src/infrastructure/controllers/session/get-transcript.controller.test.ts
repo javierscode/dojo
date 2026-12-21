@@ -119,6 +119,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -149,6 +150,7 @@ describe("getTranscriptController", () => {
               { kind: "message", role: "learner", text: "Para un ESP32" },
             ],
             queued: [],
+            tutorWriting: false,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -181,6 +183,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }),
@@ -209,6 +212,7 @@ describe("getTranscriptController", () => {
             turn: "tutor",
             items: [{ kind: "message", role: "tutor", text: "Hola" }],
             queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+            tutorWriting: true,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -241,7 +245,8 @@ describe("getTranscriptController", () => {
             seq: 4,
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
-            queued: [{ id, text: "Y en no_std?" }],
+            queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+            tutorWriting: false,
           },
         });
       }),
@@ -274,6 +279,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }),
@@ -310,6 +316,7 @@ describe("getTranscriptController", () => {
                 { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
               ],
               queued: [],
+              tutorWriting: false,
             },
           },
           closed: [true],
@@ -345,6 +352,7 @@ describe("getTranscriptController", () => {
               { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
             ],
             queued: [],
+            tutorWriting: false,
           },
         });
       }),
@@ -381,6 +389,7 @@ describe("getTranscriptController", () => {
                 { kind: "failure", failure: "crash", retryAt: null },
               ],
               queued: [],
+              tutorWriting: false,
             },
           },
           closed: [true],
@@ -462,6 +471,7 @@ describe("getTranscriptController", () => {
                 { kind: "message", role: "tutor", text: "Encontré cinco." },
               ],
               queued: [],
+              tutorWriting: false,
             },
           },
         });
@@ -504,6 +514,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -542,6 +553,7 @@ describe("getTranscriptController", () => {
               turn: "learner",
               items: [{ kind: "message", role: "tutor", text: "Listo." }],
               queued: [],
+              tutorWriting: false,
             },
           },
         });

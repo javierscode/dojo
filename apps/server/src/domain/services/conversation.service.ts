@@ -6,7 +6,7 @@ import type { TranscriptEntry, TranscriptEvent } from "../entities/transcript-en
 export const conversationOf = (entries: ReadonlyArray<TranscriptEntry>): Api.Conversation =>
   entries.reduce<Api.Conversation>(
     (conversation, { event }) => Api.applyToConversation(conversation, toConversationEvent(event)),
-    { items: [], queued: [] },
+    Api.NO_CONVERSATION,
   );
 
 // Main stores a tool's activity under the name the client receives it by.

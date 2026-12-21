@@ -189,6 +189,27 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given the tutor starts a new turn with no learner's message since its last", () => {
+    it("should write the new turn's reply as a message of its own", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "ready", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(5), turn: "tutor" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(6), text: "Toca el reloj." });
+
+      // Then
+      await waitFor(() => expect(threadTexts()).toHaveLength(2));
+      expect(threadTexts()).toEqual(["Hola, ¿para qué?", "Toca el reloj."]);
+    });
+  });
+
   describe("given the transcript already holds events up to seq 4", () => {
     it("should ignore a pushed event it already holds", async () => {
       // Given
@@ -212,9 +233,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [
-          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, ASKED]],
+        transcripts: [[RUST, new Transcript({ ...ASKED, turn: "tutor", tutorWriting: true })]],
       });
       await screen.findByText("Hola, ¿para qué?");
 
@@ -1124,7 +1145,7 @@ describe("InterviewPage's conversation, longer than the thread", () => {
       layOutThreads();
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor", tutorWriting: true })]],
       });
       await screen.findByText("¿Y el reloj?");
       const scroll = threadScroll();
