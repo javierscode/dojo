@@ -5,6 +5,7 @@ import {
   MessageSender,
   QueuedMessageId,
   Seq,
+  SessionId,
   Turn,
   TurnFailure,
 } from "@dojo/api-schema";
@@ -71,6 +72,17 @@ export const QueuedMessage = Schema.Struct({
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 
+/**
+ * The session before the live one, folded into the live chat's first row; `messages` counts the
+ * learner's and the tutor's.
+ */
+export const PreviousSession = Schema.Struct({
+  sessionId: SessionId,
+  lesson: LessonNumber,
+  messages: Schema.Int,
+});
+export type PreviousSession = typeof PreviousSession.Type;
+
 /** An event pushed on the Dojo's topic, as the transcript applies it. */
 export type TranscriptEvent =
   | { readonly _tag: "SessionStarted"; readonly seq: Seq }
@@ -113,6 +125,10 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
   queued: Schema.Array(QueuedMessage),
   /** Whether the turn the tutor last wrote in is still open, so a delta goes on with its message. */
   tutorWriting: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
+  /** Null in the Dojo's first session and in a closed one. */
+  previous: Schema.NullOr(PreviousSession).pipe(
+    Schema.withConstructorDefault(Effect.succeed(null)),
+  ),
 }) {
   /** The index of the auth failure that ends the conversation on the learner's turn, if any. */
   get authFailureAt(): number | null {
@@ -129,6 +145,7 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
       ...applyToConversation(this, event),
       seq: event.seq,
       turn: event._tag === "TurnChanged" ? event.turn : this.turn,
+      previous: this.previous,
     });
   }
 }

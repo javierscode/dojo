@@ -212,5 +212,6 @@ function toDto(transcript: Transcript): Api.TranscriptDto {
     items: transcript.items,
     queued: transcript.queued,
     tutorWriting: transcript.tutorWriting,
+    previous: transcript.previous,
   };
 }

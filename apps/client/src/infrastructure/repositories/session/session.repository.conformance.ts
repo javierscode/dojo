@@ -1,4 +1,4 @@
-import { DojoId, QueuedMessageId, Seq, SessionId } from "@dojo/api-schema";
+import { DojoId, LessonNumber, QueuedMessageId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -31,6 +31,14 @@ const LESSON_1 = new Transcript({
     { kind: "message", role: "tutor", text: "Te propongo moves." },
   ],
   queued: [],
+});
+
+const AFTER_LESSON_1 = new Transcript({
+  seq: Seq.make(12),
+  turn: "learner",
+  items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
+  queued: [],
+  previous: { sessionId: S1, lesson: LessonNumber.make(1), messages: 9 },
 });
 
 const WORKING = new Transcript({
@@ -75,6 +83,21 @@ export const sessionRepositoryConformance = (
           // Then
           expect(transcript).toEqual(ASKED);
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
+      );
+    });
+
+    describe("given a Dojo whose live session follows lesson 1's", () => {
+      it.effect("should read it with lesson 1's session before it", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          const transcript = yield* sessions.transcript(RUST);
+
+          // Then
+          expect(transcript.previous).toEqual({ sessionId: S1, lesson: 1, messages: 9 });
+        }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, AFTER_LESSON_1]]) }))),
       );
     });
 

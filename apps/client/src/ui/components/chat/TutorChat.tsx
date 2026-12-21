@@ -1,5 +1,6 @@
 import type { SessionId } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
 import { useUnsentMessages } from "../../../application/contexts/dojo/unsent-messages.context";
@@ -63,6 +64,7 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
   const unsent = useUnsentMessages((unsent) => unsent);
   const thread = usePinnedToBottom(transcript);
+  const navigate = useNavigate();
   return (
     <div
       data-leaving={leaving ? "" : undefined}
@@ -98,6 +100,12 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
               inUse={inUse}
               reconnectedAt={reconnect.reconnectedAt}
               onReconnect={() => reconnect.start(authFailureAt)}
+              onOpenPrevious={(lesson) =>
+                void navigate({
+                  to: "/dojos/$dojoId/lessons/$number/",
+                  params: { dojoId: dojo.id, number: String(lesson) },
+                })
+              }
             />
           )}
         </div>

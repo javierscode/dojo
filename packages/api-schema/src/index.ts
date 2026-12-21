@@ -87,6 +87,7 @@ export * from "./dtos/session/nothing-to-retry-error.dto";
 export * from "./dtos/session/queued-message-deleted.dto";
 export * from "./dtos/session/queued-message-ref.dto";
 export * from "./dtos/session/queued-message-sent.dto";
+export * from "./dtos/session/previous-session.dto";
 export * from "./dtos/session/queued-message.dto";
 export * from "./dtos/session/retry-turn-request.dto";
 export * from "./dtos/session/retry-turn-response.dto";

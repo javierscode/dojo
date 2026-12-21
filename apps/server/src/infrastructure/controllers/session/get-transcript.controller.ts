@@ -1,5 +1,5 @@
 import * as Api from "@dojo/api-schema";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import {
   getTranscript,
@@ -49,10 +49,16 @@ export const getTranscriptController = (
 const decodeRequest = Schema.decodeUnknownEffect(Api.GetTranscriptRequestDto);
 
 // Only a closed session is read whole, so only its rows can say which day each part came on.
-function toTranscriptDto({ entries, turn, closed }: TranscriptSnapshot): Api.TranscriptDto {
+function toTranscriptDto({
+  entries,
+  turn,
+  closed,
+  previous,
+}: TranscriptSnapshot): Api.TranscriptDto {
   return {
     seq: entries.at(-1)?.seq ?? Api.Seq.make(0),
     turn,
     ...(closed ? datedConversationOf(entries) : conversationOf(entries)),
+    previous: Option.getOrNull(previous),
   };
 }

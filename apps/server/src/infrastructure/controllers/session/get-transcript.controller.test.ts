@@ -5,6 +5,7 @@ import {
   type DojoDto,
   DojoId,
   LessonNumber,
+  QueuedMessageId,
   type SendMessageQueuedResponseDto,
   Seq,
   SessionId,
@@ -129,6 +130,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -160,6 +162,7 @@ describe("getTranscriptController", () => {
             ],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -193,6 +196,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -222,6 +226,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola" }],
             queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
             tutorWriting: true,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -256,6 +261,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
             queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -289,6 +295,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -326,6 +333,7 @@ describe("getTranscriptController", () => {
               ],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
           closed: [true],
@@ -362,6 +370,7 @@ describe("getTranscriptController", () => {
             ],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -399,6 +408,7 @@ describe("getTranscriptController", () => {
               ],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
           closed: [true],
@@ -481,6 +491,7 @@ describe("getTranscriptController", () => {
               ],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
         });
@@ -524,6 +535,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -563,6 +575,7 @@ describe("getTranscriptController", () => {
               items: [{ kind: "message", role: "tutor", text: "Listo." }],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
         });
@@ -595,15 +608,83 @@ describe("getTranscriptController", () => {
             ],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
     );
 
-    it.effect("should still read the live session without a session id", () =>
+    it.effect(
+      "should read the live session without a session id, naming lesson 1's before it",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seedSessions();
+
+          // When
+          const response = yield* getTranscriptController({ dojoId: RUST });
+
+          // Then
+          expect(response).toEqual({
+            status: 200,
+            body: {
+              seq: 7,
+              turn: "learner",
+              items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
+              queued: [],
+              tutorWriting: true,
+              previous: { sessionId: S1, lesson: 1, messages: 3 },
+            },
+          });
+        }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1's session of 9 messages among its other events, and lesson 2's live", () => {
+    it.effect(
+      "should count only the learner's and the tutor's messages of lesson 1's session",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seedNineMessages();
+
+          // When
+          const response = yield* getTranscriptController({ dojoId: RUST });
+
+          // Then
+          expect((response.body as { previous: unknown }).previous).toEqual({
+            sessionId: S1,
+            lesson: 1,
+            messages: 9,
+          });
+        }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given sessions for lessons 1 and 2, and the live one of lesson 3", () => {
+    it.effect("should name only lesson 2's session before it", () =>
       Effect.gen(function* () {
         // Given
-        yield* seedSessions();
+        yield* seedThreeLessons();
+
+        // When
+        const response = yield* getTranscriptController({ dojoId: RUST });
+
+        // Then
+        expect((response.body as { previous: unknown }).previous).toEqual({
+          sessionId: S2,
+          lesson: 2,
+          messages: 2,
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the Dojo's first session, which published lesson 1", () => {
+    it.effect("should name no session before it", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedFirstSession();
 
         // When
         const response = yield* getTranscriptController({ dojoId: RUST });
@@ -612,11 +693,12 @@ describe("getTranscriptController", () => {
         expect(response).toEqual({
           status: 200,
           body: {
-            seq: 7,
+            seq: 1,
             turn: "learner",
-            items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
+            items: [{ kind: "message", role: "tutor", text: "Te propongo moves." }],
             queued: [],
             tutorWriting: true,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -733,6 +815,87 @@ const seedSessions = Effect.fn(function* () {
         text: "Te propongo borrowing.",
       }),
     ]),
+  );
+});
+
+const S3 = SessionId.make("8e1c0f4b-5a6d-4e9f-8b1c-4d5e6f7a8b9c");
+
+const QUEUED = QueuedMessageId.make("9f2d1a5c-6b7e-4f0a-9c2d-5e6f7a8b9c0d");
+
+// Lesson 1's session holds 9 messages, between a tool's line, a failure, a deleted queued
+// message and the line that the lesson finished; lesson 2's session is live, being agreed.
+const seedNineMessages = Effect.fn(function* () {
+  yield* seedDojo(S2, [LessonProgressMother.create({ sessionId: S1, finished: true })]);
+  const at = "2026-12-20T12:00:00Z";
+  const events: ReadonlyArray<TranscriptEntry["event"]> = [
+    { _tag: "TutorTextDelta", text: "Te propongo moves." },
+    { _tag: "TurnChanged", turn: "learner" },
+    { _tag: "LearnerMessage", text: "Vale." },
+    { _tag: "TurnChanged", turn: "tutor" },
+    { _tag: "ToolActivity", id: "t1", label: "Wrote lesson 1", status: "done" },
+    { _tag: "TutorTextDelta", text: "Lista." },
+    { _tag: "TurnFailed", failure: "connection", retryAt: Option.none() },
+    { _tag: "LearnerMessage", text: "¿Sigues?" },
+    { _tag: "TurnChanged", turn: "tutor" },
+    { _tag: "TutorTextDelta", text: "Sí." },
+    { _tag: "MessageQueued", id: QUEUED, text: "Espera", from: "learner" },
+    { _tag: "QueuedMessageDeleted", id: QUEUED },
+    { _tag: "TurnChanged", turn: "learner" },
+    { _tag: "LearnerMessage", text: "¿Y Copy?" },
+    { _tag: "TutorTextDelta", text: "Copy copia." },
+    { _tag: "LessonFinished", number: LessonNumber.make(1), text: "{}" },
+    { _tag: "TutorTextDelta", text: "Bien." },
+    { _tag: "TurnChanged", turn: "learner" },
+    { _tag: "LearnerMessage", text: "Gracias." },
+  ];
+  yield* seedLines(events.map((event, index) => stored(RUST, S1, index + 1, at, event)));
+});
+
+const seedThreeLessons = Effect.fn(function* () {
+  yield* seedDojo(S3, [
+    LessonProgressMother.create({ number: LessonNumber.make(1), sessionId: S1, finished: true }),
+    LessonProgressMother.create({ number: LessonNumber.make(2), sessionId: S2, finished: true }),
+    LessonProgressMother.create({ number: LessonNumber.make(3), sessionId: S3 }),
+  ]);
+  const at = "2026-12-20T12:00:00Z";
+  yield* seedLines([
+    stored(RUST, S1, 1, at, { _tag: "TutorTextDelta", text: "Te propongo moves." }),
+    stored(RUST, S2, 2, at, { _tag: "TutorTextDelta", text: "Te propongo borrowing." }),
+    stored(RUST, S2, 3, at, { _tag: "LearnerMessage", text: "Vale." }),
+    stored(RUST, S3, 4, at, { _tag: "TutorTextDelta", text: "Te propongo lifetimes." }),
+  ]);
+});
+
+const seedFirstSession = Effect.fn(function* () {
+  yield* seedDojo(S1, [LessonProgressMother.create({ sessionId: S1 })]);
+  yield* seedLines([
+    stored(RUST, S1, 1, "2026-12-20T12:00:00Z", {
+      _tag: "TutorTextDelta",
+      text: "Te propongo moves.",
+    }),
+  ]);
+});
+
+const seedDojo = Effect.fn(function* (
+  live: SessionId,
+  lessons: ReadonlyArray<ReturnType<typeof LessonProgressMother.create>>,
+) {
+  yield* InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+    Ref.set(store.dojos, [
+      DojoMother.create({
+        id: RUST,
+        liveSession: Option.some(new LiveSession({ id: live, nativeId: Option.none() })),
+      }),
+    ]),
+  );
+  yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
+    Ref.set(store.progress, new Map([[RUST, lessons]])),
+  );
+});
+
+const seedLines = Effect.fn(function* (lines: ReadonlyArray<ReturnType<typeof stored>>) {
+  yield* InMemoryTranscriptRepository.InMemoryTranscriptStore.use((store) =>
+    Ref.set(store.lines, lines),
   );
 });
 

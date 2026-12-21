@@ -225,6 +225,8 @@ const NOT_ANSWERED = "Not answered. Your tutor takes it up in a later lesson.";
 
 const S1 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
 
+const S2 = SessionId.make("7d0b9e3a-4f5c-4d8e-9a0b-3c4d5e6f7a8b");
+
 const SUMMARY = "Hoy has entendido los moves…";
 
 // Lesson 1 reviewed and summed up in session S1, and lesson 2 being agreed in the live session.
@@ -257,7 +259,10 @@ const LIVE = new Transcript({
   turn: "learner",
   items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
   queued: [],
+  previous: { sessionId: S1, lesson: LessonNumber.make(1), messages: 9 },
 });
+
+const FOLD_ROW = "Lesson 1 conversation · 9 messages";
 
 const CLOSED_ON_YOUR_TURN = "This conversation is closed. Lesson 2's chat is live, your turn.";
 
@@ -1297,6 +1302,27 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 with feedback, its conversation in the live chat", () => {
+    it("should fold that conversation into one row in the new session's chat on Next lesson", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { setLive } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...answerable(REVIEWED),
+        live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+      });
+      const closing = await findClosing();
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
+      setLive(LIVE);
+
+      // When
+      await user.click(nextLesson(closing));
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      await waitFor(() => expect(threadOf(chatOf())).toEqual([FOLD_ROW, "Te propongo borrowing."]));
+    });
+  });
+
   describe("given lesson 1 with feedback on only one of its answered blocks", () => {
     it("should show no footer on the answered block the tutor said nothing about", async () => {
       // When
@@ -1428,9 +1454,104 @@ describe("LessonPage", () => {
       }).toEqual({
         path: `/dojos/${RUST}/lessons/2/`,
         header: "TutorPlanningYour turn",
-        thread: ["Te propongo borrowing."],
+        thread: [FOLD_ROW, "Te propongo borrowing."],
         bar: null,
       });
+    });
+  });
+
+  describe("given lesson 1's session of 9 messages, with lesson 2 being agreed", () => {
+    it("should start lesson 2's chat with lesson 1's conversation folded into one row", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/2/`, past(PAST));
+      const chat = await findChatHeaded("Tutor");
+      const fold = await within(chat).findByRole("button", { name: FOLD_ROW });
+
+      // When
+      await user.hover(fold);
+
+      // Then
+      expect({
+        first: within(chat).getByRole("log", { name: "Conversation" }).firstElementChild === fold,
+        tooltip: (await tooltip()).textContent,
+      }).toEqual({ first: true, tooltip: "Open lesson 1 and its conversation" });
+    });
+
+    it("should open lesson 1 with its conversation read-only from the fold row", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { location } = renderAt(`/dojos/${RUST}/lessons/2/`, past(PAST));
+      const chat = await findChatHeaded("Tutor");
+
+      // When
+      await user.click(await within(chat).findByRole("button", { name: FOLD_ROW }));
+
+      // Then
+      await findChatHeaded("Lesson 1 conversation");
+      await waitFor(() => expect(threadOf(chat)).toContain(SUMMARY));
+      expect({
+        path: location(),
+        readOnly: within(chat).queryByText("Read-only") !== null,
+        composer: within(chat).queryByRole("textbox", { name: "Message your tutor" }),
+        thread: threadOf(chat),
+      }).toEqual({
+        path: `/dojos/${RUST}/lessons/1/`,
+        readOnly: true,
+        composer: null,
+        thread: [
+          "20 December",
+          "Te propongo moves.",
+          "Vale.",
+          "Lesson 1 finished",
+          "Feedback saved",
+          SUMMARY,
+        ],
+      });
+    });
+  });
+
+  describe("given lessons 1 and 2 finished, with lesson 3 being agreed", () => {
+    it("should fold only lesson 2's session into lesson 3's chat", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/3/`, {
+        lessons: [
+          PUBLISHED,
+          { ...PUBLISHED, number: LessonNumber.make(2) },
+          { number: LessonNumber.make(3), status: "agreeing" },
+        ],
+        live: new Transcript({
+          ...LIVE,
+          previous: { sessionId: S2, lesson: LessonNumber.make(2), messages: 4 },
+        }),
+      });
+
+      // Then
+      const chat = await findChatHeaded("Tutor");
+      await within(chat).findByRole("button", { name: /conversation/ });
+      expect(
+        within(within(chat).getByRole("log", { name: "Conversation" }))
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Lesson 2 conversation · 4 messages"]);
+    });
+  });
+
+  describe("given the Dojo's first session", () => {
+    it("should start the chat with its first message", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...answerable(LESSON),
+        live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+      });
+
+      // Then
+      const chat = await findChatHeaded("Tutor");
+      const log = within(chat).getByRole("log", { name: "Conversation" });
+      expect({
+        first: log.firstElementChild?.textContent,
+        rows: within(log).queryAllByRole("button"),
+      }).toEqual({ first: "Te propongo moves.", rows: [] });
     });
   });
 
@@ -1968,6 +2089,12 @@ function renderAt(
         Ref.set(store.published, new Map([[RUST, lessons]])),
       ),
     );
+  const setLive = (transcript: Transcript) =>
+    runtime.runSync(
+      InMemorySessionRepository.InMemorySessionStore.use((store) =>
+        Ref.set(store.transcripts, new Map([[RUST, transcript]])),
+      ),
+    );
   const setPhase = (phase: Dojo["phase"]) =>
     runtime.runSync(
       InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
@@ -2059,6 +2186,7 @@ function renderAt(
     setLessons,
     setPublished,
     setPhase,
+    setLive,
     picks,
     saved,
     setUnreadable,

@@ -5,6 +5,7 @@ import { Turn } from "../../value-objects/turn.vo";
 import type { LearnerMessageDto } from "./learner-message.dto";
 import type { LessonFinishedDto } from "./lesson-finished.dto";
 import type { MessageQueuedDto } from "./message-queued.dto";
+import { PreviousSessionDto } from "./previous-session.dto";
 import type { QueuedMessageDeletedDto } from "./queued-message-deleted.dto";
 import { QueuedMessageDto } from "./queued-message.dto";
 import type { QueuedMessageSentDto } from "./queued-message-sent.dto";
@@ -23,7 +24,8 @@ import type { TutorTextDeltaDto } from "./tutor-text-delta.dto";
 
 /**
  * The conversation as of `seq`, so the client can drop pushed events it already holds. `queued`
- * holds what waits for the tutor's turn to end, in the order sent.
+ * holds what waits for the tutor's turn to end, in the order sent. `previous` is the live
+ * session's predecessor, null in the Dojo's first session and in a closed one.
  */
 export const TranscriptDto = Schema.Struct({
   seq: Seq,
@@ -41,6 +43,7 @@ export const TranscriptDto = Schema.Struct({
   queued: Schema.Array(QueuedMessageDto),
   /** Whether the turn the tutor last wrote in is still open, so a delta goes on with its message. */
   tutorWriting: Schema.Boolean,
+  previous: Schema.NullOr(PreviousSessionDto),
 });
 export type TranscriptDto = typeof TranscriptDto.Type;
 

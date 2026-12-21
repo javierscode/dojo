@@ -1,4 +1,4 @@
-import type { ConnectionMethod, QueuedMessageId } from "@dojo/api-schema";
+import type { ConnectionMethod, LessonNumber, QueuedMessageId } from "@dojo/api-schema";
 import { CircleCheckIcon, CircleStopIcon } from "lucide-react";
 import { Fragment } from "react";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
@@ -7,6 +7,7 @@ import { formatDay } from "../shared/format-day";
 import { Markdown } from "../shared/Markdown";
 import { ActivityLine } from "./ActivityLine";
 import { FailureNotice } from "./FailureNotice";
+import { FoldRow } from "./FoldRow";
 import { QueuedMessage } from "./QueuedMessage";
 import { TurnIndicator } from "./TurnIndicator";
 
@@ -20,15 +21,17 @@ export type ChatThreadProps = {
   /** Set once the learner reconnected after the auth failure at this index. */
   reconnectedAt?: number | null;
   onReconnect?: () => void;
+  /** Opens the lesson whose session the live one follows. */
+  onOpenPrevious?: (lesson: LessonNumber) => void;
 };
 
 /**
- * The conversation: the learner's messages as bubbles, the tutor's as Markdown, its tools as
- * quiet lines, what happened in the Dojo as a line between rules, and its failed turns as notices;
- * only the last one, on the learner's turn, offers "Try again", or "Reconnect" for an auth failure
- * until the learner reconnected. A turn cut by quitting Dojo says so in a quiet line. Messages
- * waiting for the tutor's turn to end follow it, below the spinner; only the learner's can be
- * deleted.
+ * The conversation, after the session before it folded into one row: the learner's messages as
+ * bubbles, the tutor's as Markdown, its tools as quiet lines, what happened in the Dojo as a line
+ * between rules, and its failed turns as notices; only the last one, on the learner's turn, offers
+ * "Try again", or "Reconnect" for an auth failure until the learner reconnected. A turn cut by
+ * quitting Dojo says so in a quiet line. Messages waiting for the tutor's turn to end follow it,
+ * below the spinner; only the learner's can be deleted.
  */
 export function ChatThread({
   transcript,
@@ -37,11 +40,16 @@ export function ChatThread({
   inUse = null,
   reconnectedAt = null,
   onReconnect,
+  onOpenPrevious,
 }: ChatThreadProps) {
   const authFailureAt = transcript.authFailureAt;
+  const previous = transcript.previous;
   return (
     <div className="flex flex-col gap-5">
       <div role="log" aria-label="Conversation" className="flex flex-col gap-5 leading-relaxed">
+        {previous !== null && onOpenPrevious !== undefined ? (
+          <FoldRow previous={previous} onOpen={() => onOpenPrevious(previous.lesson)} />
+        ) : null}
         {transcript.items.map((item, index) =>
           // The transcript only grows, and a tool's line is replaced where it stands, so an item
           // keeps its index.
