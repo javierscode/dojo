@@ -112,6 +112,11 @@ export class SessionSupervisor extends Context.Service<
         readonly firstMessage: Option.Option<TutorMessage>;
       },
     ) => Effect.Effect<void, InfrastructureException>;
+    /**
+     * Closes the Dojo's session, cutting the tutor's turn as a stop does; the next send reopens it
+     * by its native id.
+     */
+    readonly close: (id: DojoId) => Effect.Effect<void, InfrastructureException>;
     /** How many Dojos' tutors are working now. */
     readonly countWorking: Effect.Effect<number>;
     /** The learner's, unless the Dojo has a live session whose tutor is working. */
@@ -887,6 +892,19 @@ export const layer = Layer.effect(
       yield* live.open.value.session.interrupt;
     });
 
+    // Under the lock, so the consumer is never cut halfway through recording an event; closing the
+    // scope ends it and the CLI. A Dojo the app has not opened since it launched has nothing to
+    // close. What the learner queued stays, and goes with their next message.
+    const close = Effect.fn("SessionSupervisor.close")(function* (id: DojoId) {
+      const live = (yield* Ref.get(lives)).get(id);
+      if (live === undefined) return;
+      yield* Effect.gen(function* () {
+        const { open, turn } = yield* liveOf(id);
+        if (Option.isSome(open)) yield* closeOpened(id, open.value);
+        if (turn === "tutor") yield* record(id, { _tag: "TurnChanged", turn: "learner" });
+      }).pipe(Semaphore.withPermit(live.lock));
+    });
+
     // The learner's queue waits for the next turn they start, but the app's own messages must go
     // on their own, so the answer is whether any is still queued.
     const hasAppQueue = Effect.fn("SessionSupervisor.hasAppQueue")(function* (dojo: Dojo) {
@@ -922,7 +940,10 @@ export const layer = Layer.effect(
           all,
           (dojo) =>
             hasAppQueue(dojo).pipe(
-              Effect.flatMap((appQueued) => (appQueued ? sendLeftOverQueue(dojo.id) : Effect.void)),
+              // An archived Dojo's tutor stays idle; the queue goes once the learner writes there.
+              Effect.flatMap((appQueued) =>
+                appQueued && !dojo.archived ? sendLeftOverQueue(dojo.id) : Effect.void,
+              ),
               Effect.catchCause(leftOverFailed),
             ),
           { discard: true },
@@ -939,6 +960,7 @@ export const layer = Layer.effect(
       stop,
       retry,
       reopen,
+      close,
       connectionChanged,
       countWorking: Effect.map(
         Ref.get(lives),

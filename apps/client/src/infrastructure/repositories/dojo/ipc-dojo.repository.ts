@@ -57,5 +57,17 @@ export const layer = (invoke: Invoke) =>
             }
           }),
         ),
+      archive: (id) =>
+        send(invoke, "dojo.archive", { dojoId: id } satisfies Api.ArchiveDojoRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
+      restore: (id) =>
+        send(invoke, "dojo.restore", { dojoId: id } satisfies Api.RestoreDojoRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );

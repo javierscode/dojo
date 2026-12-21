@@ -2,14 +2,14 @@ import type * as Api from "@dojo/api-schema";
 import { DojoId, LessonNumber, Seq, type Turn } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
@@ -24,6 +24,7 @@ import { routeTree } from "../routeTree.gen";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -292,6 +293,218 @@ describe("DojoSwitcher", () => {
   });
 });
 
+describe("DojoArchive", () => {
+  describe("given a Dojo's row hovered in the menu", () => {
+    it("should show Archive in place of its phase", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      const before = rowState(row(await menu(), "Go"));
+
+      // When
+      await user.hover(row(await menu(), "Go"));
+
+      // Then
+      expect({ before, after: rowState(row(await menu(), "Go")) }).toEqual({
+        before: { text: "Go · Planning", actions: [] },
+        after: { text: "Go", actions: ["Archive"] },
+      });
+    });
+  });
+
+  describe("given Archive clicked on a Dojo", () => {
+    it("should take it out of the list and offer Undo in a toast", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      await user.hover(row(await menu(), "Go"));
+
+      // When
+      await user.click(within(row(await menu(), "Go")).getByRole("button", { name: "Archive" }));
+
+      // Then
+      const shown = await findToast();
+      await user.hover(within(shown).getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(tooltips()).toContain("Undo (⌘Z)"));
+      expect({
+        menu: menuState(await menu()),
+        toast: textParts(shown),
+      }).toEqual({
+        menu: {
+          dojos: [{ text: "Rust · Studying", turn: "tutor", current: true }],
+          archived: { text: "Archived 1", expanded: false },
+          actions: ["New Dojo ⌘N", "Settings ⌘,"],
+        },
+        toast: ["Go", "Archived", "Undo"],
+      });
+    });
+
+    it("should hide the toast after 6 seconds", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      await user.hover(row(await menu(), "Go"));
+      const archive = within(row(await menu(), "Go")).getByRole("button", { name: "Archive" });
+      // user-event waits on timers the fake clock would hold, so the click goes in as an event.
+      vi.useFakeTimers();
+      fireEvent.click(archive);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      const shown = toast() !== null;
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      const afterFive = toast() !== null;
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+
+      // Then
+      expect({ shown, afterFive, afterSix: toast() !== null }).toEqual({
+        shown: true,
+        afterFive: true,
+        afterSix: false,
+      });
+    });
+  });
+
+  describe("given Undo clicked on the toast", () => {
+    it("should put the Dojo back in the list", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      await user.hover(row(await menu(), "Go"));
+      await user.click(within(row(await menu(), "Go")).getByRole("button", { name: "Archive" }));
+
+      // When
+      await user.click(within(await findToast()).getByRole("button", { name: "Undo" }));
+
+      // Then
+      await waitFor(() => expect(toast()).toBeNull());
+      if (screen.queryByRole("dialog", { name: "Dojos" }) === null)
+        await user.click(await switcher("Rust"));
+      await waitFor(async () =>
+        expect(menuState(await menu()).dojos.map((dojo) => dojo.text)).toEqual([
+          "Rust · Studying",
+          "Go · Planning",
+        ]),
+      );
+    });
+  });
+
+  describe("given ⌘Z while the toast shows", () => {
+    it("should put the Dojo back in the list", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      await user.hover(row(await menu(), "Go"));
+      await user.click(within(row(await menu(), "Go")).getByRole("button", { name: "Archive" }));
+      await findToast();
+
+      // When
+      await user.keyboard("{Meta>}z{/Meta}");
+
+      // Then
+      await waitFor(async () =>
+        expect({
+          toast: toast(),
+          dojos: menuState(await menu()).dojos.map((dojo) => dojo.text),
+        }).toEqual({ toast: null, dojos: ["Rust · Studying", "Go · Planning"] }),
+      );
+    });
+  });
+
+  describe("given ⌘Z once the toast is gone", () => {
+    it("should ignore it, leaving the Dojo archived", async () => {
+      // Given
+      const { user, dojosInMain } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      await user.hover(row(await menu(), "Go"));
+      const archive = within(row(await menu(), "Go")).getByRole("button", { name: "Archive" });
+      vi.useFakeTimers();
+      fireEvent.click(archive);
+      await act(() => vi.advanceTimersByTimeAsync(6100));
+
+      // When
+      fireEvent.keyDown(window, { key: "z", code: "KeyZ", metaKey: true });
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      // Then
+      expect({
+        dojos: menuState(screen.getByRole("dialog", { name: "Dojos" })).dojos.map(
+          (dojo) => dojo.text,
+        ),
+        archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
+      }).toEqual({
+        dojos: ["Rust · Studying"],
+        archived: [
+          ["Rust", false],
+          ["Go", true],
+        ],
+      });
+    });
+  });
+
+  describe("given an archived Dojo", () => {
+    it("should show Restore on hover, which moves it back to the active list", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), new Dojo({ ...go(), archived: true })]);
+      await user.click(await switcher("Rust"));
+      await user.click(within(await menu()).getByRole("button", { name: /Archived/ }));
+      await user.hover(row(await menu(), "Go"));
+      const hovered = rowState(row(await menu(), "Go"));
+
+      // When
+      await user.click(within(row(await menu(), "Go")).getByRole("button", { name: "Restore" }));
+
+      // Then
+      await waitFor(async () =>
+        expect({ hovered, menu: menuState(await menu()) }).toEqual({
+          hovered: { text: "Go", actions: ["Restore"] },
+          menu: {
+            dojos: [
+              { text: "Rust · Studying", turn: "tutor", current: true },
+              { text: "Go · Planning", turn: "learner", current: false },
+            ],
+            archived: { text: "Archived 0", expanded: true },
+            actions: ["New Dojo ⌘N", "Settings ⌘,"],
+          },
+        }),
+      );
+    });
+  });
+
+  describe("given the open Dojo archived", () => {
+    it("should open the newest active Dojo", async () => {
+      // Given
+      const { user, router } = renderAt(GO, [rust(), go(), python()]);
+      await user.click(await switcher("Go"));
+      await user.hover(row(await menu(), "Go"));
+
+      // When
+      await user.click(within(row(await menu(), "Go")).getByRole("button", { name: "Archive" }));
+
+      // Then
+      await switcher("Rust");
+      expect(router.state.location.pathname).toBe(`/dojos/${RUST}/`);
+    });
+
+    it("should open the launcher when no active Dojo is left", async () => {
+      // Given
+      const { user, router } = renderAt(GO, [go(), new Dojo({ ...rust(), archived: true })]);
+      await user.click(await switcher("Go"));
+      await user.hover(row(await menu(), "Go"));
+
+      // When
+      await user.click(within(row(await menu(), "Go")).getByRole("button", { name: "Archive" }));
+
+      // Then
+      await screen.findByText("What do you want to learn?");
+      expect({
+        path: router.state.location.pathname,
+        toast: textParts(await findToast()),
+      }).toEqual({ path: "/", toast: ["Go", "Archived", "Undo"] });
+    });
+  });
+});
+
 function renderAt(dojoId: DojoId, dojos: ReadonlyArray<Dojo>) {
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
@@ -336,6 +549,10 @@ function renderAt(dojoId: DojoId, dojos: ReadonlyArray<Dojo>) {
   return {
     user,
     router,
+    dojosInMain: () =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.dojos)),
+      ),
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
     // Main lists the Dojos as they are now; the page learns of it only from a pushed event.
     setDojos: (next: ReadonlyArray<Dojo>) =>
@@ -409,11 +626,66 @@ function menuState(menu: HTMLElement) {
       text: words(archived),
       expanded: archived.getAttribute("aria-expanded") === "true",
     },
+    // A row's own action shows only while it is hovered.
     actions: within(menu)
       .getAllByRole("button")
-      .filter((button) => button !== archived)
+      .filter((button) => button !== archived && button.closest("li") === null)
       .map(words),
   };
+}
+
+// The row of the menu's Dojo with this name, active or archived.
+function row(menu: HTMLElement, name: string) {
+  const found = within(menu)
+    .getAllByRole("listitem")
+    .find((item) => within(item).queryByText(name, { exact: true }) !== null);
+  expect(found).toBeDefined();
+  return found as HTMLElement;
+}
+
+// What a row shows, as the words the eye sees, and the actions it offers.
+function rowState(row: HTMLElement) {
+  const content = row.querySelector("a") ?? row;
+  return {
+    text: [...content.children]
+      .filter((part) => part.getAttribute("aria-hidden") !== "true")
+      .filter((part) => part.tagName !== "BUTTON" && part.querySelector("button") === null)
+      .map((part) => part.textContent)
+      .join(" · "),
+    actions: within(row)
+      .queryAllByRole("button")
+      .map((button) => button.getAttribute("aria-label") ?? words(button)),
+  };
+}
+
+// The toast sits outside the sidebar, whose badge is a status too.
+function toast() {
+  return screen.queryAllByRole("status").find((status) => status.closest("nav") === null) ?? null;
+}
+
+function findToast() {
+  return waitFor(() => {
+    const found = toast();
+    expect(found).not.toBeNull();
+    return found as HTMLElement;
+  });
+}
+
+function tooltips() {
+  return [...document.querySelectorAll<HTMLElement>('[data-slot="tooltip-content"]')].map(
+    (content) => content.textContent,
+  );
+}
+
+// Each piece of text the element shows, in order.
+function textParts(element: HTMLElement) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const parts: Array<string> = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.textContent?.trim() ?? "";
+    if (text !== "") parts.push(text);
+  }
+  return parts;
 }
 
 function words(element: HTMLElement) {

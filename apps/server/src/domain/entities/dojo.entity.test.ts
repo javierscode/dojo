@@ -113,4 +113,74 @@ describe("Dojo", () => {
       );
     });
   });
+
+  describe("given an active Dojo the learner archives", () => {
+    it("should archive it, keeping the rest", () => {
+      // Given
+      const dojo = new Dojo({
+        id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+        topic: DojoTopic.make("Rust para firmware"),
+        liveSession: Option.none(),
+        createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+        model: Option.none(),
+        effort: Option.none(),
+        missionSaved: true,
+        proposal: Option.none(),
+        archived: false,
+      });
+
+      // When
+      const next = dojo.archive();
+
+      // Then
+      expect(next).toEqual(
+        new Dojo({
+          id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+          topic: DojoTopic.make("Rust para firmware"),
+          liveSession: Option.none(),
+          createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+          model: Option.none(),
+          effort: Option.none(),
+          missionSaved: true,
+          proposal: Option.none(),
+          archived: true,
+        }),
+      );
+    });
+  });
+
+  describe("given an archived Dojo the learner restores", () => {
+    it("should restore it, keeping the rest", () => {
+      // Given
+      const dojo = new Dojo({
+        id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+        topic: DojoTopic.make("Rust para firmware"),
+        liveSession: Option.none(),
+        createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+        model: Option.none(),
+        effort: Option.none(),
+        missionSaved: true,
+        proposal: Option.none(),
+        archived: true,
+      });
+
+      // When
+      const next = dojo.restore();
+
+      // Then
+      expect(next).toEqual(
+        new Dojo({
+          id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+          topic: DojoTopic.make("Rust para firmware"),
+          liveSession: Option.none(),
+          createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
+          model: Option.none(),
+          effort: Option.none(),
+          missionSaved: true,
+          proposal: Option.none(),
+          archived: false,
+        }),
+      );
+    });
+  });
 });

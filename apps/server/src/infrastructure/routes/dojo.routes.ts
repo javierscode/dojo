@@ -5,8 +5,10 @@ import type { DojoRepository } from "../../domain/repositories/dojo.repository";
 import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
 import type { MissionRepository } from "../../domain/repositories/mission.repository";
 import type { ProviderRepository } from "../../domain/repositories/provider.repository";
+import { archiveDojoController } from "../controllers/dojo/archive-dojo.controller";
 import { createDojoController } from "../controllers/dojo/create-dojo.controller";
 import { listDojosController } from "../controllers/dojo/list-dojos.controller";
+import { restoreDojoController } from "../controllers/dojo/restore-dojo.controller";
 import { setModelAndEffortController } from "../controllers/dojo/set-model-and-effort.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
@@ -27,4 +29,6 @@ export const registerDojoRoutes = (
   registry.register("dojo.setModelAndEffort", (body) =>
     runtime.runPromise(setModelAndEffortController(body)),
   );
+  registry.register("dojo.archive", (body) => runtime.runPromise(archiveDojoController(body)));
+  registry.register("dojo.restore", (body) => runtime.runPromise(restoreDojoController(body)));
 };

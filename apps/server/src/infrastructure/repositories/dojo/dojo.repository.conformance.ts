@@ -218,6 +218,29 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
       );
     });
 
+    describe("given a saved Dojo archived, then restored", () => {
+      it.effect("should get it back archived, then active", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          yield* dojos.save(DojoMother.create({ id: RUST, missionSaved: true }));
+
+          // When
+          const archived = yield* dojos.update(RUST, (dojo) => dojo.archive());
+          const restored = yield* dojos.update(RUST, (dojo) => dojo.restore());
+
+          // Then
+          expect({ archived, restored, found: yield* dojos.get(RUST) }).toEqual({
+            archived: Option.some(
+              DojoMother.create({ id: RUST, missionSaved: true, archived: true }),
+            ),
+            restored: Option.some(DojoMother.create({ id: RUST, missionSaved: true })),
+            found: Option.some(DojoMother.create({ id: RUST, missionSaved: true })),
+          });
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
     describe("given no Dojo to update", () => {
       it.effect("should ignore the change and give none back", () =>
         Effect.gen(function* () {

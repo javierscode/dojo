@@ -3,7 +3,7 @@ import { Kbd } from "@dojo/ui/components/kbd";
 import { cn } from "@dojo/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, SettingsIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import { PHASE_NAMES } from "./DojoStatus";
 import { Monogram } from "./Monogram";
@@ -57,9 +57,10 @@ export function DojoSwitcherMenu({
 type ActiveRowProps = { dojo: Dojo; current: boolean; action: ReactNode; onPick: () => void };
 
 function ActiveRow({ dojo, current, action, onPick }: ActiveRowProps) {
-  const hasAction = action !== undefined && action !== null;
+  const { engaged, handlers } = useEngaged();
+  const showAction = engaged && action !== undefined && action !== null;
   return (
-    <li className="group relative">
+    <li className="relative" {...handlers}>
       <Link
         to="/dojos/$dojoId/"
         params={{ dojoId: dojo.id }}
@@ -80,17 +81,14 @@ function ActiveRow({ dojo, current, action, onPick }: ActiveRowProps) {
         >
           {dojo.name}
         </span>
-        <span
-          className={cn(
-            "ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground",
-            hasAction && "group-focus-within:invisible group-hover:invisible",
-          )}
-        >
-          {PHASE_NAMES[dojo.phase]}
-          <TurnMarker turn={dojo.turn} />
-        </span>
+        {showAction ? null : (
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+            {PHASE_NAMES[dojo.phase]}
+            <TurnMarker turn={dojo.turn} />
+          </span>
+        )}
       </Link>
-      {hasAction ? <RowAction>{action}</RowAction> : null}
+      {showAction ? <RowAction>{action}</RowAction> : null}
     </li>
   );
 }
@@ -119,33 +117,72 @@ function ArchivedGroup({ dojos, rowAction }: ArchivedGroupProps) {
       </button>
       {open ? (
         <ul id={listId} aria-label="Archived Dojos" className="mt-0.5 space-y-0.5">
-          {dojos.map((dojo) => {
-            const action = rowAction?.(dojo);
-            return (
-              <li
-                key={dojo.id}
-                className="group relative flex h-8 items-center gap-2.5 rounded-md pr-1.5 pl-2 text-muted-foreground hover:bg-sidebar-accent/60"
-              >
-                <Monogram
-                  id={dojo.id}
-                  name={dojo.name}
-                  className="size-[18px] rounded-[5px] text-[10px] opacity-60"
-                />
-                <span className="flex-1 truncate text-[13px]">{dojo.name}</span>
-                {action !== undefined && action !== null ? <RowAction>{action}</RowAction> : null}
-              </li>
-            );
-          })}
+          {dojos.map((dojo) => (
+            <ArchivedRow key={dojo.id} dojo={dojo} action={rowAction?.(dojo)} />
+          ))}
         </ul>
       ) : null}
     </div>
   );
 }
 
-// Sits over the row's right end, outside its link, so the action is a control of its own.
-function RowAction({ children }: { children: ReactNode }) {
+type ArchivedRowProps = { dojo: Dojo; action: ReactNode };
+
+// An archived row has no link to focus, so its action stays mounted, shown on hover or focus,
+// for the keyboard to reach it.
+function ArchivedRow({ dojo, action }: ArchivedRowProps) {
   return (
-    <span className="absolute inset-y-0 right-1.5 hidden items-center group-focus-within:flex group-hover:flex">
+    <li className="group relative flex h-8 items-center gap-2.5 rounded-md pr-1.5 pl-2 text-muted-foreground hover:bg-sidebar-accent/60">
+      <Monogram
+        id={dojo.id}
+        name={dojo.name}
+        className="size-[18px] rounded-[5px] text-[10px] opacity-60"
+      />
+      <span className="flex-1 truncate text-[13px]">{dojo.name}</span>
+      {action !== undefined && action !== null ? (
+        <RowAction className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+          {action}
+        </RowAction>
+      ) : null}
+    </li>
+  );
+}
+
+// Hovered or focused within. An active row's action is rendered only then, in place of the phase,
+// and tabbing on from the row's link still reaches it. The hover is read from the native events:
+// React derives its own from mouseout, and one without a relatedTarget reads as leaving the row.
+function useEngaged() {
+  const ref = useRef<HTMLLIElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    const row = ref.current;
+    if (row === null) return;
+    const enter = () => setHovered(true);
+    const leave = () => setHovered(false);
+    row.addEventListener("mouseenter", enter);
+    row.addEventListener("mouseleave", leave);
+    return () => {
+      row.removeEventListener("mouseenter", enter);
+      row.removeEventListener("mouseleave", leave);
+    };
+  }, []);
+  return {
+    engaged: hovered || focused,
+    handlers: {
+      ref,
+      onFocus: () => setFocused(true),
+      onBlur: (event: FocusEvent<HTMLLIElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      },
+    },
+  };
+}
+
+// Sits over the row's right end, outside its link, so the action is a control of its own.
+function RowAction({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span className={cn("absolute inset-y-0 right-1.5 flex items-center", className)}>
       {children}
     </span>
   );

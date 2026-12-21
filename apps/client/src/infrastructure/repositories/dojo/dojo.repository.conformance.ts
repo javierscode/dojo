@@ -126,5 +126,38 @@ export const dojoRepositoryConformance = (
         }).pipe(Effect.provide(given({ dojos: [RUST] }))),
       );
     });
+
+    describe("given a Dojo whose tutor works", () => {
+      it.effect("should archive it, its tutor's turn stopped", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+
+          // When
+          yield* dojos.archive(BREAD.id);
+
+          // Then
+          expect(yield* dojos.list).toEqual([
+            new Dojo({ ...BREAD, turn: "learner", archived: true }),
+            RUST,
+          ]);
+        }).pipe(Effect.provide(given({ dojos: [BREAD, RUST] }))),
+      );
+    });
+
+    describe("given an archived Dojo", () => {
+      it.effect("should restore it as it was", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+
+          // When
+          yield* dojos.restore(RUST.id);
+
+          // Then
+          expect(yield* dojos.list).toEqual([BREAD, RUST]);
+        }).pipe(Effect.provide(given({ dojos: [BREAD, new Dojo({ ...RUST, archived: true })] }))),
+      );
+    });
   });
 };

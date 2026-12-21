@@ -67,6 +67,17 @@ export const layer = Layer.effect(
           );
           return choice;
         }),
+      // Main stops the tutor's turn as it archives.
+      archive: (id) =>
+        Ref.update(store.dojos, (dojos) =>
+          dojos.map((dojo) =>
+            dojo.id === id ? new Dojo({ ...dojo, turn: "learner", archived: true }) : dojo,
+          ),
+        ),
+      restore: (id) =>
+        Ref.update(store.dojos, (dojos) =>
+          dojos.map((dojo) => (dojo.id === id ? new Dojo({ ...dojo, archived: false }) : dojo)),
+        ),
     });
   }),
 ).pipe(Layer.provideMerge(storeLayer));
@@ -77,6 +88,8 @@ export const layerFailing = Layer.succeed(
     list: Effect.fail(failure()),
     create: () => Effect.fail(failure()),
     setModelAndEffort: () => Effect.fail(failure()),
+    archive: () => Effect.fail(failure()),
+    restore: () => Effect.fail(failure()),
   }),
 );
 

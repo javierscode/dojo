@@ -851,6 +851,23 @@ describe("LauncherPage", () => {
       }).toEqual({ path: `/dojos/${B.id}/`, switcher: ["B", "Planning, your turn"] });
     });
 
+    it("should open on the newest active one, passing over an archived one", async () => {
+      // Given
+      const { router } = mount("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        dojos: [new Dojo({ ...B, archived: true }), A],
+      });
+
+      // When
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // Then
+      expect({
+        path: router.state.location.pathname,
+        switcher: switcherTexts("A", "Planning, your turn"),
+      }).toEqual({ path: `/dojos/${A.id}/`, switcher: ["A", "Planning, your turn"] });
+    });
+
     it("should show the launcher at / after that", async () => {
       // Given
       const { router } = mount("/", {

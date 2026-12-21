@@ -60,6 +60,14 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
     return new Dojo({ ...this, model: Option.some(model), effort });
   }
 
+  archive(): Dojo {
+    return new Dojo({ ...this, archived: true });
+  }
+
+  restore(): Dojo {
+    return new Dojo({ ...this, archived: false });
+  }
+
   withLiveSession(session: LiveSession): Dojo {
     return new Dojo({ ...this, liveSession: Option.some(session) });
   }

@@ -68,6 +68,32 @@ describe("dojoRoutes", () => {
       // Then
       expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
     });
+
+    it("should reach archiveDojoController on dojo.archive", async () => {
+      // Given
+      const { registry, runtime } = registered();
+
+      // When
+      const response = await registry
+        .invoke("dojo.archive", { dojoId: "0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f" })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
+    });
+
+    it("should reach restoreDojoController on dojo.restore", async () => {
+      // Given
+      const { registry, runtime } = registered();
+
+      // When
+      const response = await registry
+        .invoke("dojo.restore", { dojoId: "0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f" })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
+    });
   });
 });
 

@@ -29,6 +29,7 @@ import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-m
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { archiveDojoController } from "../dojo/archive-dojo.controller";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { listDojosController } from "../dojo/list-dojos.controller";
 import { deleteQueuedMessageController } from "../session/delete-queued-message.controller";
@@ -408,6 +409,38 @@ describe("finishLessonController", () => {
             },
             { _tag: "TurnChanged", turn: "tutor" },
           ],
+        });
+      }),
+    );
+  });
+
+  describe("given the answers queued in a Dojo archived before the app quit", () => {
+    it.effect("should skip sending them on the next launch, keeping them queued", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          const dojoId = yield* studying(OPEN_TURN, 2);
+          yield* finishLessonController({ dojoId, number: 1 });
+          yield* archiveDojoController({ dojoId });
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { sessions, transcript } = yield* Effect.gen(function* () {
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          return {
+            sessions: yield* provider.sessions,
+            transcript: (yield* getTranscriptController({ dojoId })).body as {
+              queued: ReadonlyArray<unknown>;
+            },
+          };
+        }).pipe(Effect.provide(fsFakes(folder, { connected: true })));
+
+        // Then
+        expect({ sessions, queued: transcript.queued }).toEqual({
+          sessions: [],
+          queued: [{ id: expect.any(String), text: FINISH.text, from: "app", lessonFinished: 1 }],
         });
       }),
     );

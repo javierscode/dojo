@@ -18,11 +18,15 @@ import {
   SettingsPanelContext,
   useSetSettingsPanel,
 } from "../application/contexts/settings/settings-panel.context";
+import { ToastContext } from "../application/contexts/toast/toast.context";
 import { useConnection } from "../application/queries/connection/use-connection.query";
 import { useDojos } from "../application/queries/dojo/use-dojos.query";
 import { useAppEvents } from "../application/subscriptions/app/use-app-events.subscription";
+import type { Dojo } from "../domain/entities/dojo.entity";
 import { initialLayout } from "../domain/states/layout.state";
 import { initialSettingsPanel, open } from "../domain/states/settings-panel.state";
+import { initialToast } from "../domain/states/toast.state";
+import { ArchiveToast } from "../ui/components/dojo/ArchiveToast";
 import "../styles.css";
 
 // The entry passes the runtime and the query client in, so a page test can pass ones over fakes.
@@ -42,9 +46,11 @@ function RootLayout() {
         <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
           <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
             <SelectiveProvider context={UnsentAnswersContext} initialState={unsentAnswers}>
-              <TooltipProvider delay={450}>
-                <AppFrame />
-              </TooltipProvider>
+              <SelectiveProvider context={ToastContext} initialState={initialToast}>
+                <TooltipProvider delay={450}>
+                  <AppFrame />
+                </TooltipProvider>
+              </SelectiveProvider>
             </SelectiveProvider>
           </SelectiveProvider>
         </SelectiveProvider>
@@ -58,12 +64,17 @@ function AppFrame() {
   useAppEvents();
   useFirstRun();
   useOpenNewestDojo();
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <ArchiveToast />
+    </>
+  );
 }
 
 // Only on launch: afterwards / is the launcher, which New Dojo opens.
 function useOpenNewestDojo() {
-  const { data: newest } = useDojos((dojos) => dojos[0]?.id ?? null);
+  const { data: newest } = useDojos(newestActive);
   const atLauncher = useRouterState({ select: (state) => state.location.pathname === "/" });
   const navigate = useNavigate();
   const decided = useRef(false);
@@ -73,6 +84,10 @@ function useOpenNewestDojo() {
     if (newest !== null && atLauncher)
       void navigate({ to: "/dojos/$dojoId/", params: { dojoId: newest }, replace: true });
   }, [newest, atLauncher, navigate]);
+}
+
+function newestActive(dojos: ReadonlyArray<Dojo>) {
+  return dojos.find((dojo) => !dojo.archived)?.id ?? null;
 }
 
 // An unreadable connection.json opens the first run too: saving a key there replaces it.

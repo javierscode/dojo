@@ -2,7 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@dojo/ui/components/pop
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDownIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
 import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
@@ -22,6 +22,7 @@ export type DojoSwitcherCardProps = {
 /** The open Dojo at the head of the sidebar, which opens the menu to switch to another. */
 export function DojoSwitcherCard({ dojo, rowAction }: DojoSwitcherCardProps) {
   const [open, setOpen] = useState(false);
+  const popup = useRef<HTMLDivElement>(null);
   const { data: dojos = [] } = useDojos();
   const navigate = useNavigate();
   const setSettingsPanel = useSetSettingsPanel();
@@ -61,6 +62,10 @@ export function DojoSwitcherCard({ dojo, rowAction }: DojoSwitcherCardProps) {
           <TooltipContent side="bottom">Switch Dojo</TooltipContent>
         </Tooltip>
         <PopoverContent
+          ref={popup}
+          // A row focused within shows its action in place of its phase, so a click that opens the
+          // menu focuses the menu itself; the keyboard still lands on the first row.
+          initialFocus={(openType) => (openType === "keyboard" ? true : popup.current)}
           aria-label="Dojos"
           side="bottom"
           align="start"

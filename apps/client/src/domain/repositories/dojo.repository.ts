@@ -33,5 +33,9 @@ export class DojoRepository extends Context.Service<
     readonly setModelAndEffort: (
       input: SetModelAndEffortInput,
     ) => Effect.Effect<ModelAndEffort, EffortNotSupportedException | InfrastructureException>;
+    /** Archives the Dojo, stopping its tutor's turn; its files stay. */
+    readonly archive: (id: DojoId) => Effect.Effect<void, InfrastructureException>;
+    /** Brings an archived Dojo back as it was. */
+    readonly restore: (id: DojoId) => Effect.Effect<void, InfrastructureException>;
   }
 >()("client/domain/repositories/DojoRepository") {}
