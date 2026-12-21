@@ -1,5 +1,6 @@
 import { Button } from "@dojo/ui/components/button";
 import { Kbd } from "@dojo/ui/components/kbd";
+import { cn } from "@dojo/ui/lib/utils";
 import { TextQuoteIcon } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -24,13 +25,15 @@ export type AskAboutThisProps = {
 
 type Selected = { readonly passage: PassageSegment; readonly range: Range };
 
+type Offer = Selected & { readonly below: boolean };
+
 /**
  * Offers "Ask about this" over text selected in `within`, as ⌘L does, putting the passage in the
  * composer. The passage stays tinted while it waits there.
  */
 export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
   const askAboutSelection = useAskAboutSelection();
-  const [offer, setOffer] = useState<Selected | null>(null);
+  const [offer, setOffer] = useState<Offer | null>(null);
   const pending = usePendingPassages((passages) => passages.map((passage) => passage.id));
   const ask = ({ passage, range }: Selected) => {
     tint(range, askAboutSelection(passage));
@@ -43,7 +46,15 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
     const onRelease = (event: Event) => {
       if (event.target instanceof Element && event.target.closest("[data-slot='ask-about-this']"))
         return;
-      setOffer(selectedIn(within.current, sourceOf));
+      const selected = selectedIn(within.current, sourceOf);
+      // Over the pointer, it would take the rest of a multi-click: a double-click can select a
+      // word just below the pointer, and the third click then lands on the offer, outside the
+      // lesson, and Chromium selects text elsewhere in the window.
+      const below =
+        selected !== null &&
+        event instanceof MouseEvent &&
+        event.clientY < selected.range.getBoundingClientRect().top;
+      setOffer(selected === null ? null : { ...selected, below });
     };
     // A triple-click can move the selection out of the lesson without collapsing it first.
     const onSelectionChange = () => {
@@ -113,8 +124,8 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
   return createPortal(
     <div
       data-slot="ask-about-this"
-      className="fixed z-50 -translate-x-1/2 -translate-y-full pb-2"
-      style={{ left: at.left + at.width / 2, top: at.top }}
+      className={cn("fixed z-50 -translate-x-1/2", offer.below ? "pt-2" : "-translate-y-full pb-2")}
+      style={{ left: at.left + at.width / 2, top: offer.below ? at.bottom : at.top }}
     >
       <Button
         className="shadow-md"

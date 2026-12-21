@@ -6,38 +6,91 @@ test.describe("Asking about a selection", () => {
   // The provider fake is read only by the unpackaged app.
   test.skip(({ executablePath }) => executablePath !== undefined);
 
-  test("should ask about the whole paragraph a triple-click selects", async () => {
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+  ] as const)
+    test(`should ask about the whole paragraph a triple-click selects, at ${width}×${height}`, async () => {
+      // Given
+      const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
+
+      try {
+        await app.evaluate(
+          ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(...size),
+          [width, height] as const,
+        );
+        await publishLesson(window);
+
+        // When
+        await paragraph(window).click({ clickCount: 3 });
+        await window.getByRole("button", { name: /^Ask about this/ }).click();
+
+        // Then
+        await expect(await tooltipOfToken(window)).toHaveText(WHOLE_PARAGRAPH);
+      } finally {
+        await app.close();
+        await rm(userData, { recursive: true, force: true });
+      }
+    });
+
+  test("should ask about the whole paragraph a triple-click on its formula selects", async () => {
     // Given
     const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
 
     try {
       await publishLesson(window);
-      const paragraph = window
-        .getByRole("main")
-        .locator("p", { hasText: "A starter is ready when its yeast" });
-      // A word selected before leaves an offer the triple-click must replace.
-      await paragraph.dblclick();
 
       // When
-      await paragraph.click({ clickCount: 3 });
+      await paragraph(window).locator(".katex-html").click({ clickCount: 3 });
       await window.getByRole("button", { name: /^Ask about this/ }).click();
 
       // Then
-      const chat = window.getByRole("complementary", { name: "Chat" });
-      const token = chat
-        .getByRole("textbox", { name: "Message your tutor" })
-        .locator('[data-slot="passage-token"]');
-      await expect(token).toHaveCount(1);
-      await token.hover();
-      await expect(window.locator('[data-slot="tooltip-content"]')).toHaveText(
-        "Lesson 1, text: A starter is ready when its yeast is at its most active. Feed it, then watch it rise: its volume $V(t)$ grows until the flour runs out, and then it falls.",
-      );
+      await expect(await tooltipOfToken(window)).toHaveText(WHOLE_PARAGRAPH);
+    } finally {
+      await app.close();
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
+
+  test("should ask about the whole paragraph a triple-click selects after a double-click", async () => {
+    // Given
+    const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
+
+    try {
+      await publishLesson(window);
+      // A word selected before leaves an offer the triple-click must replace.
+      await paragraph(window).dblclick();
+
+      // When
+      await paragraph(window).click({ clickCount: 3 });
+      await window.getByRole("button", { name: /^Ask about this/ }).click();
+
+      // Then
+      await expect(await tooltipOfToken(window)).toHaveText(WHOLE_PARAGRAPH);
     } finally {
       await app.close();
       await rm(userData, { recursive: true, force: true });
     }
   });
 });
+
+const WHOLE_PARAGRAPH =
+  "Lesson 1, text: A starter is ready when its yeast is at its most active. Feed it, then watch it rise: its volume $V(t)$ grows until the flour runs out, and then it falls.";
+
+function paragraph(window: Page) {
+  return window.getByRole("main").locator("p", { hasText: "A starter is ready when its yeast" });
+}
+
+// Hovers the composer's only token, and gives the tooltip that shows.
+async function tooltipOfToken(window: Page) {
+  const token = window
+    .getByRole("complementary", { name: "Chat" })
+    .getByRole("textbox", { name: "Message your tutor" })
+    .locator('[data-slot="passage-token"]');
+  await expect(token).toHaveCount(1);
+  await token.hover();
+  return window.locator('[data-slot="tooltip-content"]');
+}
 
 // Walks the fake tutor from the first message to lesson 1, published.
 async function publishLesson(window: Page) {
