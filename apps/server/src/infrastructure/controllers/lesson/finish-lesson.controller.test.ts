@@ -337,7 +337,9 @@ describe("finishLessonController", () => {
         };
         expect({ response, queued: transcript.queued }).toEqual({
           response: { status: 409, body: { _tag: "MessageNotDeletable" } },
-          queued: [{ id, text: FINISH.text, from: "app", lessonFinished: 1 }],
+          queued: [
+            { id, segments: [{ _tag: "Text", text: FINISH.text }], from: "app", lessonFinished: 1 },
+          ],
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -366,7 +368,14 @@ describe("finishLessonController", () => {
         };
         expect({ last: body.items.at(-1), queued: body.queued }).toEqual({
           last: { kind: "failure", failure: "connection", retryAt: null },
-          queued: [{ id: expect.any(String), text: FINISH.text, from: "app", lessonFinished: 1 }],
+          queued: [
+            {
+              id: expect.any(String),
+              segments: [{ _tag: "Text", text: FINISH.text }],
+              from: "app",
+              lessonFinished: 1,
+            },
+          ],
         });
       }),
     );
@@ -379,7 +388,10 @@ describe("finishLessonController", () => {
         const folder = yield* temporaryFolder();
         const { dojoId, mine } = yield* Effect.gen(function* () {
           const dojoId = yield* studying(OPEN_TURN, 2);
-          const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          const sent = yield* sendMessageController({
+            dojoId,
+            segments: [{ _tag: "Text", text: "Y en no_std?" }],
+          });
           yield* finishLessonController({ dojoId, number: 1 });
           return { dojoId, mine: (sent.body as { queued: { id: string } }).queued.id };
         }).pipe(Effect.provide(fsFakes(folder)));
@@ -441,7 +453,14 @@ describe("finishLessonController", () => {
         // Then
         expect({ sessions, queued: transcript.queued }).toEqual({
           sessions: [],
-          queued: [{ id: expect.any(String), text: FINISH.text, from: "app", lessonFinished: 1 }],
+          queued: [
+            {
+              id: expect.any(String),
+              segments: [{ _tag: "Text", text: FINISH.text }],
+              from: "app",
+              lessonFinished: 1,
+            },
+          ],
         });
       }),
     );

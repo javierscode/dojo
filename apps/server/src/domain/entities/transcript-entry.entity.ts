@@ -8,10 +8,16 @@ import {
   TurnFailure,
 } from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
+import { Message } from "../value-objects/message.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
 
 export const SessionStarted = Schema.TaggedStruct("SessionStarted", { nativeId: SessionNativeId });
-export const LearnerMessage = Schema.TaggedStruct("LearnerMessage", { text: Schema.String });
+// `text` is what the tutor got. A message that quotes passages also keeps the learner's
+// `segments`, which the chat shows; any other says no more than its text.
+export const LearnerMessage = Schema.TaggedStruct("LearnerMessage", {
+  text: Schema.String,
+  segments: Schema.optionalKey(Message),
+});
 // The app's message that the learner finished lesson `number`; `text` is what the tutor got.
 export const LessonFinished = Schema.TaggedStruct("LessonFinished", {
   number: LessonNumber,
@@ -26,10 +32,12 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
   status: ActivityStatus,
 });
 
-// Transcripts written before the app sent messages of its own hold only the learner's.
+// Transcripts written before the app sent messages of its own hold only the learner's. `text`
+// and `segments` are as in LearnerMessage.
 export const MessageQueued = Schema.TaggedStruct("MessageQueued", {
   id: QueuedMessageId,
   text: Schema.String,
+  segments: Schema.optionalKey(Message),
   from: MessageSender.pipe(Schema.withDecodingDefaultKey(Effect.succeed("learner"))),
   lessonFinished: Schema.optionalKey(LessonNumber),
 });

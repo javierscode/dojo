@@ -67,7 +67,7 @@ describe("restoreDojoController", () => {
         yield* restoreDojoController({ dojoId });
 
         // When
-        yield* sendMessageController({ dojoId, text: "Sigamos" });
+        yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "Sigamos" }] });
 
         // Then
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;

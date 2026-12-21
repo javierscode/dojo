@@ -13,11 +13,13 @@ import { useRevealSolution } from "../../../application/mutations/lesson/use-rev
 import { useStartNextLesson } from "../../../application/mutations/lesson/use-start-next-lesson.mutation";
 import { useDojo } from "../../../application/queries/dojo/use-dojo.query";
 import type { Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
+import type { PassageSource } from "../../../domain/value-objects/message.vo";
 import { ExternalLink } from "../shared/ExternalLink";
+import { AskAboutThis } from "./AskAboutThis";
 import { BlockFooter } from "./BlockFooter";
 import { ClosingSection } from "./ClosingSection";
 import { FinishDialog } from "./FinishDialog";
-import { holdsAnswer, isAnswered, LessonBlocks } from "./LessonBlocks";
+import { holdsAnswer, isAnswered, LessonBlocks, passageBlockOf } from "./LessonBlocks";
 
 export type LessonArticleProps = {
   dojoId: DojoId;
@@ -87,6 +89,11 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
               }),
           },
         );
+  const sourceOf = (blockId: string | null): PassageSource => ({
+    _tag: "LessonBlock",
+    lesson: lesson.number,
+    ...passageBlockOf(lesson.blocks, blockId),
+  });
   const scrollTo = (blockId: string) => {
     const block = blockElement(article.current, blockId);
     if (block !== null) scrollToBlock(block);
@@ -164,6 +171,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
           onFinish={askToFinish}
         />
       )}
+      <AskAboutThis within={article} sourceOf={sourceOf} />
       <FinishDialog
         open={confirming && !lesson.finished}
         onOpenChange={setConfirming}

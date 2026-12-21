@@ -85,7 +85,7 @@ describe("saveApiKeyController", () => {
         // When
         yield* saveApiKeyController({ key: "sk-ant-good" });
         const closedOnSave = (yield* provider.sessions).map((session) => session.closed);
-        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+        yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "¿Y ahora?" }] });
 
         // Then
         expect({

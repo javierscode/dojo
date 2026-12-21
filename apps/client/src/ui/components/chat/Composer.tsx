@@ -1,14 +1,22 @@
 import { Kbd } from "@dojo/ui/components/kbd";
 import { cn } from "@dojo/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
+import type { JSONContent } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import type { Message } from "../../../domain/value-objects/message.vo";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  hasContent,
+  type Message,
+  type MessageSegment,
+  type PassageSegment,
+} from "../../../domain/value-objects/message.vo";
+import { Passage, passageOfNode } from "./PassageNode";
 
 export type ComposerProps = {
   label: string;
@@ -19,33 +27,44 @@ export type ComposerProps = {
   working: boolean;
   /** Takes no text at all, such as while the connection is broken; the placeholder says why. */
   disabled?: boolean;
-  /** The text the box opens with, such as what the learner typed before it moved. */
-  initialText?: string;
-  /** Called with the text after each change, sending included. */
-  onTextChange?: (text: string) => void;
+  /** The message the box opens with, such as what the learner wrote before it moved. */
+  initialMessage?: Message;
+  /** Called with the message after each change, sending included. */
+  onChange?: (message: Message) => void;
+  /** Passages to insert as tokens where the cursor is, in order, each once. */
+  passages?: ReadonlyArray<{ readonly id: string; readonly passage: PassageSegment }>;
+  onPassageInserted?: (id: string) => void;
+  /** Called with the ids of the passages whose tokens the learner removed. */
+  onPassagesRemoved?: (ids: ReadonlyArray<string>) => void;
   onSend: (message: Message) => void;
   onStop: () => void;
   /** Shown at the left of the footer, such as the model chip. */
   chip?: ReactNode;
 };
 
-/** The message box: ↵ sends, ⇧↵ starts a new line, and ⌘. stops the tutor while it works. */
+/**
+ * The message box: ↵ sends, ⇧↵ starts a new line, and ⌘. stops the tutor while it works. Passages
+ * sit in the text as tokens.
+ */
 export function Composer({
   label,
   placeholder,
   canSend,
   working,
   disabled = false,
-  initialText = "",
-  onTextChange,
+  initialMessage = [],
+  onChange,
+  passages = [],
+  onPassageInserted,
+  onPassagesRemoved,
   onSend,
   onStop,
   chip,
 }: ComposerProps) {
-  const [empty, setEmpty] = useState(initialText.trim() === "");
+  const [empty, setEmpty] = useState(!hasContent(initialMessage));
   const editor = useEditor({
-    extensions: [Document, Paragraph, Text, UndoRedo],
-    content: toDoc(initialText),
+    extensions: [Document, Paragraph, Text, UndoRedo, Passage],
+    content: toDoc(initialMessage),
     autofocus: "end",
     editorProps: {
       attributes: {
@@ -65,17 +84,21 @@ export function Composer({
         return true;
       },
     },
-    onUpdate: ({ editor }) => {
-      const text = textOf(editor);
-      setEmpty(text.trim() === "");
-      onTextChange?.(text);
+    onUpdate: ({ editor, transaction }) => {
+      const message = messageOf(editor.state.doc);
+      setEmpty(!hasContent(message));
+      onChange?.(message);
+      const kept = new Set(passageIdsOf(editor.state.doc));
+      const gone = passageIdsOf(transaction.before).filter((id) => !kept.has(id));
+      if (gone.length > 0) onPassagesRemoved?.(gone);
     },
   });
   useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
+  useInsertPassages(editor, passages, onPassageInserted);
   const send = () => {
-    const text = textOf(editor);
-    if (!canSend || disabled || text.trim() === "") return;
-    onSend([{ _tag: "Text", text }]);
+    const message = messageOf(editor.state.doc);
+    if (!canSend || disabled || !hasContent(message)) return;
+    onSend(message);
     editor.commands.clearContent(true);
   };
   useStopShortcut(working, onStop);
@@ -142,19 +165,82 @@ export function Composer({
   );
 }
 
+// Each passage goes in once, at the cursor, which ends up after it, even if the box blurred: the
+// editor keeps its selection.
+function useInsertPassages(
+  editor: ReturnType<typeof useEditor>,
+  passages: NonNullable<ComposerProps["passages"]>,
+  onInserted: ComposerProps["onPassageInserted"],
+) {
+  const done = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { id, passage } of passages) {
+      if (done.current.has(id)) continue;
+      done.current.add(id);
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "passage",
+          attrs: { id, text: passage.text, source: passage.source },
+        })
+        .run();
+      onInserted?.(id);
+    }
+  }, [editor, passages, onInserted]);
+}
+
 // Each line is its own paragraph, as ⇧↵ makes them, and the text stays text, not parsed HTML.
-function toDoc(text: string) {
+function toDoc(message: Message): JSONContent {
+  const lines: Array<Array<JSONContent>> = [[]];
+  for (const segment of message) {
+    if (segment._tag === "Passage") {
+      lines.at(-1)?.push({
+        type: "passage",
+        attrs: { id: null, text: segment.text, source: segment.source },
+      });
+      continue;
+    }
+    segment.text.split("\n").forEach((part, index) => {
+      if (index > 0) lines.push([]);
+      if (part !== "") lines.at(-1)?.push({ type: "text", text: part });
+    });
+  }
   return {
     type: "doc",
-    content: text.split("\n").map((line) => ({
+    content: lines.map((content) => ({
       type: "paragraph",
-      ...(line === "" ? {} : { content: [{ type: "text", text: line }] }),
+      ...(content.length === 0 ? {} : { content }),
     })),
   };
 }
 
-function textOf(editor: { getText: (options: { blockSeparator: string }) => string }): string {
-  return editor.getText({ blockSeparator: "\n" });
+// Lines join with a line break, and text next to text joins into one segment.
+function messageOf(doc: ProseMirrorNode): Message {
+  const segments: Array<MessageSegment> = [];
+  const addText = (text: string) => {
+    const last = segments.at(-1);
+    if (last?._tag === "Text")
+      segments[segments.length - 1] = { _tag: "Text", text: last.text + text };
+    else if (text !== "") segments.push({ _tag: "Text", text });
+  };
+  doc.forEach((line, _offset, index) => {
+    if (index > 0) addText("\n");
+    line.forEach((node) => {
+      if (node.type.name === Passage.name) segments.push(passageOfNode(node));
+      else addText(node.text ?? "");
+    });
+  });
+  return segments;
+}
+
+function passageIdsOf(doc: ProseMirrorNode): ReadonlyArray<string> {
+  const ids: Array<string> = [];
+  doc.descendants((node) => {
+    if (node.type.name === Passage.name && typeof node.attrs.id === "string")
+      ids.push(node.attrs.id);
+  });
+  return ids;
 }
 
 function useStopShortcut(working: boolean, onStop: () => void) {

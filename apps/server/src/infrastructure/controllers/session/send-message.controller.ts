@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect";
 import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import { sendMessage } from "../../../application/use-cases/session/send-message.use-case";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { Message } from "../../../domain/value-objects/message.vo";
 
 export const sendMessageController = (
   input: unknown,
@@ -43,4 +44,11 @@ export const sendMessageController = (
     }),
   );
 
-const decodeRequest = Schema.decodeUnknownEffect(Api.SendMessageRequestDto);
+const decodeRequest = (input: unknown) =>
+  Schema.decodeUnknownEffect(Api.SendMessageRequestDto)(input).pipe(
+    Effect.flatMap(({ dojoId, segments }) =>
+      Effect.map(decodeMessage(segments), (message) => ({ dojoId, message })),
+    ),
+  );
+
+const decodeMessage = Schema.decodeUnknownEffect(Message);

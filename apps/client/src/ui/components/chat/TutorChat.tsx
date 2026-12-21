@@ -2,6 +2,10 @@ import type { DojoId, SessionId } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  usePendingPassages,
+  useSetPendingPassages,
+} from "../../../application/contexts/chat/pending-passages.context";
 import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
 import { useUnsentMessages } from "../../../application/contexts/dojo/unsent-messages.context";
 import {
@@ -18,6 +22,7 @@ import { useModels } from "../../../application/queries/connection/use-models.qu
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import type { PreviousSession } from "../../../domain/entities/transcript.entity";
+import { inserted, removed, sent } from "../../../domain/states/pending-passages.state";
 import { open } from "../../../domain/states/settings-panel.state";
 import { DojoStatus } from "../dojo/DojoStatus";
 import { ChatThread } from "./ChatThread";
@@ -65,6 +70,10 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
   // The thread slides into the column as the mission moves the interview aside.
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
   const unsent = useUnsentMessages((unsent) => unsent);
+  const asked = usePendingPassages((pending) =>
+    pending.filter((passage) => passage.status === "asked"),
+  );
+  const setPending = useSetPendingPassages();
   const thread = usePinnedToBottom(transcript, closed?.sessionId ?? "live");
   const navigate = useNavigate();
   return (
@@ -129,10 +138,14 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
             canSend={!sendMessage.isPending}
             working={turn === "tutor"}
             disabled={blocked}
-            initialText={unsent.get(dojo.id) ?? ""}
-            onTextChange={(text) => unsent.set(dojo.id, text)}
+            initialMessage={unsent.get(dojo.id) ?? []}
+            onChange={(message) => unsent.set(dojo.id, message)}
+            passages={asked}
+            onPassageInserted={(id) => setPending(inserted(id))}
+            onPassagesRemoved={(ids) => setPending(removed(ids))}
             onSend={(message) => {
               thread.pin();
+              setPending(sent);
               sendMessage.mutate({ dojoId: dojo.id, message });
             }}
             onStop={() => stopTurn.mutate(dojo.id)}

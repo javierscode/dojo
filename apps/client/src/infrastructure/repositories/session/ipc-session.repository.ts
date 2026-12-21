@@ -34,10 +34,7 @@ export const layer = (invoke: Invoke) =>
         send(
           invoke,
           "session.send",
-          {
-            dojoId: input.dojoId,
-            text: Api.MessageText.make(input.message.map((segment) => segment.text).join("")),
-          } satisfies Api.SendMessageRequestDto,
+          { dojoId: input.dojoId, segments: input.message } satisfies Api.SendMessageRequestDto,
           { retry: false },
         ).pipe(Effect.flatMap(toSendOutcome)),
       deleteQueued: (input) =>

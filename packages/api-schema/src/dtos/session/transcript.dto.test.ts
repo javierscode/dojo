@@ -34,7 +34,10 @@ describe("applyToConversation", () => {
   describe("given a learner's message", () => {
     it("should append it", () => {
       // Given
-      const event = { _tag: "LearnerMessage" as const, text: "Para un ESP32" };
+      const event = {
+        _tag: "LearnerMessage" as const,
+        segments: [{ _tag: "Text" as const, text: "Para un ESP32" }],
+      };
 
       // When
       const items = itemsAfter(ASKED, event);
@@ -42,7 +45,7 @@ describe("applyToConversation", () => {
       // Then
       expect(items).toEqual([
         { kind: "message", role: "tutor", text: "Hola" },
-        { kind: "message", role: "learner", text: "Para un ESP32" },
+        { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Para un ESP32" }] },
       ]);
     });
   });
@@ -194,7 +197,7 @@ describe("applyToConversation", () => {
       const event = {
         _tag: "MessageQueued" as const,
         id: A,
-        text: "Y en no_std?",
+        segments: [{ _tag: "Text" as const, text: "Y en no_std?" }],
         from: "learner" as const,
         lessonFinished: null,
       };
@@ -205,7 +208,14 @@ describe("applyToConversation", () => {
       // Then
       expect(after).toEqual({
         items: ASKED,
-        queued: [{ id: A, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+        queued: [
+          {
+            id: A,
+            segments: [{ _tag: "Text", text: "Y en no_std?" }],
+            from: "learner",
+            lessonFinished: null,
+          },
+        ],
         tutorWriting: false,
       });
     });
@@ -227,7 +237,7 @@ describe("applyToConversation", () => {
       expect(after).toEqual({
         items: [
           { kind: "message", role: "tutor", text: "Hola" },
-          { kind: "message", role: "learner", text: "a" },
+          { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "a" }] },
         ],
         queued: [learnerQueued(B, "b")],
         tutorWriting: false,
@@ -259,7 +269,9 @@ describe("applyToConversation", () => {
         queued: [
           {
             id: A,
-            text: "The learner finished lesson 3. Their answers, by block:",
+            segments: [
+              { _tag: "Text", text: "The learner finished lesson 3. Their answers, by block:" },
+            ],
             from: "app",
             lessonFinished: LessonNumber.make(3),
           },
@@ -376,7 +388,7 @@ const A = QueuedMessageId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const B = QueuedMessageId.make("1f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
 function learnerQueued(id: QueuedMessageId, text: string): Conversation["queued"][number] {
-  return { id, text, from: "learner", lessonFinished: null };
+  return { id, segments: [{ _tag: "Text", text }], from: "learner", lessonFinished: null };
 }
 
 // The items after `event`, for events that touch nothing else.

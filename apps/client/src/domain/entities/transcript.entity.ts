@@ -11,12 +11,21 @@ import {
 } from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { Message } from "../value-objects/message.vo";
 
-export const TranscriptMessage = Schema.Struct({
-  kind: Schema.Literal("message"),
-  role: Schema.Literals(["tutor", "learner"]),
-  text: Schema.String,
-});
+/** The tutor's message is its text; the learner's keeps the passages it quotes in place. */
+export const TranscriptMessage = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("message"),
+    role: Schema.Literal("tutor"),
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("message"),
+    role: Schema.Literal("learner"),
+    segments: Message,
+  }),
+]);
 export type TranscriptMessage = typeof TranscriptMessage.Type;
 
 export const TranscriptActivity = Schema.Struct({
@@ -66,7 +75,7 @@ export type TranscriptItem = typeof TranscriptItem.Type;
  */
 export const QueuedMessage = Schema.Struct({
   id: QueuedMessageId,
-  text: Schema.String,
+  segments: Message,
   from: MessageSender,
   lessonFinished: Schema.NullOr(LessonNumber),
 });
@@ -79,7 +88,7 @@ export type PreviousSession = typeof PreviousSession.Type;
 /** An event pushed on the Dojo's topic, as the transcript applies it. */
 export type TranscriptEvent =
   | { readonly _tag: "SessionStarted"; readonly seq: Seq }
-  | { readonly _tag: "LearnerMessage"; readonly seq: Seq; readonly text: string }
+  | { readonly _tag: "LearnerMessage"; readonly seq: Seq; readonly segments: Message }
   | { readonly _tag: "LessonFinished"; readonly seq: Seq; readonly number: LessonNumber }
   | { readonly _tag: "TutorTextDelta"; readonly seq: Seq; readonly text: string }
   | { readonly _tag: "TurnChanged"; readonly seq: Seq; readonly turn: Turn }
@@ -94,7 +103,7 @@ export type TranscriptEvent =
       readonly _tag: "MessageQueued";
       readonly seq: Seq;
       readonly id: QueuedMessageId;
-      readonly text: string;
+      readonly segments: Message;
       readonly from: MessageSender;
       readonly lessonFinished: LessonNumber | null;
     }

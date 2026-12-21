@@ -144,7 +144,10 @@ describe("getTranscriptController", () => {
         yield* script(REPLY);
         const dojoId = yield* createDojo("Rust para firmware");
         yield* InMemoryClientEventRepository.awaitPublished(4);
-        yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Para un ESP32" }],
+        });
 
         // When
         const response = yield* getTranscriptController({ dojoId });
@@ -157,7 +160,11 @@ describe("getTranscriptController", () => {
             turn: "tutor",
             items: [
               { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
-              { kind: "message", role: "learner", text: "Para un ESP32" },
+              {
+                kind: "message",
+                role: "learner",
+                segments: [{ _tag: "Text", text: "Para un ESP32" }],
+              },
             ],
             queued: [],
             tutorWriting: false,
@@ -210,7 +217,10 @@ describe("getTranscriptController", () => {
         yield* script(REPLY.slice(0, 2));
         const dojoId = yield* createDojo("Rust para firmware");
         yield* InMemoryClientEventRepository.awaitPublished(2);
-        const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        const sent = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Y en no_std?" }],
+        });
         const id = (sent.body as Partial<SendMessageQueuedResponseDto>).queued?.id;
 
         // When
@@ -223,7 +233,14 @@ describe("getTranscriptController", () => {
             seq: 3,
             turn: "tutor",
             items: [{ kind: "message", role: "tutor", text: "Hola" }],
-            queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+            queued: [
+              {
+                id,
+                segments: [{ _tag: "Text", text: "Y en no_std?" }],
+                from: "learner",
+                lessonFinished: null,
+              },
+            ],
             tutorWriting: true,
             previous: null,
           },
@@ -242,7 +259,10 @@ describe("getTranscriptController", () => {
           yield* script(REPLY.slice(0, 2));
           const dojoId = yield* createDojo("Rust para firmware");
           yield* InMemoryClientEventRepository.awaitPublished(2);
-          const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          const sent = yield* sendMessageController({
+            dojoId,
+            segments: [{ _tag: "Text", text: "Y en no_std?" }],
+          });
           return { dojoId, id: (sent.body as Partial<SendMessageQueuedResponseDto>).queued?.id };
         }).pipe(Effect.provide(fsFakes(folder)));
 
@@ -258,7 +278,14 @@ describe("getTranscriptController", () => {
             seq: 4,
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
-            queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+            queued: [
+              {
+                id,
+                segments: [{ _tag: "Text", text: "Y en no_std?" }],
+                from: "learner",
+                lessonFinished: null,
+              },
+            ],
             tutorWriting: false,
             previous: null,
           },
@@ -600,7 +627,7 @@ describe("getTranscriptController", () => {
             items: [
               { kind: "date", at: "2026-12-20T12:00:00.000Z" },
               { kind: "message", role: "tutor", text: "Te propongo moves." },
-              { kind: "message", role: "learner", text: "Vale." },
+              { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Vale." }] },
               { kind: "date", at: "2026-12-21T12:00:00.000Z" },
               { kind: "event", text: "Lesson 1 finished" },
               { kind: "message", role: "tutor", text: "Hoy has entendido los moves." },

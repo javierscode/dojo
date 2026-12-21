@@ -1,6 +1,7 @@
 import * as Api from "@dojo/api-schema";
 import { DateTime, Option } from "effect";
 import type { TranscriptEntry, TranscriptEvent } from "../entities/transcript-entry.entity";
+import type { Message } from "../value-objects/message.vo";
 
 /** The conversation a transcript holds, as the learner reads it in the chat. */
 export const conversationOf = (entries: ReadonlyArray<TranscriptEntry>): Api.Conversation =>
@@ -64,18 +65,26 @@ function endsTurn(event: TranscriptEvent): boolean {
   }
 }
 
+/** What the learner wrote in a message, which only one that quotes passages stores apart. */
+export const segmentsOf = (message: {
+  readonly text: string;
+  readonly segments?: Message;
+}): Message => message.segments ?? [{ _tag: "Text", text: message.text }];
+
 // Main stores a tool's activity under the name the client receives it by.
 function toConversationEvent(event: TranscriptEvent): Api.ConversationEvent {
   switch (event._tag) {
     case "ToolActivity":
       return { ...event, _tag: "ToolActivityChanged" };
+    case "LearnerMessage":
+      return { _tag: "LearnerMessage", segments: segmentsOf(event) };
     case "LessonFinished":
       return { _tag: "LessonFinished", number: event.number };
     case "MessageQueued":
       return {
         _tag: "MessageQueued",
         id: event.id,
-        text: event.text,
+        segments: segmentsOf(event),
         from: event.from,
         lessonFinished: event.lessonFinished ?? null,
       };

@@ -98,7 +98,7 @@ export function applyToConversation(
     case "LearnerMessage":
       return {
         ...conversation,
-        items: [...items, { kind: "message", role: "learner", text: event.text }],
+        items: [...items, { kind: "message", role: "learner", segments: event.segments }],
       };
     case "LessonFinished":
       return { ...conversation, items: [...items, finishedLine(event.number)] };
@@ -125,7 +125,7 @@ export function applyToConversation(
           ...queued,
           {
             id: event.id,
-            text: event.text,
+            segments: event.segments,
             from: event.from,
             lessonFinished: event.lessonFinished,
           },
@@ -139,7 +139,7 @@ export function applyToConversation(
         items: [
           ...items,
           sent.lessonFinished === null
-            ? { kind: "message", role: "learner", text: sent.text }
+            ? { kind: "message", role: "learner", segments: sent.segments }
             : finishedLine(sent.lessonFinished),
         ],
         queued: queued.filter((message) => message !== sent),

@@ -4,6 +4,7 @@ import { HistoryIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { SelectiveProvider } from "react-selective-context";
+import { PendingPassagesContext } from "../application/contexts/chat/pending-passages.context";
 import {
   MissionArrivalContext,
   useMissionArrival,
@@ -21,6 +22,7 @@ import { useDojoEvents } from "../application/subscriptions/session/use-dojo-eve
 import { useTranscript } from "../application/queries/session/use-transcript.query";
 import type { Dojo } from "../domain/entities/dojo.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
+import { noPendingPassages } from "../domain/states/pending-passages.state";
 import { type ClosedSession, TutorChat } from "../ui/components/chat/TutorChat";
 import { DojoSidebar } from "../ui/components/dojo/DojoSidebar";
 import { DojoStatus } from "../ui/components/dojo/DojoStatus";
@@ -33,7 +35,9 @@ export const Route = createFileRoute("/dojos/$dojoId")({
 function DojoLayout() {
   return (
     <SelectiveProvider context={MissionArrivalContext} initialState={null}>
-      <DojoFrame />
+      <SelectiveProvider context={PendingPassagesContext} initialState={noPendingPassages}>
+        <DojoFrame />
+      </SelectiveProvider>
     </SelectiveProvider>
   );
 }

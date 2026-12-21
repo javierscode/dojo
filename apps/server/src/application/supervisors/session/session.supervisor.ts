@@ -44,13 +44,15 @@ import {
   type TutorMessage,
 } from "../../../domain/repositories/provider.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { conversationOf } from "../../../domain/services/conversation.service";
+import { conversationOf, segmentsOf } from "../../../domain/services/conversation.service";
 import { blockView } from "../../../domain/services/block-view.service";
 import { dojoFileAt, issuesOf } from "../../../domain/services/dojo-file.service";
 import { parseDraft } from "../../../domain/services/lesson-parser.service";
 import { type LessonPath, lessonPathAt } from "../../../domain/services/lesson-path.service";
 import { missionContract } from "../../../domain/services/mission-contract.service";
 import { label } from "../../../domain/services/tool-activity-label.service";
+import { toTutorText } from "../../../domain/services/tutor-text.service";
+import type { Message } from "../../../domain/value-objects/message.vo";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { DojoArchivedException } from "../../exceptions/dojo/dojo-archived.exception";
 import { MessageAlreadySentException } from "../../exceptions/session/message-already-sent.exception";
@@ -83,7 +85,7 @@ export class SessionSupervisor extends Context.Service<
      */
     readonly send: (
       id: DojoId,
-      message: TutorMessage,
+      message: ChatMessage,
     ) => Effect.Effect<SendOutcome, DojoArchivedException | InfrastructureException>;
     /** Drops a learner's queued message before it goes; the app's always go. */
     readonly deleteQueued: (
@@ -147,6 +149,14 @@ export class SessionSupervisor extends Context.Service<
   }
 >()("server/application/supervisors/session/SessionSupervisor") {}
 
+/**
+ * A message the transcript records as sent to the tutor. One that quotes passages also carries the
+ * learner's `segments`, which the chat shows and the tutor never gets.
+ */
+export interface ChatMessage extends TutorMessage {
+  readonly segments?: Message;
+}
+
 /** A message that went to the tutor, with the Dojo's `seq` after it, or one that waits. */
 export type SendOutcome =
   | { readonly _tag: "Sent"; readonly seq: Seq }
@@ -165,7 +175,7 @@ interface Live {
   readonly seq: Seq;
   // What the learner and the app sent during the tutor's turn, in order, until the next turn
   // starts.
-  readonly queue: ReadonlyArray<{ readonly id: QueuedMessageId; readonly message: TutorMessage }>;
+  readonly queue: ReadonlyArray<{ readonly id: QueuedMessageId; readonly message: ChatMessage }>;
   // None once the session failed or ended, until a send or a retry opens it again.
   readonly open: Option.Option<Opened>;
   // The connection changed while the tutor worked: the session closes once its turn ends.
@@ -191,7 +201,7 @@ interface Draft {
 
 const NUDGE: TutorMessage = { text: "Please continue where you left off." };
 
-const NO_TURN = { lead: [], learner: Option.none<TutorMessage>() };
+const NO_TURN = { lead: [], learner: Option.none<ChatMessage>() };
 
 export const layer = Layer.effect(
   SessionSupervisor,
@@ -256,9 +266,13 @@ export const layer = Layer.effect(
         lock: yield* Semaphore.make(1),
         turn: "learner",
         seq: entries.at(-1)?.seq ?? Seq.make(0),
-        queue: stillQueued(entries).map(({ id, text, lessonFinished }) => ({
+        queue: stillQueued(entries).map(({ id, text, segments, lessonFinished }) => ({
           id,
-          message: lessonFinished === undefined ? { text } : { text, lessonFinished },
+          message: {
+            text,
+            ...(segments === undefined ? {} : { segments }),
+            ...(lessonFinished === undefined ? {} : { lessonFinished }),
+          },
         })),
         open: Option.none(),
         outdated: false,
@@ -406,14 +420,14 @@ export const layer = Layer.effect(
       id: DojoId,
       turn: {
         readonly lead: ReadonlyArray<TutorMessage>;
-        readonly learner: Option.Option<TutorMessage>;
+        readonly learner: Option.Option<ChatMessage>;
       },
     ) {
       const { queue, open, seq } = yield* liveOf(id);
       const messages = [
         ...turn.lead,
-        ...queue.map((queued) => queued.message),
-        ...Option.toArray(turn.learner),
+        ...queue.map((queued) => forTutor(queued.message)),
+        ...Option.toArray(Option.map(turn.learner, forTutor)),
       ];
       if (!Array.isReadonlyArrayNonEmpty(messages)) return seq;
       const { session } = yield* Effect.fromOption(open).pipe(
@@ -798,7 +812,7 @@ export const layer = Layer.effect(
         Option.flatMap(dojo.liveSession, (liveSession) => liveSession.nativeId),
       );
 
-    const send = Effect.fn("SessionSupervisor.send")(function* (id: DojoId, message: TutorMessage) {
+    const send = Effect.fn("SessionSupervisor.send")(function* (id: DojoId, message: ChatMessage) {
       const { lock } = yield* loadLive(id);
       return yield* Effect.gen(function* () {
         yield* requireActive(id);
@@ -810,6 +824,7 @@ export const layer = Layer.effect(
             _tag: "MessageQueued",
             id: queuedId,
             text: message.text,
+            ...(message.segments === undefined ? {} : { segments: message.segments }),
             from: senderOf(message),
             ...(message.lessonFinished === undefined
               ? {}
@@ -1070,10 +1085,16 @@ function senderOf(message: TutorMessage): Api.MessageSender {
   return message.lessonFinished === undefined ? "learner" : "app";
 }
 
-function sentEvent(message: TutorMessage): TranscriptEvent {
-  return message.lessonFinished === undefined
+function sentEvent(message: ChatMessage): TranscriptEvent {
+  if (message.lessonFinished !== undefined)
+    return { _tag: "LessonFinished", number: message.lessonFinished, text: message.text };
+  return message.segments === undefined
     ? { _tag: "LearnerMessage", text: message.text }
-    : { _tag: "LessonFinished", number: message.lessonFinished, text: message.text };
+    : { _tag: "LearnerMessage", text: message.text, segments: message.segments };
+}
+
+function forTutor({ text, lessonFinished }: ChatMessage): TutorMessage {
+  return lessonFinished === undefined ? { text } : { text, lessonFinished };
 }
 
 // Whether the conversation's last item is a failed turn; events that add no item are skipped.
@@ -1092,7 +1113,7 @@ function endsInFailure(entries: ReadonlyArray<TranscriptEntry>): boolean {
 function historyOf(entries: ReadonlyArray<TranscriptEntry>): TutorMessage {
   const lines = conversationOf(entries.map(withFinishSent)).items.flatMap((item) =>
     item.kind === "message"
-      ? [`${item.role === "learner" ? "Learner" : "Tutor"}: ${item.text}`]
+      ? [item.role === "learner" ? `Learner: ${toTutorText(item.segments)}` : `Tutor: ${item.text}`]
       : [],
   );
   return { text: ["Earlier conversation:", "", ...lines].join("\n") };
@@ -1159,7 +1180,7 @@ function toClientEvent(dojoId: DojoId, { seq, event }: TranscriptEntry): Api.Doj
     case "SessionStarted":
       return { _tag: "SessionStarted", dojoId, seq };
     case "LearnerMessage":
-      return { _tag: "LearnerMessage", dojoId, seq, text: event.text };
+      return { _tag: "LearnerMessage", dojoId, seq, segments: segmentsOf(event) };
     case "LessonFinished":
       return { _tag: "LessonFinished", dojoId, seq, number: event.number };
     case "TutorTextDelta":
@@ -1181,7 +1202,7 @@ function toClientEvent(dojoId: DojoId, { seq, event }: TranscriptEntry): Api.Doj
         dojoId,
         seq,
         id: event.id,
-        text: event.text,
+        segments: segmentsOf(event),
         from: event.from,
         lessonFinished: event.lessonFinished ?? null,
       };

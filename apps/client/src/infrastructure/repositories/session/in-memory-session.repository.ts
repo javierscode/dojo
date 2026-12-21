@@ -65,7 +65,6 @@ export const layer = Layer.effect(
       send: (input) =>
         Effect.gen(function* () {
           const before = yield* transcript(input.dojoId);
-          const text = input.message.map((segment) => segment.text).join("");
           yield* Ref.update(store.sent, (sent) => [...sent, input]);
           if (before.turn === "tutor") {
             const id = QueuedMessageId.make(crypto.randomUUID());
@@ -75,7 +74,7 @@ export const layer = Layer.effect(
                 _tag: "MessageQueued",
                 seq: Seq.make(before.seq + 1),
                 id,
-                text,
+                segments: input.message,
                 from: "learner",
                 lessonFinished: null,
               }),
@@ -83,7 +82,11 @@ export const layer = Layer.effect(
             return { _tag: "Queued" as const, id };
           }
           const after = before
-            .apply({ _tag: "LearnerMessage", seq: Seq.make(before.seq + 1), text })
+            .apply({
+              _tag: "LearnerMessage",
+              seq: Seq.make(before.seq + 1),
+              segments: input.message,
+            })
             .apply({ _tag: "TurnChanged", seq: Seq.make(before.seq + 2), turn: "tutor" });
           yield* save(input.dojoId, after);
           return { _tag: "Sent" as const, seq: after.seq };

@@ -195,7 +195,7 @@ describe("useConnectionController", () => {
         // When
         yield* useConnectionController({ method: "api-key" });
         const closedOnSwitch = yield* closedSessions();
-        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+        yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "¿Y ahora?" }] });
 
         // Then
         expect({ closedOnSwitch, sessions: yield* openedSessions() }).toEqual({
@@ -226,7 +226,7 @@ describe("useConnectionController", () => {
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
         yield* InMemoryClientEventRepository.awaitPublished(3);
         const closedAfterTurn = yield* settledClosedSessions([true]);
-        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+        yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "¿Y ahora?" }] });
 
         // Then
         expect({ closedOnSwitch, closedAfterTurn, sessions: yield* openedSessions() }).toEqual({
@@ -250,7 +250,10 @@ describe("useConnectionController", () => {
       Effect.gen(function* () {
         // Given
         const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
-        yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Y en no_std?" }],
+        });
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
 
         // When
@@ -289,7 +292,10 @@ describe("useConnectionController", () => {
       Effect.gen(function* () {
         // Given
         const dojoId = yield* dojoOnTheLoginWhoseTutorWorks();
-        const queued = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        const queued = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Y en no_std?" }],
+        });
         const id = (queued.body as SendMessageQueuedResponseDto).queued.id;
         yield* useConnectionController({ method: "api-key" });
         const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
@@ -333,7 +339,7 @@ describe("useConnectionController", () => {
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
         yield* InMemoryClientEventRepository.awaitPublished(3);
         yield* useConnectionController({ method: "api-key" });
-        yield* sendMessageController({ dojoId, text: "¿Y ahora?" });
+        yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "¿Y ahora?" }] });
 
         // When
         yield* useConnectionController({ method: "claude-code" });
