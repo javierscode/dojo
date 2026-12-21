@@ -268,6 +268,7 @@ When the learner finishes, the app reloads every `custom` block marked `answer` 
   - While the Dojo is planning, the Overview's tiles say what is coming and fill in as the tutor writes: the resources, then the lesson 1 proposal. Once the learner agrees, lesson 1 opens in the centre as a draft and builds up live, as every later lesson does.
   - Views that don't exist yet are dimmed in the sidebar.
   - The chat shows tool activity as quiet lines in plain words ("Mission saved", "Reading Tartine Bread, chapter 2"), never file names.
+  - The tutor's messages render as Markdown, as the Dojo views do; the learner's show as typed.
 - **Dojo views:** read-only, and integrated in the app, never shown as files ([prototype](prototypes/dojo-views.html)):
   - **Overview:** the page a Dojo opens on. It shows the mission and its success criteria, the latest three learning records, and tiles for resources and references, each with "See all".
   - **Mission:** read like a document, with "Success looks like", "Constraints" and "Out of scope".

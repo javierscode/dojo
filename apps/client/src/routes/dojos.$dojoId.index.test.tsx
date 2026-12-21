@@ -134,6 +134,49 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given a tutor reply written in Markdown", () => {
+    it("should render its emphasis and its list, not the marks", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "Effect", phase: "planning", turn: "learner" })],
+        transcripts: [
+          [
+            RUST,
+            new Transcript({
+              seq: Seq.make(1),
+              turn: "learner",
+              items: [
+                {
+                  kind: "message",
+                  role: "tutor",
+                  text: "Two questions:\n\n1. **Why Effect?** A project?\n2. **Your level?** `pipe`?",
+                },
+              ],
+              queued: [],
+            }),
+          ],
+        ],
+      });
+
+      // When
+      const thread = await screen.findByRole("log", { name: "Conversation" });
+      await within(thread).findByText("Why Effect?");
+
+      // Then
+      expect({
+        strong: [...thread.querySelectorAll("strong")].map((node) => node.textContent),
+        items: within(thread)
+          .getAllByRole("listitem")
+          .map((node) => node.textContent),
+        code: [...thread.querySelectorAll("code")].map((node) => node.textContent),
+      }).toEqual({
+        strong: ["Why Effect?", "Your level?"],
+        items: ["Why Effect? A project?", "Your level? pipe?"],
+        code: ["pipe"],
+      });
+    });
+  });
+
   describe("given the transcript already holds events up to seq 4", () => {
     it("should ignore a pushed event it already holds", async () => {
       // Given

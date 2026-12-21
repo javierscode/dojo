@@ -3,6 +3,7 @@ import { CircleCheckIcon, CircleStopIcon } from "lucide-react";
 import { Fragment } from "react";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { ConnectionMethodName } from "../shared/ConnectionMethodName";
+import { Markdown } from "../shared/Markdown";
 import { ActivityLine } from "./ActivityLine";
 import { FailureNotice } from "./FailureNotice";
 import { QueuedMessage } from "./QueuedMessage";
@@ -20,7 +21,7 @@ export type ChatThreadProps = {
 };
 
 /**
- * The conversation: the learner's messages as bubbles, the tutor's as plain text, its tools as
+ * The conversation: the learner's messages as bubbles, the tutor's as Markdown, its tools as
  * quiet lines, and its failed turns as notices; only the last one, on the learner's turn, offers
  * "Try again", or "Reconnect" for an auth failure until the learner reconnected. A turn cut by
  * quitting Dojo says so in a quiet line. Messages waiting for the tutor's turn to end follow it,
@@ -81,8 +82,8 @@ export function ChatThread({
               {item.text}
             </article>
           ) : (
-            <article key={index} className="whitespace-pre-wrap">
-              {item.text}
+            <article key={index}>
+              <Markdown>{item.text}</Markdown>
             </article>
           ),
         )}
