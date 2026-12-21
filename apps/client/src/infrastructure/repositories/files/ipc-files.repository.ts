@@ -16,5 +16,15 @@ export const layer = (invoke: Invoke) =>
               : Effect.fail(unexpected(response)),
           ),
         ),
+      resources: (dojoId) =>
+        send(invoke, "files.getResources", {
+          dojoId,
+        } satisfies Api.GetResourcesRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? decode(Api.ResourcesDto, response.body)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );

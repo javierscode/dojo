@@ -15,5 +15,7 @@ export const Channel = Schema.Literals([
   "session.stop",
   "session.retry",
   "files.getMission",
+  "files.getResources",
+  "app.openExternal",
 ]);
 export type Channel = typeof Channel.Type;

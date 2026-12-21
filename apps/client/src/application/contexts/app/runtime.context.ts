@@ -2,6 +2,7 @@ import type * as ManagedRuntime from "effect/ManagedRuntime";
 import { createContext, useContext } from "react";
 import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
 import type { FilesRepository } from "../../../domain/repositories/files.repository";
 import type { SessionRepository } from "../../../domain/repositories/session.repository";
 import type { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
@@ -9,6 +10,7 @@ import type { ServerEventRepository } from "../../../domain/repositories/server-
 export type AppServices =
   | ConnectionRepository
   | DojoRepository
+  | ExternalLinkRepository
   | FilesRepository
   | SessionRepository
   | ServerEventRepository;

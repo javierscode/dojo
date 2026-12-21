@@ -5,6 +5,7 @@ import * as DojoMother from "../../domain/entities/dojo.mother";
 import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
+import * as InMemoryResourcesRepository from "../repositories/files/in-memory-resources.repository";
 import { registerFilesRoutes } from "./files.routes";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -23,13 +24,30 @@ describe("filesRoutes", () => {
       // Then
       expect(response).toEqual({ status: 200, body: { kind: "missing" } });
     });
+
+    it("should reach getResourcesController on files.getResources", async () => {
+      // Given
+      const { registry, runtime } = await registered();
+
+      // When
+      const response = await registry
+        .invoke("files.getResources", { dojoId: RUST })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: { kind: "missing" } });
+    });
   });
 });
 
 async function registered() {
   const registry = createInMemoryIpcRegistry();
   const runtime = ManagedRuntime.make(
-    Layer.mergeAll(InMemoryDojoRepository.layer, InMemoryMissionRepository.layer),
+    Layer.mergeAll(
+      InMemoryDojoRepository.layer,
+      InMemoryMissionRepository.layer,
+      InMemoryResourcesRepository.layer,
+    ),
   );
   await runtime.runPromise(
     InMemoryDojoRepository.InMemoryDojoStore.use((store) =>

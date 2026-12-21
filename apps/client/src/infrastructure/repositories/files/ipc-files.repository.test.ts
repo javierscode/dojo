@@ -35,8 +35,13 @@ function stubMain(main: MainState): Invoke {
     switch (channel) {
       case "files.getMission": {
         const { dojoId } = body as Api.GetMissionRequestDto;
-        const mission: Api.MissionDto = main.missions.get(dojoId) ?? { kind: "missing" };
+        const mission: Api.MissionDto = main.missions?.get(dojoId) ?? { kind: "missing" };
         return { status: 200, body: mission };
+      }
+      case "files.getResources": {
+        const { dojoId } = body as Api.GetResourcesRequestDto;
+        const resources: Api.ResourcesDto = main.resources?.get(dojoId) ?? { kind: "missing" };
+        return { status: 200, body: resources };
       }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };

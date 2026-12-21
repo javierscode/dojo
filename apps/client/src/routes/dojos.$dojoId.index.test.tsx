@@ -12,10 +12,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import type { Mission, ValidMission } from "../domain/entities/mission.entity";
+import type { Resources } from "../domain/entities/resources.entity";
 import { Model } from "../domain/entities/model.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
 import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
@@ -1210,7 +1212,7 @@ describe("OverviewPage", () => {
       // When
       const sidebar = screen.getByRole("navigation");
       await user.click(within(sidebar).getByRole("link", { name: "Mission" }));
-      await waitFor(() => expect(moveState().overview).toBeNull());
+      await screen.findByRole("heading", { level: 1, name: "Mission" });
       await user.click(within(sidebar).getByRole("link", { name: "Overview" }));
 
       // Then
@@ -1393,6 +1395,61 @@ describe("OverviewPage", () => {
       });
     });
   });
+  describe("given a planning Dojo with its mission and resources", () => {
+    it("should list the sources in the Resources tile, with See all", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        resources: [[RUST, RESOURCES]],
+      });
+
+      // When
+      const tile = await screen.findByRole("region", { name: "Resources" });
+
+      // Then
+      expect({
+        sources: within(tile)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+        seeAll: within(tile).getByRole("link", { name: "See all" }).getAttribute("href"),
+      }).toEqual({
+        sources: ["The Rust Book, ch. 4–10", "Rust Embedded on Matrix"],
+        seeAll: `/dojos/${RUST}/resources/`,
+      });
+    });
+
+    it("should enable Resources in the sidebar", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        resources: [[RUST, RESOURCES]],
+      });
+
+      // When
+      await screen.findByRole("region", { name: "Resources" });
+
+      // Then
+      await waitFor(() => expect(sidebarState().views.Resources).toEqual("enabled"));
+    });
+  });
 });
 
 const MISSION: ValidMission = {
@@ -1402,6 +1459,27 @@ const MISSION: ValidMission = {
   successLooksLike: ["Un blinky.", "Un sensor por I2C."],
   constraints: ["5 horas por semana."],
   outOfScope: ["Bluetooth."],
+};
+
+const RESOURCES: Resources = {
+  kind: "valid",
+  toLearnFrom: [
+    {
+      title: "The Rust Book, ch. 4–10",
+      url: "https://doc.rust-lang.org/book/",
+      primary: true,
+      note: "why it is here and how to use it.",
+    },
+  ],
+  peopleToAsk: [
+    {
+      title: "Rust Embedded on Matrix",
+      url: "https://matrix.to/#/#rust-embedded:matrix.org",
+      primary: false,
+      note: "…",
+    },
+  ],
+  stillMissing: "A paragraph on what the tutor couldn't find yet.",
 };
 
 // Where the conversation is, the Overview's heading, and whether the Mission tile flashes.
@@ -1493,6 +1571,7 @@ function renderAt(
     dojos: ReadonlyArray<Dojo>;
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
     missions?: ReadonlyArray<readonly [DojoId, Mission]>;
+    resources?: ReadonlyArray<readonly [DojoId, Resources]>;
     models?: ReadonlyArray<Model>;
     failedModelLists?: number;
     connection?: Connection;
@@ -1506,6 +1585,7 @@ function renderAt(
       InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
       InMemoryFilesRepository.layer,
+      InMemoryExternalLinkRepository.layer,
     ),
   );
   runtime.runSync(
@@ -1526,7 +1606,10 @@ function renderAt(
         Ref.set(store.transcripts, new Map(main.transcripts)),
       ),
       InMemoryFilesRepository.InMemoryFilesStore.use((store) =>
-        Ref.set(store.missions, new Map(main.missions ?? [])),
+        Effect.all([
+          Ref.set(store.missions, new Map(main.missions ?? [])),
+          Ref.set(store.resources, new Map(main.resources ?? [])),
+        ]),
       ),
     ]),
   );

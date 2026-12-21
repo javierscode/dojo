@@ -1,6 +1,15 @@
+import { DojoId } from "@dojo/api-schema";
 import { createFileRoute } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+import { useMission } from "../application/queries/files/use-mission.query";
+import { MissionView } from "../ui/components/dojo/MissionView";
 
-// The sidebar links here already; the view itself comes with the next tasks of this plan.
 export const Route = createFileRoute("/dojos/$dojoId/mission")({
-  component: () => null,
+  component: MissionPage,
 });
+
+function MissionPage() {
+  const { dojoId } = Route.useParams();
+  const { data: mission } = useMission(Schema.is(DojoId)(dojoId) ? dojoId : null);
+  return mission === undefined ? null : <MissionView mission={mission} />;
+}

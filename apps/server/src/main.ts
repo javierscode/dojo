@@ -8,6 +8,7 @@ import { createMainWindow } from "./infrastructure/electron/main-window";
 import { quitPrompt } from "./infrastructure/electron/quit-prompt";
 import { resolveUserDataPath } from "./infrastructure/electron/user-data-path";
 import { resolveClaudeExecutable } from "./infrastructure/repositories/provider/claude-executable";
+import { registerAppRoutes } from "./infrastructure/routes/app.routes";
 import { registerConnectionRoutes } from "./infrastructure/routes/connection.routes";
 import { registerDojoRoutes } from "./infrastructure/routes/dojo.routes";
 import { registerFilesRoutes } from "./infrastructure/routes/files.routes";
@@ -40,6 +41,7 @@ void app.whenReady().then(() => {
   registerDojoRoutes(registry, runtime);
   registerSessionRoutes(registry, runtime);
   registerFilesRoutes(registry, runtime);
+  registerAppRoutes(registry, runtime);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(runtime)));
 
   createMainWindow();

@@ -11,6 +11,7 @@ import {
 import { useSetLayout } from "../application/contexts/layout/layout.context";
 import { useDojo } from "../application/queries/dojo/use-dojo.query";
 import { useMission } from "../application/queries/files/use-mission.query";
+import { useResources } from "../application/queries/files/use-resources.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
 import type { Mission } from "../domain/entities/mission.entity";
 import { TutorChat } from "../ui/components/chat/TutorChat";
@@ -38,7 +39,9 @@ function DojoFrame() {
   useDojoEvents(id);
   const { data: dojo } = useDojo(id);
   const { data: mission, isPending } = useMission(id);
+  const { data: resources } = useResources(id);
   const leaving = useMoveOnArrival(id, mission?.kind);
+  const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
     return (
       <AppShell sidebar={null}>
@@ -54,7 +57,7 @@ function DojoFrame() {
         dojo={dojo}
         views={{
           mission: mission !== undefined && mission.kind !== "missing",
-          resources: false,
+          resources: resources !== undefined && resources.kind !== "missing",
           learningRecords: false,
           references: false,
         }}
@@ -62,7 +65,9 @@ function DojoFrame() {
     );
   if (dojo === undefined || (isPending && id !== null))
     return <AppShell sidebar={sidebar}>{null}</AppShell>;
-  if (mission?.kind !== "valid" || leaving) {
+  // A mission that breaks its contract still opens from the sidebar, so only the Overview waits
+  // for a valid one.
+  if (onOverview && (mission?.kind !== "valid" || leaving)) {
     return (
       <AppShell sidebar={sidebar}>
         <TutorChat dojo={dojo} placement="centre" leaving={leaving} />

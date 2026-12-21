@@ -1,6 +1,7 @@
 import { cn } from "@dojo/ui/lib/utils";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { ExternalLink } from "./ExternalLink";
 
 export type MarkdownProps = {
   children: string;
@@ -24,20 +25,13 @@ export function Markdown({ children, inline = false, className }: MarkdownProps)
 
 const REMARK_PLUGINS = [remarkGfm];
 
-// Main opens a new window's web URL in the system browser and denies the window. Any other link
-// would navigate the app away, so it renders as its text.
 const Link: Components["a"] = ({ href, children }) =>
-  href !== undefined && isWebUrl(href) ? (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="text-primary underline-offset-2 hover:underline"
-    >
-      {children}
-    </a>
-  ) : (
+  href === undefined ? (
     <>{children}</>
+  ) : (
+    <ExternalLink href={href} className="text-primary underline-offset-2 hover:underline">
+      {children}
+    </ExternalLink>
   );
 
 const Code: Components["code"] = ({ className, children }) => (
@@ -56,8 +50,3 @@ const PROSE = cn(
   "[&_pre]:my-3 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
   "[&_table]:my-3 [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1",
 );
-
-function isWebUrl(href: string): boolean {
-  const protocol = URL.parse(href)?.protocol;
-  return protocol === "http:" || protocol === "https:";
-}
