@@ -2230,6 +2230,83 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 4 open, with a paragraph of its prose triple-clicked", () => {
+    it("should ask about that whole paragraph", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      tripleClick(SHARED);
+
+      // When
+      await user.click(await askButton());
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual(
+        "Lesson 4, text: Por eso push pide &mut self: mientras exista una referencia compartida a un elemento, el compilador no te deja modificar el vector.",
+      );
+    });
+  });
+
+  describe("given lesson 4 open, with a selection from its quiz into the chat", () => {
+    it("should ask about only the part in the quiz", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      selectIntoChat("No");
+
+      // When
+      await user.click(await askButton());
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Lesson 4, quiz 01: No");
+    });
+  });
+
+  describe("given lesson 4 open, offering to ask about a selection that has since moved into the chat", () => {
+    it("should stop offering it", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      select(SHARED);
+      await askButton();
+
+      // When
+      moveSelectionToChat();
+      fireEvent(document, new Event("selectionchange"));
+
+      // Then
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: /^Ask about this/ })).toBeNull(),
+      );
+    });
+
+    it("should ignore a click on the offer, inserting nothing", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(SHARED);
+      const ask = await askButton();
+      moveSelectionToChat();
+
+      // When
+      fireEvent.click(ask);
+
+      // Then
+      await settle();
+      expect({ composer: composerContent(), tinted: tinted() }).toEqual({
+        composer: [""],
+        tinted: [],
+      });
+    });
+  });
+
   describe("given lesson 4 open, with prose over a formula selected in it", () => {
     it("should send the formula once, as the tutor wrote it", async () => {
       // Given
@@ -2737,6 +2814,53 @@ function selectAcross(from: string, to: string) {
   selection.removeAllRanges();
   selection.addRange(range);
   fireEvent.mouseUp(startNode.parentElement as HTMLElement);
+}
+
+// Presses three times on the text node saying `text` in the lesson, as a triple-click does; happy-dom
+// selects nothing on its own.
+function tripleClick(text: string) {
+  const article = screen.getByRole("main").querySelector("article") as HTMLElement;
+  const node = textNodesOf(article).find((candidate) => candidate.data.includes(text));
+  if (node === undefined) throw new Error(`The lesson doesn't say "${text}"`);
+  const target = node.parentElement as HTMLElement;
+  for (const detail of [1, 2, 3]) {
+    fireEvent.mouseDown(target, { detail });
+    fireEvent.mouseUp(target, { detail });
+    fireEvent.click(target, { detail });
+  }
+}
+
+// Selects from the lesson's text node saying exactly `from` to the end of the chat's first text, as
+// a drag past the lesson would, and lets go.
+function selectIntoChat(from: string) {
+  const article = screen.getByRole("main").querySelector("article") as HTMLElement;
+  const start = textNodesOf(article).find((node) => node.data === from);
+  const end = textNodesOf(chatOf()).find((node) => node.data.trim() !== "");
+  if (start === undefined || end === undefined) throw new Error(`The lesson doesn't say "${from}"`);
+  if (!(start.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING))
+    throw new Error("The chat comes before the lesson");
+  const range = document.createRange();
+  range.setStart(start, 0);
+  range.setEnd(end, end.data.length);
+  const selection = document.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  fireEvent.mouseUp(start.parentElement as HTMLElement);
+}
+
+// Selects the chat's first text in one step, as a triple-click running out of the lesson does,
+// without letting go in the lesson.
+function moveSelectionToChat() {
+  const node = textNodesOf(chatOf()).find((candidate) => candidate.data.trim() !== "");
+  if (node === undefined) throw new Error("The chat shows no text");
+  (document.getSelection() as Selection).setBaseAndExtent(node, 0, node, node.data.length);
+}
+
+function textNodesOf(root: HTMLElement): Array<Text> {
+  const nodes: Array<Text> = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  return nodes;
 }
 
 function askButton() {

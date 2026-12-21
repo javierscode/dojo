@@ -45,8 +45,12 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
         return;
       setOffer(selectedIn(within.current, sourceOf));
     };
+    // A triple-click can move the selection out of the lesson without collapsing it first.
     const onSelectionChange = () => {
-      if (document.getSelection()?.isCollapsed !== false) setOffer(null);
+      const live = selectedRange(within.current)?.range ?? null;
+      setOffer((offer) =>
+        offer !== null && live !== null && sameRange(offer.range, live) ? offer : null,
+      );
     };
     // It sits where the selection was, so it goes once that scrolls, and only then: the chat
     // scrolls on its own as the tutor writes.
@@ -70,6 +74,21 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
       document.removeEventListener("scroll", onScroll, { capture: true });
     };
   }, [within, sourceOf]);
+
+  useEffect(() => {
+    // Chromium ends a triple-click's paragraph at any block box, and KaTeX's hidden MathML copy of
+    // an inline formula is one, so its own selection stops at a formula or runs on past the
+    // paragraph, even out of the lesson.
+    const onPress = (event: MouseEvent) => {
+      if (event.detail < 3 || event.button !== 0) return;
+      const paragraph = paragraphAt(within.current, event.target);
+      if (paragraph === null) return;
+      event.preventDefault();
+      document.getSelection()?.selectAllChildren(paragraph);
+    };
+    document.addEventListener("mousedown", onPress);
+    return () => document.removeEventListener("mousedown", onPress);
+  }, [within]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -101,7 +120,11 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
         className="shadow-md"
         // Keeps the selection, which a press elsewhere would clear.
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => ask(offer)}
+        onClick={() => {
+          const live = selectedIn(within.current, sourceOf);
+          if (live !== null && sameRange(live.range, offer.range)) ask(live);
+          else setOffer(null);
+        }}
       >
         <TextQuoteIcon aria-hidden="true" className="size-3.5" />
         Ask about this
@@ -114,28 +137,60 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
   );
 }
 
-// A passage only from a selection inside `container`; one spanning blocks takes the block it
-// starts in.
 function selectedIn(
   container: HTMLElement | null,
   sourceOf: AskAboutThisProps["sourceOf"],
 ): Selected | null {
+  const selected = selectedRange(container);
+  if (selected === null) return null;
+  const passage = passageOf(textOf(selected.range), sourceOf(selected.blockId));
+  return passage === null ? null : { passage, range: selected.range };
+}
+
+// The selection from where it starts in `container` to the end of the block it starts in, or of
+// `container` outside any, so the passage is only text of the source it is labelled with.
+function selectedRange(
+  container: HTMLElement | null,
+): { readonly range: Range; readonly blockId: string | null } | null {
   const selection = document.getSelection();
   if (container === null || selection === null || selection.rangeCount === 0) return null;
   if (selection.isCollapsed) return null;
-  const range = selection.getRangeAt(0);
-  if (!container.contains(range.commonAncestorContainer)) return null;
+  const range = selection.getRangeAt(0).cloneRange();
   const start =
     range.startContainer instanceof Element
       ? range.startContainer
       : range.startContainer.parentElement;
-  const block = start?.closest<HTMLElement>("[data-block-id]") ?? null;
-  const inside = block !== null && container.contains(block);
-  const passage = passageOf(
-    textOf(range),
-    sourceOf(inside ? (block.dataset.blockId ?? null) : null),
+  if (start === null || !container.contains(start)) return null;
+  const block = start.closest<HTMLElement>("[data-block-id]");
+  const bounds = block !== null && container.contains(block) ? block : container;
+  if (!bounds.contains(range.endContainer)) range.setEnd(bounds, bounds.childNodes.length);
+  return { range, blockId: bounds === block ? (block.dataset.blockId ?? null) : null };
+}
+
+function sameRange(a: Range, b: Range): boolean {
+  return (
+    a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
+    a.compareBoundaryPoints(Range.END_TO_END, b) === 0
   );
-  return passage === null ? null : { passage, range: range.cloneRange() };
+}
+
+// The block a triple-click on `target` selects: its nearest ancestor that isn't laid out inline.
+// Fields keep their own triple-click.
+function paragraphAt(container: HTMLElement | null, target: EventTarget | null): Element | null {
+  if (container === null || !(target instanceof Element) || !container.contains(target))
+    return null;
+  if (target.closest(FIELDS) !== null) return null;
+  let element = target;
+  while (element !== container && element.parentElement !== null && isInline(element))
+    element = element.parentElement;
+  return element;
+}
+
+const FIELDS = "input, textarea, select, button, [contenteditable]:not([contenteditable='false'])";
+
+function isInline(element: Element): boolean {
+  const { display } = getComputedStyle(element);
+  return display.startsWith("inline") || display === "contents";
 }
 
 // KaTeX renders each formula twice, as MathML and as HTML, so a formula reads as the TeX the tutor
