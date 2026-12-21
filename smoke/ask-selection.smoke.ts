@@ -26,7 +26,7 @@ test.describe("Asking about a selection", () => {
         await window.getByRole("button", { name: /^Ask about this/ }).click();
 
         // Then
-        await expect(await tooltipOfToken(window)).toHaveText(WHOLE_PARAGRAPH);
+        await expectTokenTooltip(window, WHOLE_PARAGRAPH);
       } finally {
         await app.close();
         await rm(userData, { recursive: true, force: true });
@@ -45,7 +45,7 @@ test.describe("Asking about a selection", () => {
       await window.getByRole("button", { name: /^Ask about this/ }).click();
 
       // Then
-      await expect(await tooltipOfToken(window)).toHaveText(WHOLE_PARAGRAPH);
+      await expectTokenTooltip(window, WHOLE_PARAGRAPH);
     } finally {
       await app.close();
       await rm(userData, { recursive: true, force: true });
@@ -66,7 +66,7 @@ test.describe("Asking about a selection", () => {
       await window.getByRole("button", { name: /^Ask about this/ }).click();
 
       // Then
-      await expect(await tooltipOfToken(window)).toHaveText(WHOLE_PARAGRAPH);
+      await expectTokenTooltip(window, WHOLE_PARAGRAPH);
     } finally {
       await app.close();
       await rm(userData, { recursive: true, force: true });
@@ -81,15 +81,19 @@ function paragraph(window: Page) {
   return window.getByRole("main").locator("p", { hasText: "A starter is ready when its yeast" });
 }
 
-// Hovers the composer's only token, and gives the tooltip that shows.
-async function tooltipOfToken(window: Page) {
+// Hovers the composer's only token until its tooltip shows `text`. The window is a real one, so the
+// OS cursor can send it a pointerleave that closes the tooltip; hovering again reopens it.
+async function expectTokenTooltip(window: Page, text: string) {
   const token = window
     .getByRole("complementary", { name: "Chat" })
     .getByRole("textbox", { name: "Message your tutor" })
     .locator('[data-slot="passage-token"]');
   await expect(token).toHaveCount(1);
-  await token.hover();
-  return window.locator('[data-slot="tooltip-content"]');
+  const tooltip = window.locator('[data-slot="tooltip-content"]');
+  await expect(async () => {
+    await token.hover();
+    await expect(tooltip).toHaveText(text, { timeout: 1000 });
+  }).toPass();
 }
 
 // Walks the fake tutor from the first message to lesson 1, published.
