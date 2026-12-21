@@ -98,6 +98,19 @@ describe("lessonRoutes", () => {
       // Then
       expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
     });
+
+    it("should reach startNextLessonController on lesson.startNext", async () => {
+      // Given
+      const { registry, runtime } = await setUp();
+
+      // When
+      const response = await registry
+        .invoke("lesson.startNext", { dojoId: RUST })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 409, body: { _tag: "LessonNotReviewed" } });
+    });
   });
 });
 

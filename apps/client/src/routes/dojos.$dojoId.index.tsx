@@ -7,6 +7,7 @@ import { useMission } from "../application/queries/files/use-mission.query";
 import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
 import { useLessons } from "../application/queries/lesson/use-lessons.query";
+import type { OutlinedLessonSummary } from "../domain/entities/lesson-summary.entity";
 import { LatestLearningRecords } from "../ui/components/dojo/LatestLearningRecords";
 import { Overview } from "../ui/components/dojo/Overview";
 import { ReferencesTile } from "../ui/components/dojo/ReferencesTile";
@@ -28,8 +29,11 @@ function OverviewPage() {
   const { data: records = [] } = useLearningRecords(id);
   const { data: references = [] } = useReferences(id);
   const { data: lessons = [] } = useLessons(id);
-  const proposed = lessons.find((lesson) => lesson.status === "proposed");
-  const published = lessons.findLast((lesson) => lesson.status === "published");
+  const outlined = lessons.filter(
+    (lesson): lesson is OutlinedLessonSummary => lesson.status !== "agreeing",
+  );
+  const proposed = outlined.find((lesson) => lesson.status === "proposed");
+  const published = outlined.findLast((lesson) => lesson.status === "published");
   if (
     dojo === undefined ||
     dojo === null ||

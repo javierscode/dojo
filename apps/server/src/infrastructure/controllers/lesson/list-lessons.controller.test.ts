@@ -1,19 +1,26 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Ref } from "effect";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
+import { type Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
 import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
 import * as LessonFileMother from "../../../domain/entities/lesson-file.mother";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
+import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryLessonFileRepository from "../../repositories/lesson/in-memory-lesson-file.repository";
 import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import { listLessonsController } from "./list-lessons.controller";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+// Not the session that published LessonProgressMother's lesson.
+const LATER_SESSION = new LiveSession({
+  id: SessionId.make("7d1e9a2b-3c4f-4e5a-8b6c-9d0e1f2a3b4c"),
+  nativeId: Option.none(),
+});
 
 describe("listLessonsController", () => {
   describe("given a Dojo with a proposal", () => {
@@ -132,6 +139,82 @@ describe("listLessonsController", () => {
             },
           ],
         });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a later session that has proposed nothing yet", () => {
+    it.effect("should list the lesson after the last published as being agreed", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([DojoMother.create({ id: RUST, liveSession: Option.some(LATER_SESSION) })]);
+        yield* seedLessons([LessonFileMother.create()]);
+        yield* seedProgress([LessonProgressMother.create()]);
+
+        // When
+        const response = yield* listLessonsController({ dojoId: RUST });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              number: 1,
+              status: "published",
+              title: "Ownership and borrowing",
+              objective: "Predict when a value moves and when it is borrowed.",
+              duration: 15,
+              warmup: null,
+            },
+            { number: 2, status: "agreeing" },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a later session that proposed its lesson", () => {
+    it.effect("should list the proposal in its place", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([
+          DojoMother.create({
+            id: RUST,
+            liveSession: Option.some(LATER_SESSION),
+            proposal: Option.some(
+              LessonProposalMother.create({
+                number: LessonNumber.make(2),
+                warmup: Option.some("Moves."),
+              }),
+            ),
+          }),
+        ]);
+        yield* seedProgress([LessonProgressMother.create()]);
+
+        // When
+        const response = yield* listLessonsController({ dojoId: RUST });
+
+        // Then
+        const body = response.body as ReadonlyArray<{ number: number; status: string }>;
+        expect(body.map(({ number, status }) => ({ number, status }))).toEqual([
+          { number: 1, status: "published" },
+          { number: 2, status: "proposed" },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a first session that has proposed nothing yet", () => {
+    it.effect("should list no lessons", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([DojoMother.create({ id: RUST, liveSession: Option.some(LATER_SESSION) })]);
+
+        // When
+        const response = yield* listLessonsController({ dojoId: RUST });
+
+        // Then
+        expect(response).toEqual({ status: 200, body: [] });
       }).pipe(Effect.provide(fakes())),
     );
   });

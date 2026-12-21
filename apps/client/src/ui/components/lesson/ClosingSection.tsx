@@ -19,6 +19,7 @@ export type ClosingSectionProps =
       stage: "ready";
       /** The tutor still writes the learning records and its summary, so the next lesson waits. */
       tutorWorking: boolean;
+      /** None while the next lesson is starting. */
       onNext?: (() => void) | undefined;
     } & VerdictChipsProps);
 
@@ -47,7 +48,10 @@ export function ClosingSection(props: ClosingSectionProps) {
               </p>
             )}
           </div>
-          <Button disabled={props.tutorWorking} onClick={props.onNext}>
+          <Button
+            disabled={props.tutorWorking || props.onNext === undefined}
+            onClick={props.onNext}
+          >
             Next lesson
           </Button>
         </div>

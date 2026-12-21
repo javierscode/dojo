@@ -9,6 +9,7 @@ import {
   type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
+  type TutorMessage,
 } from "../../../../domain/repositories/provider.repository";
 import * as InMemoryProviderRepository from "../in-memory-provider.repository";
 
@@ -17,7 +18,8 @@ import * as InMemoryProviderRepository from "../in-memory-provider.repository";
  * Only the first session gets the greeting. The learner's first answers, after the kickoff, have
  * it write a mission, resources, a learning record and a reference, then propose lesson 1 through
  * the app's MCP server. The next answer agrees, so it writes lesson 1 as Claude streams a Write,
- * block by block, and publishes it. Every answer ends the tutor's turn.
+ * block by block, and publishes it. Finishing the lesson has it give its feedback, and a later
+ * session's kickoff has it greet the learner. Every answer ends the tutor's turn.
  */
 export const layer = Layer.effect(
   ProviderRepository,
@@ -25,10 +27,16 @@ export const layer = Layer.effect(
     const inner = yield* ProviderRepository;
     const store = yield* InMemoryProviderRepository.InMemoryProviderStore;
     const sends = yield* Ref.make(0);
-    const answer = (spec: SessionSpec) =>
+    const answer = (spec: SessionSpec, messages: ReadonlyArray<TutorMessage>) =>
       Effect.gen(function* () {
         const sent = yield* Ref.updateAndGet(sends, (count) => count + 1);
         if (sent === 1) return;
+        if (messages.some(({ text }) => text.startsWith(FINISH_LEAD))) return yield* review(spec);
+        if (messages.some(({ text }) => text.includes(LATER_KICKOFF_MARK)))
+          return yield* store.emit([
+            { _tag: "TextDelta", text: FAKE_NEXT_PROPOSAL },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
         if (sent - 2 === FAKE_FILES.length) {
           yield* callOverMcp(spec.mcp, "propose_lesson", FAKE_PROPOSAL);
           return yield* store.emit([
@@ -85,6 +93,17 @@ export const layer = Layer.effect(
         ] satisfies ReadonlyArray<ProviderEvent>);
       });
 
+    // The pause lets the page show the review before the feedback lands.
+    const review = (spec: SessionSpec) =>
+      Effect.gen(function* () {
+        yield* Effect.sleep("1 second");
+        yield* callOverMcp(spec.mcp, "give_feedback", FAKE_FEEDBACK);
+        yield* store.emit([
+          { _tag: "TextDelta", text: "Noted." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+      });
+
     // The answer plays on in the session's scope, as Claude works after a send returns: the
     // supervisor sends holding the Dojo's lock, which it needs again to read each event.
     return ProviderRepository.of({
@@ -96,7 +115,7 @@ export const layer = Layer.effect(
           return {
             ...session,
             send: (messages) =>
-              Effect.andThen(session.send(messages), Effect.forkIn(answer(spec), scope)),
+              Effect.andThen(session.send(messages), Effect.forkIn(answer(spec, messages), scope)),
           };
         }),
     });
@@ -288,6 +307,19 @@ const FAKE_LESSON_STEPS = [
 const STEP = "700 millis";
 
 const FAKE_LESSON_REPLY = "Lesson 1 is ready. Work through it, then press I'm done.";
+
+const FINISH_LEAD = "The learner finished lesson";
+
+const LATER_KICKOFF_MARK = "The last lesson was on";
+
+const FAKE_FEEDBACK = {
+  items: [
+    { blockId: "w1", verdict: "correct", comment: "You mixed it at its peak." },
+    { blockId: "f1", verdict: "partial", comment: "Sour, yes: vinegary is the word." },
+  ],
+};
+
+const FAKE_NEXT_PROPOSAL = "Your records say shaping is next. Shall we start there?";
 
 const writeText = (path: string, text: string) =>
   Effect.tryPromise({

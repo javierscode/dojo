@@ -1,10 +1,10 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
-import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
+import type { OutlinedLessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import { OverviewTile } from "../dojo/OverviewTile";
 
-export type PublishedLessonTileProps = { dojoId: DojoId; lesson: LessonSummary };
+export type PublishedLessonTileProps = { dojoId: DojoId; lesson: OutlinedLessonSummary };
 
 /** The Overview's lesson tile once the lesson is published, leading to it. */
 export function PublishedLessonTile({ dojoId, lesson }: PublishedLessonTileProps) {

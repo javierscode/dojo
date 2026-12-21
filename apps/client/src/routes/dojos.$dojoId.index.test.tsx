@@ -19,7 +19,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import type { LearningRecord } from "../domain/entities/learning-record.entity";
-import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
+import type {
+  LessonSummary,
+  OutlinedLessonSummary,
+} from "../domain/entities/lesson-summary.entity";
 import type { Mission, ValidMission } from "../domain/entities/mission.entity";
 import type { Reference } from "../domain/entities/reference.entity";
 import type { Resources } from "../domain/entities/resources.entity";
@@ -1791,7 +1794,7 @@ const PLANNING = new Dojo({
   missionSaved: true,
 });
 
-const OWNERSHIP: LessonSummary = {
+const OWNERSHIP: OutlinedLessonSummary = {
   number: LessonNumber.make(1),
   status: "proposed",
   title: "Ownership",

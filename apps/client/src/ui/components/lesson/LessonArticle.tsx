@@ -1,10 +1,12 @@
 import type { DojoId, Verdict } from "@dojo/api-schema";
+import { useNavigate } from "@tanstack/react-router";
 import { BookOpenIcon, ClockIcon, LockIcon, TargetIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
 import { useFinishLesson } from "../../../application/mutations/lesson/use-finish-lesson.mutation";
 import { useRevealSolution } from "../../../application/mutations/lesson/use-reveal-solution.mutation";
+import { useStartNextLesson } from "../../../application/mutations/lesson/use-start-next-lesson.mutation";
 import { useDojo } from "../../../application/queries/dojo/use-dojo.query";
 import type { Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
 import { ExternalLink } from "../shared/ExternalLink";
@@ -18,7 +20,7 @@ export type LessonArticleProps = { dojoId: DojoId; lesson: Lesson };
 /**
  * A published lesson: its title, objective and source, then its blocks in order, answerable until
  * the learner finishes it, then the closing section. ⌘↵ asks to finish it. Once the tutor's
- * feedback is in, each block shows its verdict.
+ * feedback is in, each block shows its verdict, and "Next lesson" opens the next one.
  */
 export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const answerQuiz = useAnswerQuiz();
@@ -59,6 +61,21 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
       <BlockFooter status="blank" />
     ) : undefined;
   };
+  const startNextLesson = useStartNextLesson();
+  const navigate = useNavigate();
+  const startNext = startNextLesson.isPending
+    ? undefined
+    : () =>
+        startNextLesson.mutate(
+          { dojoId },
+          {
+            onSuccess: (number) =>
+              navigate({
+                to: "/dojos/$dojoId/lessons/$number/",
+                params: { dojoId, number: String(number) },
+              }),
+          },
+        );
   const scrollTo = (blockId: string) => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     article.current
@@ -112,6 +129,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
           verdicts={verdicts}
           onSelect={scrollTo}
           tutorWorking={dojo?.turn !== "learner"}
+          onNext={startNext}
         />
       ) : askToFinish === undefined ? (
         <ClosingSection stage="reviewing" />

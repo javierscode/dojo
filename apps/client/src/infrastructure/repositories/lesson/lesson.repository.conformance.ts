@@ -30,6 +30,15 @@ const PROPOSED: LessonSummary = {
   warmup: null,
 };
 
+const PUBLISHED: LessonSummary = {
+  number: LessonNumber.make(1),
+  status: "published",
+  title: "Ownership and borrowing",
+  objective: "Predict when a value moves and when it is borrowed.",
+  duration: 15,
+  warmup: null,
+};
+
 const OWNERSHIP: Lesson = {
   number: LessonNumber.make(1),
   title: "Ownership and borrowing",
@@ -350,6 +359,53 @@ export const lessonRepositoryConformance = (
         }).pipe(
           Effect.provide(
             layer({ published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]) }),
+          ),
+        ),
+      );
+    });
+
+    describe("given lesson 1 with the tutor's feedback", () => {
+      it.effect("should start lesson 2 and list it as being agreed", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const number = yield* lessons.startNext({ dojoId: RUST });
+
+          // Then
+          expect({ number, listed: yield* lessons.list(RUST) }).toEqual({
+            number: 2,
+            listed: [PUBLISHED, { number: 2, status: "agreeing" }],
+          });
+        }).pipe(
+          Effect.provide(
+            layer({
+              lessons: new Map([[RUST, [PUBLISHED]]]),
+              published: new Map([[RUST, [REVIEWED]]]),
+            }),
+          ),
+        ),
+      );
+    });
+
+    describe("given lesson 1 under review", () => {
+      it.effect("should fail to start the next lesson", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(lessons.startNext({ dojoId: RUST }));
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(
+          Effect.provide(
+            layer({
+              lessons: new Map([[RUST, [PUBLISHED]]]),
+              published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]),
+            }),
           ),
         ),
       );

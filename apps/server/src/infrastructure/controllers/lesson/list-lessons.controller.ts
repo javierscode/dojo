@@ -43,6 +43,7 @@ const decodeRequest = Schema.decodeUnknownEffect(Api.ListLessonsRequestDto);
 
 // A published lesson whose frontmatter no longer reads still lists, under its number.
 function toLessonSummaryDto(listing: LessonListing): Api.LessonSummaryDto {
+  if (listing._tag === "Agreeing") return { number: listing.number, status: "agreeing" };
   if (listing._tag === "Published")
     return Option.match(listing.frontmatter, {
       onNone: () => ({

@@ -67,6 +67,17 @@ export const layer = (invoke: Invoke) =>
             response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
           ),
         ),
+      // A retry after a start that landed would be refused, its lesson no longer the live one.
+      startNext: (input) =>
+        send(invoke, "lesson.startNext", input satisfies Api.StartNextLessonRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? Effect.map(decode(Api.NextLessonDto, response.body), (body) => body.number)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );
 

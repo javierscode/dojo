@@ -2,11 +2,11 @@ import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
 import { useDraft } from "../../../application/queries/lesson/use-draft.query";
-import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
+import type { OutlinedLessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import { OverviewTile } from "../dojo/OverviewTile";
 import { TurnMarker } from "../dojo/TurnMarker";
 
-export type ProposedLessonTileProps = { dojoId: DojoId; lesson: LessonSummary };
+export type ProposedLessonTileProps = { dojoId: DojoId; lesson: OutlinedLessonSummary };
 
 /**
  * The Overview's lesson tile while the tutor's proposal waits for the learner in the chat, or

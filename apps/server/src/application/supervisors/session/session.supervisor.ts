@@ -54,6 +54,7 @@ import type { SessionNativeId } from "../../../domain/value-objects/session-nati
 import { MessageAlreadySentException } from "../../exceptions/session/message-already-sent.exception";
 import { NothingToRetryException } from "../../exceptions/session/nothing-to-retry.exception";
 import { TutorNotWorkingException } from "../../exceptions/session/tutor-not-working.exception";
+import { TutorStillWorkingException } from "../../exceptions/session/tutor-still-working.exception";
 import teachPrompt from "./teach.prompt.md?raw";
 
 /** Owns each Dojo's live session, which outlives the request that opened it. */
@@ -62,6 +63,15 @@ export class SessionSupervisor extends Context.Service<
   {
     /** Opens the Dojo's first session and sends the kickoff. */
     readonly start: (dojo: Dojo) => Effect.Effect<void, InfrastructureException>;
+    /**
+     * Closes the Dojo's session and opens the next, on the stored model and effort, with the
+     * later kickoff; `lastLesson` is when the learner finished the lesson before. The transcript's
+     * seq goes on, so the client reads the new session's events after the old ones.
+     */
+    readonly startNext: (
+      dojo: Dojo,
+      lastLesson: DateTime.Utc,
+    ) => Effect.Effect<void, TutorStillWorkingException | InfrastructureException>;
     /**
      * Sends the learner's message on their turn, or queues it while the tutor works; the queue
      * goes, in order and as one turn, when the tutor's turn ends.
@@ -585,6 +595,44 @@ export const layer = Layer.effect(
       }).pipe(Effect.onError((cause) => Scope.close(opened.scope, Exit.failCause(cause))));
     });
 
+    // A queue held after a failed turn was meant for the closing session, so it goes with it. A
+    // Dojo whose session moved on since `dojo` was read has started its next lesson already.
+    const startNext = Effect.fn("SessionSupervisor.startNext")(function* (
+      dojo: Dojo,
+      lastLesson: DateTime.Utc,
+    ) {
+      const { lock } = yield* loadLive(dojo.id);
+      yield* Effect.gen(function* () {
+        const live = yield* liveOf(dojo.id);
+        if (!Option.exists(dojo.liveSession, (session) => session.id === live.sessionId)) return;
+        if (live.turn === "tutor") return yield* new TutorStillWorkingException();
+        const today = yield* DateTime.now;
+        const opened = yield* openFor(yield* storedDojo(dojo.id), Option.none());
+        yield* Effect.gen(function* () {
+          yield* opened.session.send([{ text: laterKickoff(today, lastLesson) }]);
+          const sessionId = SessionId.make(crypto.randomUUID());
+          const saved = yield* dojos.update(dojo.id, (stored) =>
+            stored.withLiveSession(new LiveSession({ id: sessionId, nativeId: Option.none() })),
+          );
+          if (Option.isNone(saved)) return yield* notStored;
+          for (const queued of live.queue)
+            yield* record(dojo.id, { _tag: "QueuedMessageDeleted", id: queued.id });
+          if (Option.isSome(live.open)) yield* closeOpened(dojo.id, live.open.value);
+          yield* updateLive(dojo.id, (current) => ({
+            ...current,
+            sessionId,
+            queue: [],
+            open: Option.some(opened),
+            outdated: false,
+            resuming: Option.none(),
+            draft: Option.none(),
+          }));
+          yield* record(dojo.id, { _tag: "TurnChanged", turn: "tutor" });
+          yield* Effect.forkIn(consume(dojo.id, opened), opened.scope);
+        }).pipe(Effect.onError((cause) => Scope.close(opened.scope, Exit.failCause(cause))));
+      }).pipe(Semaphore.withPermit(lock));
+    });
+
     // Callers hold the Dojo's lock. The tutor of a fresh session knows neither the topic nor the
     // conversation so far, so it is told both first.
     const freshStartLead = Effect.fn("SessionSupervisor.freshStartLead")(function* (
@@ -802,6 +850,7 @@ export const layer = Layer.effect(
 
     return SessionSupervisor.of({
       start,
+      startNext,
       send,
       deleteQueued,
       stop,
@@ -847,17 +896,26 @@ function sameView(a: Api.DraftUpdatedDto): (b: Api.DraftUpdatedDto) => boolean {
 }
 
 function kickoff(now: DateTime.Utc, topic: DojoTopic): string {
-  const today = DateTime.formatIsoDate(DateTime.setZone(now, DateTime.zoneMakeLocal()));
   return [
-    `Today is ${today}. This is the learner's first session, so there are no earlier lessons.`,
+    `Today is ${localDate(now)}. This is the learner's first session, so there are no earlier lessons.`,
     `The learner wants to learn: ${topic}`,
   ].join("\n");
 }
 
-function rejoin(now: DateTime.Utc, topic: DojoTopic): string {
-  const today = DateTime.formatIsoDate(DateTime.setZone(now, DateTime.zoneMakeLocal()));
+function laterKickoff(now: DateTime.Utc, lastLesson: DateTime.Utc): string {
   return [
-    `Today is ${today}. Your earlier session with this learner was lost; the conversation so far follows.`,
+    `Today is ${localDate(now)}. The last lesson was on ${localDate(lastLesson)}.`,
+    "Propose the next lesson from the learning records with propose_lesson.",
+  ].join("\n");
+}
+
+function localDate(at: DateTime.Utc): string {
+  return DateTime.formatIsoDate(DateTime.setZone(at, DateTime.zoneMakeLocal()));
+}
+
+function rejoin(now: DateTime.Utc, topic: DojoTopic): string {
+  return [
+    `Today is ${localDate(now)}. Your earlier session with this learner was lost; the conversation so far follows.`,
     `The learner wants to learn: ${topic}`,
   ].join("\n");
 }

@@ -37,7 +37,53 @@ test.describe("Finishing a lesson", () => {
       await rm(userData, { recursive: true, force: true });
     }
   });
+
+  test("should show the tutor's feedback and open the next lesson as being agreed", async () => {
+    // Given
+    const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
+
+    try {
+      await publishLesson(window);
+      const main = window.getByRole("main");
+      const chat = window.getByRole("complementary", { name: "Chat" });
+      await main.getByRole("button", { name: "Mix the dough while it peaks" }).click();
+      const answer = main.getByRole("textbox", { name: "Your answer" });
+      await answer.fill("A sharp, sour smell");
+      await answer.press("Meta+Enter");
+      await window
+        .getByRole("alertdialog", { name: "Finish lesson 1?" })
+        .getByRole("button", { name: "I'm done" })
+        .click();
+      await expect(main.locator('[data-slot="block-footer"]')).toHaveText([
+        "Correct. You mixed it at its peak.",
+        "Partial. Sour, yes: vinegary is the word.",
+      ]);
+      const next = main.getByRole("button", { name: "Next lesson" });
+      await expect(next).toBeEnabled();
+
+      // When
+      await next.click();
+
+      // Then
+      await expect(window.getByRole("heading", { level: 1, name: "Being agreed" })).toBeVisible();
+      await expect(main.getByText("Lesson 2", { exact: true })).toBeVisible();
+      await expect(main.getByText("Written once you agree.")).toBeVisible();
+      await expect(
+        window.getByRole("list", { name: "Lessons" }).getByRole("link", { name: "2 Being agreed" }),
+      ).toBeVisible();
+      // Quitting while the tutor works asks the learner first, which would hold up the close.
+      await expect(
+        chat.getByRole("log", { name: "Conversation" }).getByText(FAKE_NEXT_PROPOSAL),
+      ).toBeVisible();
+      await expect(chat.getByText("Your turn")).toBeVisible();
+    } finally {
+      await app.close();
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
 });
+
+const FAKE_NEXT_PROPOSAL = "Your records say shaping is next. Shall we start there?";
 
 // Walks the fake tutor from the first message to lesson 1, published.
 async function publishLesson(window: Page) {

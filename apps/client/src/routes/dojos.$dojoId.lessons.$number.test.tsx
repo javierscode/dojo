@@ -1029,6 +1029,35 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 with feedback on its answered blocks, on the learner's turn", () => {
+    it("should open lesson 2 as being agreed when the learner presses Next lesson", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { location } = renderAt(`/dojos/${RUST}/lessons/1/`, answerable(REVIEWED));
+      const closing = await findClosing();
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
+
+      // When
+      await user.click(nextLesson(closing));
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      const item = within(screen.getByRole("list", { name: "Lessons" })).getAllByRole("link")[1];
+      expect({
+        path: location(),
+        page: readingOrder(),
+        sidebar: {
+          text: item?.textContent,
+          marker: item?.querySelector('[data-slot="turn-marker"]') != null,
+        },
+      }).toEqual({
+        path: `/dojos/${RUST}/lessons/2/`,
+        page: ["Lesson 2", "Being agreed", NOTE, "Blocks", "Written once you agree."],
+        sidebar: { text: "2Being agreed", marker: true },
+      });
+    });
+  });
+
   describe("given lesson 1 with feedback on only one of its answered blocks", () => {
     it("should show no footer on the answered block the tutor said nothing about", async () => {
       // When
@@ -1585,6 +1614,7 @@ function renderAt(
   render(<RouterProvider router={router} />);
   const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore);
   return {
+    location: () => router.state.location.pathname,
     setLessons,
     setPublished,
     setPhase,

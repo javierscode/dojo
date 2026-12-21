@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId } from "@dojo/api-schema";
+import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { LessonRepository } from "../../../domain/repositories/lesson.repository";
@@ -31,6 +31,7 @@ describe("IpcLessonRepository", () => {
 
 // Main's side of the channels, answering with the API's DTOs and keeping each pick and answer.
 function stubMain(main: MainState): Invoke {
+  let listed = main.lessons ?? new Map<DojoId, ReadonlyArray<Api.LessonSummaryDto>>();
   let published = main.published ?? new Map<DojoId, ReadonlyArray<Api.LessonDto>>();
   const replaceBlock = (
     dojoId: DojoId,
@@ -61,7 +62,7 @@ function stubMain(main: MainState): Invoke {
     switch (channel) {
       case "lesson.list": {
         const { dojoId } = body as Api.ListLessonsRequestDto;
-        const lessons: ReadonlyArray<Api.LessonSummaryDto> = main.lessons?.get(dojoId) ?? [];
+        const lessons: ReadonlyArray<Api.LessonSummaryDto> = listed.get(dojoId) ?? [];
         return { status: 200, body: lessons };
       }
       case "lesson.get": {
@@ -158,6 +159,21 @@ function stubMain(main: MainState): Invoke {
           ),
         );
         return { status: 200, body: {} };
+      }
+      case "lesson.startNext": {
+        const { dojoId } = body as Api.StartNextLessonRequestDto;
+        const last = published.get(dojoId)?.at(-1);
+        if (last?.feedback == null)
+          return {
+            status: 409,
+            body: { _tag: "LessonNotReviewed" } satisfies Api.LessonNotReviewedErrorDto,
+          };
+        const number = LessonNumber.make(last.number + 1);
+        listed = new Map(listed).set(dojoId, [
+          ...(listed.get(dojoId) ?? []),
+          { number, status: "agreeing" },
+        ]);
+        return { status: 200, body: { number } satisfies Api.NextLessonDto };
       }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };

@@ -1,4 +1,4 @@
-import type { DojoId } from "@dojo/api-schema";
+import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -153,6 +153,19 @@ export const layer = Layer.effect(
               ),
             ),
           );
+        }),
+      startNext: ({ dojoId }) =>
+        Effect.gen(function* () {
+          const last = (yield* Ref.get(store.published)).get(dojoId)?.at(-1);
+          if (last?.feedback == null) return yield* refused("No lesson reviewed");
+          const number = LessonNumber.make(last.number + 1);
+          yield* Ref.update(store.lessons, (lessons) =>
+            new Map(lessons).set(dojoId, [
+              ...(lessons.get(dojoId) ?? []),
+              { number, status: "agreeing" },
+            ]),
+          );
+          return number;
         }),
     });
   }),
