@@ -1,3 +1,4 @@
+import type { DojoId } from "@dojo/api-schema";
 import type { ReactNode } from "react";
 import type { LessonBlock } from "../../../domain/entities/lesson.entity";
 import { CodeBlock } from "./CodeBlock";
@@ -7,6 +8,9 @@ import { ProseBlock } from "./ProseBlock";
 import { QuizBlock } from "./QuizBlock";
 
 export type LessonBlocksProps = {
+  dojoId: DojoId;
+  /** The lesson's number, which serves its custom blocks. */
+  lesson: number;
   blocks: ReadonlyArray<LessonBlock>;
   /** Each block lands as the tutor writes it, as a part of the draft. */
   drafting?: boolean;
@@ -23,6 +27,8 @@ export type LessonBlocksProps = {
 
 /** A lesson's blocks in order, the practice ones numbered. */
 export function LessonBlocks({
+  dojoId,
+  lesson,
   blocks,
   drafting = false,
   onPick,
@@ -40,11 +46,13 @@ export function LessonBlocks({
         data-slot="draft-block"
         className="animate-in duration-450 ease-out fade-in slide-in-from-bottom-2.5 motion-reduce:animate-none"
       >
-        <Block block={block} number={numbers[index] ?? null} />
+        <Block dojoId={dojoId} lesson={lesson} block={block} number={numbers[index] ?? null} />
       </div>
     ) : (
       <Block
         key={index}
+        dojoId={dojoId}
+        lesson={lesson}
         block={block}
         number={numbers[index] ?? null}
         onPick={onPick}
@@ -58,6 +66,8 @@ export function LessonBlocks({
 }
 
 function Block({
+  dojoId,
+  lesson,
   block,
   number,
   onPick,
@@ -68,7 +78,10 @@ function Block({
 }: {
   block: LessonBlock;
   number: number | null;
-} & Pick<LessonBlocksProps, "onPick" | "onAnswer" | "onReveal" | "unsavedOf" | "footerOf">) {
+} & Pick<
+  LessonBlocksProps,
+  "dojoId" | "lesson" | "onPick" | "onAnswer" | "onReveal" | "unsavedOf" | "footerOf"
+>) {
   switch (block._tag) {
     case "Prose":
       return <ProseBlock block={block} />;
@@ -100,6 +113,8 @@ function Block({
       return (
         <CustomBlockShell
           block={block}
+          dojoId={dojoId}
+          lesson={lesson}
           number={number}
           footer={block.answer ? footerOf?.(block.id) : undefined}
         />

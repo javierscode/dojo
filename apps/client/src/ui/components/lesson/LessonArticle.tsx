@@ -133,6 +133,8 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         </div>
       </header>
       <LessonBlocks
+        dojoId={dojoId}
+        lesson={lesson.number}
         blocks={lesson.blocks}
         onPick={pick}
         onAnswer={answer}

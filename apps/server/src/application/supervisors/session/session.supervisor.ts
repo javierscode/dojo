@@ -3,6 +3,7 @@ import {
   type DojoId,
   type DojoTopic,
   type Effort,
+  type LessonNumber,
   type ModelId,
   QueuedMessageId,
   Seq,
@@ -24,6 +25,7 @@ import {
   Semaphore,
   Stream,
 } from "effect";
+import type { Block } from "../../../domain/entities/block.entity";
 import { type Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
 import {
   TranscriptEntry,
@@ -146,6 +148,11 @@ export class SessionSupervisor extends Context.Service<
      * the tutor's turn ends. Each opens again, by its native id, on its next turn.
      */
     readonly connectionChanged: Effect.Effect<void>;
+    /** The closed blocks of lesson `number`, while the tutor's Write of it streams in this turn. */
+    readonly draftBlocks: (
+      id: DojoId,
+      number: LessonNumber,
+    ) => Effect.Effect<Option.Option<ReadonlyArray<Block>>>;
   }
 >()("server/application/supervisors/session/SessionSupervisor") {}
 
@@ -336,18 +343,19 @@ export const layer = Layer.effect(
     });
 
     // Callers hold the Dojo's lock. The client sees the draft again only when its title or its
-    // closed blocks change, not on every delta.
+    // closed blocks change, not on every delta. The draft is kept before the client hears of it,
+    // which may load its custom blocks at once.
     const showDraft = Effect.fn("SessionSupervisor.showDraft")(function* (
       id: DojoId,
       draft: Draft,
     ) {
       const view = draftView(id, draft);
       const changed = Option.isSome(view) && !Option.exists(draft.shown, sameView(view.value));
-      if (changed) yield* clientEvents.publish("dojo", view.value);
       yield* updateLive(id, (live) => ({
         ...live,
         draft: Option.some({ ...draft, shown: changed ? view : draft.shown }),
       }));
+      if (changed) yield* clientEvents.publish("dojo", view.value);
     });
 
     // Callers hold the Dojo's lock. A new lesson file takes the place of one never written.
@@ -1010,6 +1018,14 @@ export const layer = Layer.effect(
         (current) => [...current.values()].filter((live) => live.turn === "tutor").length,
       ),
       turn: (id) => Effect.map(Ref.get(lives), (current) => current.get(id)?.turn ?? "learner"),
+      draftBlocks: (id, number) =>
+        Effect.map(Ref.get(lives), (current) =>
+          Option.fromUndefinedOr(current.get(id)?.draft).pipe(
+            Option.flatMap((draft) => draft),
+            Option.filter((draft) => draft.lesson.number === number),
+            Option.map((draft) => parseDraft(draft.content, { complete: draft.written }).blocks),
+          ),
+        ),
       setModelAndEffort: (id, model, effort) =>
         Effect.flatMap(Ref.get(lives), (current) =>
           Option.match(

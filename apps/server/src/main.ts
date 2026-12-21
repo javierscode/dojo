@@ -1,8 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from "electron";
 import { ManagedRuntime } from "effect";
 import { SessionSupervisor } from "./application/supervisors/session/session.supervisor";
 import { appLayer } from "./infrastructure/app.layer";
 import { appMenuTemplate } from "./infrastructure/electron/app-menu";
+import {
+  DOJO_BLOCK_SCHEME,
+  registerDojoBlockProtocol,
+} from "./infrastructure/electron/dojo-block.protocol";
 import { createElectronIpcRegistry } from "./infrastructure/electron/electron-ipc-registry";
 import { createMainWindow } from "./infrastructure/electron/main-window";
 import { quitPrompt } from "./infrastructure/electron/quit-prompt";
@@ -22,6 +26,8 @@ const userData = resolveUserDataPath({
   appData: app.getPath("appData"),
 });
 if (userData !== undefined) app.setPath("userData", userData);
+
+protocol.registerSchemesAsPrivileged([DOJO_BLOCK_SCHEME]);
 
 const runtime = ManagedRuntime.make(
   appLayer({
@@ -44,6 +50,7 @@ void app.whenReady().then(() => {
   registerFilesRoutes(registry, runtime);
   registerLessonRoutes(registry, runtime);
   registerAppRoutes(registry, runtime);
+  registerDojoBlockProtocol(protocol, runtime);
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(appMenuTemplate(runtime, () => BrowserWindow.getFocusedWindow())),
   );

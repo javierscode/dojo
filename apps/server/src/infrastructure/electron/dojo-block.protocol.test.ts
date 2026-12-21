@@ -1,0 +1,196 @@
+import { join } from "node:path";
+import { type DojoDto, DojoId } from "@dojo/api-schema";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Layer, Option, Ref, Stream, SubscriptionRef } from "effect";
+import * as SessionSupervisor from "../../application/supervisors/session/session.supervisor";
+import { Connection } from "../../domain/entities/connection.entity";
+import type { LessonFile } from "../../domain/entities/lesson-file.entity";
+import * as LessonFileMother from "../../domain/entities/lesson-file.mother";
+import type { ProviderEvent } from "../../domain/repositories/provider.repository";
+import { SessionNativeId } from "../../domain/value-objects/session-native-id.vo";
+import { createDojoController } from "../controllers/dojo/create-dojo.controller";
+import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
+import * as InMemoryLessonFileRepository from "../repositories/lesson/in-memory-lesson-file.repository";
+import * as InMemoryLessonProgressRepository from "../repositories/lesson/in-memory-lesson-progress.repository";
+import * as InMemoryMcpServerRepository from "../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../repositories/transcript/in-memory-transcript.repository";
+import { BLOCK_BRIDGE_SCRIPT } from "./block-bridge.script";
+import { BLOCK_THEME_CSS } from "./block-theme.css";
+import { handleDojoBlock } from "./dojo-block.protocol";
+
+const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+const CSP =
+  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; connect-src https:";
+
+describe("handleDojoBlock", () => {
+  describe("given a valid request for a block of lesson 1", () => {
+    it.effect("should serve the theme, the bridge and the block's HTML under the block's CSP", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${RUST}/1/order` });
+
+        // Then
+        expect(yield* read(response)).toEqual({
+          status: 200,
+          contentType: "text/html; charset=utf-8",
+          csp: CSP,
+          body: page('<div id="app"></div>'),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a URL that names no block", () => {
+    for (const [what, path] of [
+      ["a block lesson 1 lacks", "1/missing"],
+      ["a lesson that doesn't exist", "9/order"],
+      ["a path out of the lesson", "1/..%2F..%2Fdojo.json"],
+    ] as const)
+      it.effect(`should fail to serve ${what}`, () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seedLessons([LessonFileMother.create()]);
+
+          // When
+          const response = yield* handleDojoBlock({ url: `dojo-block://${RUST}/${path}` });
+
+          // Then
+          expect((yield* read(response)).status).toEqual(404);
+        }).pipe(Effect.provide(fakes())),
+      );
+  });
+
+  describe("given lesson 2 being written, with one custom block closed and the next still open", () => {
+    it.effect("should serve the closed block", () =>
+      Effect.gen(function* () {
+        // Given
+        const { id, folder } = yield* createWithSession();
+        yield* writeDraft(join(folder, "lessons/0002-borrowing.md"));
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${id}/2/fig` });
+
+        // Then
+        expect(yield* read(response)).toEqual({
+          status: 200,
+          contentType: "text/html; charset=utf-8",
+          csp: CSP,
+          body: page("<canvas></canvas>"),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should fail to serve the block still open", () =>
+      Effect.gen(function* () {
+        // Given
+        const { id, folder } = yield* createWithSession();
+        yield* writeDraft(join(folder, "lessons/0002-borrowing.md"));
+
+        // When
+        const response = yield* handleDojoBlock({ url: `dojo-block://${id}/2/late` });
+
+        // Then
+        expect((yield* read(response)).status).toEqual(404);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+});
+
+const DRAFT = [
+  "---",
+  "title: Borrowing",
+  "objective: Predict when a borrow ends.",
+  "duration: 15",
+  "primarySource:",
+  "  title: The Rust Book",
+  "  url: https://doc.rust-lang.org/book/",
+  "---",
+  "A borrow lasts until its last use.",
+  "",
+  "```custom id=fig",
+  "<canvas></canvas>",
+  "```",
+  "",
+  "```custom id=late answer",
+  "<p>Still being",
+].join("\n");
+
+function page(html: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${BLOCK_THEME_CSS}</style><script>${BLOCK_BRIDGE_SCRIPT}</script></head><body>${html}</body></html>`;
+}
+
+const read = (response: Response) =>
+  Effect.promise(async () => ({
+    status: response.status,
+    contentType: response.headers.get("Content-Type"),
+    csp: response.headers.get("Content-Security-Policy"),
+    body: await response.text(),
+  }));
+
+function fakes() {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        InMemoryDojoRepository.layer,
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
+        InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
+        InMemoryLessonFileRepository.layer,
+      ),
+    ),
+  );
+}
+
+const seedLessons = Effect.fn(function* (lessons: ReadonlyArray<LessonFile>) {
+  yield* InMemoryLessonFileRepository.InMemoryLessonFileStore.use((store) =>
+    Ref.set(store.lessons, new Map([[RUST, lessons]])),
+  );
+});
+
+// A Dojo whose first session started, with the folder its tutor writes in.
+const createWithSession = Effect.fn(function* () {
+  const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+  yield* Ref.set(
+    connections.connection,
+    new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+  );
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* provider.script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }]);
+  const response = yield* createDojoController({ topic: "Rust para firmware" });
+  const id = DojoId.make((response.body as DojoDto).id);
+  const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+  return { id, folder: join(dojos.root, id) };
+});
+
+// Streams the draft's Write and waits until the client was shown it, so the supervisor holds it.
+const writeDraft = Effect.fn(function* (path: string) {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  const write: ProviderEvent = {
+    _tag: "FileWriteProgress",
+    toolUseId: "toolu_1",
+    path,
+    content: DRAFT,
+  };
+  yield* provider.emit([write]);
+  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+  yield* SubscriptionRef.changes(store.published).pipe(
+    Stream.filter((all) =>
+      all.some(({ event }) => (event as { _tag?: unknown })._tag === "DraftUpdated"),
+    ),
+    Stream.runHead,
+  );
+});

@@ -462,6 +462,164 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 published, with an answer block and a figure", () => {
+    it("should run each block in a sandboxed frame served from its own scheme", async () => {
+      // Given
+      fakeBlockFrames();
+
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+
+      // Then
+      const frame = await screen.findByTitle("Interactive: order");
+      expect({
+        tag: frame.tagName,
+        sandbox: frame.getAttribute("sandbox"),
+        src: frame.getAttribute("src"),
+        title: frame.getAttribute("title"),
+      }).toEqual({
+        tag: "IFRAME",
+        sandbox: "allow-scripts",
+        src: `dojo-block://${RUST}/1/order`,
+        title: "Interactive: order",
+      });
+    });
+
+    it("should size each frame to the height its block reports, 40px at least", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const order = await screen.findByTitle("Interactive: order");
+      const stack = screen.getByTitle("Interactive: stack");
+      frames.load(order);
+      frames.load(stack);
+
+      // When
+      frames.post(order, { dojo: "height", value: 190 });
+      frames.post(stack, { dojo: "height", value: 12 });
+
+      // Then
+      expect([order.style.height, stack.style.height]).toEqual(["190px", "40px"]);
+    });
+
+    it("should ignore a height posted from another window", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      frames.post(order, { dojo: "height", value: 190 });
+
+      // When
+      frames.postFromElsewhere({ dojo: "height", value: 500 });
+
+      // Then
+      expect(order.style.height).toEqual("190px");
+    });
+
+    it("should show the answer block as a numbered panel headed Interactive, not answered", async () => {
+      // Given
+      fakeBlockFrames();
+
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+
+      // Then
+      const frame = await screen.findByTitle("Interactive: order");
+      const panel = frame.closest<HTMLElement>('[data-slot="practice-panel"]');
+      expect({
+        number: panel?.querySelector('[data-slot="practice-panel-number"]')?.textContent,
+        head: panel?.querySelector('[data-slot="practice-panel-head"]')?.textContent,
+      }).toEqual({ number: "03", head: "InteractiveNot answered" });
+    });
+
+    it("should caption the figure under its frame, with a Reload that loads it afresh", async () => {
+      // Given
+      const user = userEvent.setup();
+      fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const frame = await screen.findByTitle("Interactive: stack");
+      const figure = frame.closest("figure") as HTMLElement;
+      const caption = figure.querySelector("figcaption") as HTMLElement;
+      const reload = within(caption).getByRole("button", { name: "Reload" });
+
+      // When
+      await user.click(reload);
+
+      // Then
+      // The click closed the tooltip under the pointer; it opens again on a fresh hover.
+      await user.unhover(reload);
+      await user.hover(reload);
+      const tip = (await tooltip()).textContent;
+      expect({
+        caption: caption.textContent,
+        under: Boolean(frame.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING),
+        tooltip: tip,
+        reloaded: screen.getByTitle("Interactive: stack") !== frame,
+      }).toEqual({ caption: "Interactive figure", under: true, tooltip: "Reload", reloaded: true });
+    });
+
+    it("should hold a reloading figure's last height in a skeleton until it reports again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const first = await screen.findByTitle("Interactive: stack");
+      const figure = first.closest("figure") as HTMLElement;
+      frames.load(first);
+      frames.post(first, { dojo: "height", value: 190 });
+      const shown = skeletonOf(figure);
+
+      // When
+      await user.click(within(figure).getByRole("button", { name: "Reload" }));
+
+      // Then
+      const reloading = skeletonOf(figure);
+      const second = screen.getByTitle("Interactive: stack");
+      frames.load(second);
+      frames.post(second, { dojo: "height", value: 150 });
+      expect({ shown, reloading, reported: skeletonOf(figure) }).toEqual({
+        shown: null,
+        reloading: "190px",
+        reported: null,
+      });
+    });
+
+    it("should reload every block in the new theme when the system turns dark", async () => {
+      // Given
+      const system = fakeColorScheme("light");
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const before = [
+        await screen.findByTitle("Interactive: order"),
+        screen.getByTitle("Interactive: stack"),
+      ];
+      for (const frame of before) frames.load(frame);
+
+      // When
+      act(() => system.change("dark"));
+
+      // Then
+      const after = await waitFor(() => {
+        const current = [
+          screen.getByTitle("Interactive: order"),
+          screen.getByTitle("Interactive: stack"),
+        ];
+        expect(current.some((frame) => before.includes(frame))).toEqual(false);
+        return current;
+      });
+      for (const frame of after) frames.load(frame);
+      const DARK_INIT = { dojo: "init", answer: null, state: null, readOnly: false, theme: "dark" };
+      expect({
+        before: before.map(frames.received),
+        after: after.map(frames.received),
+      }).toEqual({
+        before: [[{ ...DARK_INIT, theme: "light" }], [{ ...DARK_INIT, theme: "light" }]],
+        after: [[DARK_INIT], [DARK_INIT]],
+      });
+    });
+  });
+
   describe("given a published quiz with two attempts", () => {
     it("should show the tries left", async () => {
       // Given
@@ -3260,6 +3418,77 @@ function codeOf(block: HTMLElement) {
   return {
     text: block.querySelector("pre")?.textContent,
     copy: within(block).getByRole("button", { name: "Copy code" }).getAttribute("aria-label"),
+  };
+}
+
+// happy-dom loads no frame, so each iframe's window is a fake the test posts from and reads what
+// the page sent it.
+function fakeBlockFrames() {
+  const windows = new WeakMap<HTMLIFrameElement, FakeFrameWindow>();
+  const windowOf = (frame: HTMLElement): FakeFrameWindow => {
+    const iframe = frame as HTMLIFrameElement;
+    const existing = windows.get(iframe);
+    if (existing !== undefined) return existing;
+    const received: Array<unknown> = [];
+    const created = { received, postMessage: (message: unknown) => received.push(message) };
+    windows.set(iframe, created);
+    return created;
+  };
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockImplementation(function (
+    this: HTMLIFrameElement,
+  ) {
+    return windowOf(this) as unknown as Window;
+  });
+  const post = (source: FakeFrameWindow, data: unknown) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data, source: source as unknown as Window }),
+      );
+    });
+  return {
+    load: (frame: HTMLElement) => act(() => fireEvent.load(frame)),
+    post: (frame: HTMLElement, data: unknown) => post(windowOf(frame), data),
+    postFromElsewhere: (data: unknown) => post({ received: [], postMessage: () => 0 }, data),
+    received: (frame: HTMLElement) => windowOf(frame).received,
+  };
+}
+
+type FakeFrameWindow = {
+  readonly received: Array<unknown>;
+  readonly postMessage: (message: unknown) => unknown;
+};
+
+function skeletonOf(block: HTMLElement) {
+  return block.querySelector<HTMLElement>('[data-slot="block-skeleton"]')?.style.height ?? null;
+}
+
+// The system appearance is a boundary the test drives, so matchMedia answers from a switch.
+function fakeColorScheme(scheme: "light" | "dark") {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  let dark = scheme === "dark";
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (media: string) =>
+      ({
+        media,
+        get matches() {
+          return media === "(prefers-color-scheme: dark)" && dark;
+        },
+        onchange: null,
+        addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
+          listeners.add(listener),
+        removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
+          listeners.delete(listener),
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => true,
+      }) as unknown as MediaQueryList,
+  );
+  return {
+    change(next: "light" | "dark") {
+      dark = next === "dark";
+      for (const listener of listeners)
+        listener({ matches: dark, media: "" } as MediaQueryListEvent);
+    },
   };
 }
 

@@ -45,6 +45,7 @@ export * from "./dtos/files/valid-resources.dto";
 export * from "./dtos/lesson/answer-block-request.dto";
 export * from "./dtos/lesson/answer-frozen-error.dto";
 export * from "./dtos/lesson/answer-quiz-request.dto";
+export * from "./dtos/lesson/block-bridge.dto";
 export * from "./dtos/lesson/code-block.dto";
 export * from "./dtos/lesson/custom-block.dto";
 export * from "./dtos/lesson/draft-dropped.dto";
