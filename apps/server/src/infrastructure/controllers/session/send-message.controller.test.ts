@@ -192,6 +192,81 @@ describe("sendMessageController", () => {
     );
   });
 
+  describe("given a message quoting a passage of the Mission", () => {
+    it.effect("should send the passage to the tutor inline, tagged as the Mission's", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        yield* sendMessageController({
+          dojoId,
+          segments: [
+            { _tag: "Text", text: "¿Esto incluye " },
+            {
+              _tag: "Passage",
+              text: "Un sensor por I2C.",
+              source: { _tag: "View", view: "mission" },
+            },
+            { _tag: "Text", text: "?" },
+          ],
+        });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received)).toEqual([
+          [
+            KICKOFF,
+            { text: '¿Esto incluye <passage source="mission">Un sensor por I2C.</passage>?' },
+          ],
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message quoting a passage of a reference", () => {
+    it.effect("should send the passage to the tutor inline, tagged with the reference's slug", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        yield* sendMessageController({
+          dojoId,
+          segments: [
+            {
+              _tag: "Passage",
+              text: "Un valor, un dueño.",
+              source: {
+                _tag: "View",
+                view: "reference",
+                slug: "ownership",
+                title: "Ownership cheat sheet",
+              },
+            },
+          ],
+        });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received)).toEqual([
+          [
+            KICKOFF,
+            { text: '<passage source="reference:ownership">Un valor, un dueño.</passage>' },
+          ],
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given the tutor's turn is still open", () => {
     it.effect("should queue the message, keeping it from the tutor", () =>
       Effect.gen(function* () {

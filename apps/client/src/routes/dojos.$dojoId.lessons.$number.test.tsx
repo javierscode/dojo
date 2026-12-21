@@ -342,6 +342,9 @@ const SHARED = "mientras exista una referencia compartida";
 
 const FIRST = "let primero = &v[0];";
 
+// From the prose that opens lesson 1.
+const OWNER = "Each value has one owner";
+
 function lessonOf(...blocks: ReadonlyArray<LessonBlock>): Lesson {
   return { ...LESSON, blocks: [LESSON.blocks[0] as LessonBlock, ...blocks] };
 }
@@ -2298,6 +2301,179 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given finished lesson 1 open, its conversation read-only in the chat, with text selected in it", () => {
+    it("should switch the chat to the live session with the token in its composer, keeping lesson 1 in the centre", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { location } = renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      const chat = await findChatHeaded("Lesson 1 conversation");
+      select(OWNER);
+
+      // When
+      await user.click(await askButton());
+
+      // Then
+      await composerToken(0);
+      expect({
+        path: location(),
+        centre: screen.getByRole("heading", { level: 1 }).textContent,
+        header: chatHeaderOf(chat),
+        thread: threadOf(chat),
+        composer: composerContent(),
+      }).toEqual({
+        path: `/dojos/${RUST}/lessons/1/`,
+        centre: "Ownership and borrowing",
+        header: "TutorPlanningYour turn",
+        thread: [FOLD_ROW, "Te propongo borrowing."],
+        composer: [`[${OWNER}]`],
+      });
+    });
+
+    it("should name lesson 1 on the token, and send the passage as lesson 1's", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      await findChatHeaded("Lesson 1 conversation");
+      select(OWNER);
+      await user.click(await askButton());
+      await user.hover(await composerToken(0));
+      const named = (await tooltip()).textContent;
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect({ named, sent: sent() }).toEqual({
+        named: `Lesson 1, text: ${OWNER}`,
+        sent: [
+          {
+            dojoId: RUST,
+            message: [
+              {
+                _tag: "Passage",
+                text: OWNER,
+                source: { _tag: "LessonBlock", lesson: 1, blockId: "prose", label: "text" },
+              },
+            ],
+          },
+        ],
+      });
+    });
+
+    it("should show lesson 1's conversation again once the learner leaves it and comes back", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      await findChatHeaded("Lesson 1 conversation");
+      select(OWNER);
+      await user.click(await askButton());
+      await composerToken(0);
+      const lessons = screen.getByRole("list", { name: "Lessons" });
+      await user.click(within(lessons).getByRole("link", { name: /Being agreed/ }));
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+
+      // When
+      await user.click(within(lessons).getByRole("link", { name: /Ownership and borrowing/ }));
+
+      // Then
+      const chat = await findChatHeaded("Lesson 1 conversation");
+      expect(barOf(chat)).toEqual({ text: CLOSED_ON_YOUR_TURN, back: "Back to live chat" });
+    });
+  });
+
+  describe("given lesson 4 open, with nothing selected", () => {
+    it("should focus the composer on ⌘L, inserting nothing", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      const heading = await findLesson4();
+      const composer = await focusedComposer();
+      await user.click(heading);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() => expect(document.activeElement).toBe(composer));
+      expect(composerContent()).toEqual([""]);
+    });
+  });
+
+  describe("given lesson 4 open, with the chat hidden", () => {
+    it("should show the chat and focus the composer on ⌘L with nothing selected", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      const heading = await findLesson4();
+      const composer = await focusedComposer();
+      await user.click(within(chatOf()).getByRole("button", { name: "Hide chat" }));
+      await user.click(heading);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() => expect(document.activeElement).toBe(composer));
+      expect({
+        hidden: chatAside().getAttribute("aria-hidden"),
+        composer: composerContent(),
+      }).toEqual({ hidden: "false", composer: [""] });
+    });
+
+    it("should show the chat with the passage's token in the composer on ⌘L", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      const composer = await focusedComposer();
+      await user.click(within(chatOf()).getByRole("button", { name: "Hide chat" }));
+      select(FIRST);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await composerToken(0);
+      expect({
+        hidden: chatAside().getAttribute("aria-hidden"),
+        focused: document.activeElement === composer,
+        composer: composerContent(),
+      }).toEqual({ hidden: "false", focused: true, composer: [`[${FIRST}]`] });
+    });
+  });
+
+  describe("given lesson 4 open, with no message in the live chat", () => {
+    it("should hint at asking about a selection", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+
+      // When
+      await findLesson4();
+
+      // Then
+      const hint = await waitFor(() => {
+        const found = chatOf().querySelector<HTMLElement>('[data-slot="empty-chat-hint"]');
+        expect(found).not.toBeNull();
+        return found as HTMLElement;
+      });
+      expect(hint.textContent).toEqual("Select text in the lesson, then press ⌘L");
+    });
+  });
+
+  describe("given lesson 2 being agreed, with the tutor's message in the live chat", () => {
+    it("should leave the hint out", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/2/`, past(PAST));
+
+      // When
+      const chat = await findChatHeaded("Tutor");
+
+      // Then
+      expect(chat.querySelector('[data-slot="empty-chat-hint"]')).toBeNull();
+    });
+  });
+
   describe("given a lesson number that isn't one", () => {
     it("should say the lesson doesn't exist", async () => {
       // Given
@@ -2440,6 +2616,11 @@ function enabledAnswerControls() {
 
 function chatOf() {
   return screen.getByRole("complementary", { name: "Chat" });
+}
+
+// Found while hidden too, which takes it out of the accessibility tree.
+function chatAside() {
+  return screen.getByRole("complementary", { name: "Chat", hidden: true });
 }
 
 function chatHeaderOf(chat: HTMLElement) {

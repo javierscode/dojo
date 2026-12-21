@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
+import type { PassageSource } from "../../../domain/value-objects/message.vo";
+import { AskAboutThis } from "../chat/AskAboutThis";
 import { ReadOnlyNote } from "./ReadOnlyNote";
 
 export type ViewPageProps = {
@@ -10,11 +12,21 @@ export type ViewPageProps = {
   subheading?: ReactNode;
   /** What the read-only note at the end names, such as "your mission". */
   what: string;
+  /** Where a passage selected in the content comes from; without it, the view offers no asking. */
+  source?: PassageSource | null;
   children: ReactNode;
 };
 
 /** One of the Dojo's views, as a full page in the centre: its title, its content, then the note. */
-export function ViewPage({ back, title, subheading, what, children }: ViewPageProps) {
+export function ViewPage({
+  back,
+  title,
+  subheading,
+  what,
+  source = null,
+  children,
+}: ViewPageProps) {
+  const content = useRef<HTMLDivElement>(null);
   return (
     <div className="mx-auto max-w-[72ch] px-10 pt-2 pb-30">
       {back}
@@ -28,8 +40,9 @@ export function ViewPage({ back, title, subheading, what, children }: ViewPagePr
           )}
         </div>
       )}
-      {children}
+      <div ref={content}>{children}</div>
       <ReadOnlyNote what={what} />
+      {source === null ? null : <AskAboutThis within={content} sourceOf={() => source} />}
     </div>
   );
 }

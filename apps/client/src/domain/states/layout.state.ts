@@ -14,6 +14,9 @@ export const toggleChat = (layout: LayoutState): LayoutState => ({
   chat: flip(layout.chat),
 });
 
+export const showChat = (layout: LayoutState): LayoutState =>
+  layout.chat === "shown" ? layout : { ...layout, chat: "shown" };
+
 function flip(side: SideState): SideState {
   return side === "shown" ? "hidden" : "shown";
 }

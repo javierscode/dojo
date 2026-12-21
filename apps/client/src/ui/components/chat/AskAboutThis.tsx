@@ -71,8 +71,9 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
       event.preventDefault();
       ask(selected);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Captured, so it claims a ⌘L with a selection before the chat's own ⌘L opens the composer.
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   });
 
   useEffect(() => {

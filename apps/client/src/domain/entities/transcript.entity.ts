@@ -132,6 +132,11 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
     Schema.withConstructorDefault(Effect.succeed(null)),
   ),
 }) {
+  /** Whether anyone has said anything yet, queued messages included. */
+  get hasMessages(): boolean {
+    return this.queued.length > 0 || this.items.some((item) => item.kind === "message");
+  }
+
   /** The index of the auth failure that ends the conversation on the learner's turn, if any. */
   get authFailureAt(): number | null {
     const last = this.items.at(-1);

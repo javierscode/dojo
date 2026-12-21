@@ -15,7 +15,7 @@ import { useDojo } from "../../../application/queries/dojo/use-dojo.query";
 import type { Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
 import type { PassageSource } from "../../../domain/value-objects/message.vo";
 import { ExternalLink } from "../shared/ExternalLink";
-import { AskAboutThis } from "./AskAboutThis";
+import { AskAboutThis } from "../chat/AskAboutThis";
 import { BlockFooter } from "./BlockFooter";
 import { ClosingSection } from "./ClosingSection";
 import { FinishDialog } from "./FinishDialog";

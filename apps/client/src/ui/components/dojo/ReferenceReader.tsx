@@ -22,7 +22,17 @@ export function ReferenceReader({ dojoId, reference }: ReferenceReaderProps) {
   switch (reference.kind) {
     case "valid":
       return (
-        <ViewPage back={back} title={reference.title} what="your references">
+        <ViewPage
+          back={back}
+          title={reference.title}
+          what="your references"
+          source={{
+            _tag: "View",
+            view: "reference",
+            slug: reference.slug,
+            title: reference.title,
+          }}
+        >
           <Markdown className={DOCUMENT} inReference>
             {reference.markdown}
           </Markdown>
@@ -31,7 +41,12 @@ export function ReferenceReader({ dojoId, reference }: ReferenceReaderProps) {
     // With no title of its own, a broken reference goes by its file's name.
     case "raw":
       return (
-        <ViewPage back={back} title={reference.slug} what="your references">
+        <ViewPage
+          back={back}
+          title={reference.slug}
+          what="your references"
+          source={{ _tag: "View", view: "reference", slug: reference.slug, title: reference.slug }}
+        >
           <Markdown className={DOCUMENT} inReference>
             {reference.markdown}
           </Markdown>

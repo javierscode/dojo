@@ -40,6 +40,8 @@ export type ComposerProps = {
   onStop: () => void;
   /** Shown at the left of the footer, such as the model chip. */
   chip?: ReactNode;
+  /** The box takes the focus each time this changes after it mounts. */
+  focusRequest?: number;
 };
 
 /**
@@ -60,6 +62,7 @@ export function Composer({
   onSend,
   onStop,
   chip,
+  focusRequest = 0,
 }: ComposerProps) {
   const [empty, setEmpty] = useState(!hasContent(initialMessage));
   const editor = useEditor({
@@ -95,6 +98,7 @@ export function Composer({
   });
   useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
   useInsertPassages(editor, passages, onPassageInserted);
+  useFocusOnRequest(editor, focusRequest);
   const send = () => {
     const message = messageOf(editor.state.doc);
     if (!canSend || disabled || !hasContent(message)) return;
@@ -188,6 +192,16 @@ function useInsertPassages(
       onInserted?.(id);
     }
   }, [editor, passages, onInserted]);
+}
+
+// A box that mounts on a request already takes the focus on its own.
+function useFocusOnRequest(editor: ReturnType<typeof useEditor>, request: number) {
+  const handled = useRef(request);
+  useEffect(() => {
+    if (handled.current === request) return;
+    handled.current = request;
+    editor.commands.focus();
+  }, [editor, request]);
 }
 
 // Each line is its own paragraph, as ⇧↵ makes them, and the text stays text, not parsed HTML.
