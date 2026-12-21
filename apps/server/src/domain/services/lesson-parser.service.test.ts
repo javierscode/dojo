@@ -575,6 +575,39 @@ describe("parseDraft", () => {
     });
   });
 
+  describe("given the lesson still being written, ending in prose", () => {
+    it("should hold the last prose back, since more of it may come", () => {
+      // Given
+      const text = `${LESSON}\nThat is all.\n`;
+
+      // When
+      const draft = parseDraft(text);
+
+      // Then
+      expect(draft.blocks).toEqual([PROSE, QUIZ, CODE, FREEFORM, CUSTOM]);
+    });
+  });
+
+  describe("given the lesson written whole, ending in prose", () => {
+    it("should give that last prose too", () => {
+      // Given
+      const text = `${LESSON}\nThat is all.\n`;
+
+      // When
+      const draft = parseDraft(text, { complete: true });
+
+      // Then
+      expect(draft.blocks).toEqual([
+        PROSE,
+        QUIZ,
+        CODE,
+        FREEFORM,
+        CUSTOM,
+        new ProseBlock({ markdown: "That is all." }),
+      ]);
+    });
+  });
+
   describe("given the whole lesson", () => {
     it("should give every block", () => {
       // Given

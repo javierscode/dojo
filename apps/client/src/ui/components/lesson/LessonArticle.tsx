@@ -1,17 +1,12 @@
 import { BookOpenIcon, ClockIcon, TargetIcon } from "lucide-react";
-import type { Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
+import type { Lesson } from "../../../domain/entities/lesson.entity";
 import { ExternalLink } from "../shared/ExternalLink";
-import { CodeBlock } from "./CodeBlock";
-import { CustomBlockShell } from "./CustomBlockShell";
-import { FreeformBlock } from "./FreeformBlock";
-import { ProseBlock } from "./ProseBlock";
-import { QuizBlock } from "./QuizBlock";
+import { LessonBlocks } from "./LessonBlocks";
 
 export type LessonArticleProps = { lesson: Lesson };
 
 /** A published lesson: its title, objective and source, then its blocks in order. */
 export function LessonArticle({ lesson }: LessonArticleProps) {
-  const numbers = practiceNumbers(lesson.blocks);
   return (
     <article className="mx-auto max-w-[calc(68ch+152px)] px-19 pt-4 pb-32">
       <header className="mb-10">
@@ -34,40 +29,7 @@ export function LessonArticle({ lesson }: LessonArticleProps) {
           </ExternalLink>
         </div>
       </header>
-      {lesson.blocks.map((block, index) => (
-        // A lesson's blocks keep their order while it is open, so their place is their identity.
-        <Block key={index} block={block} number={numbers[index] ?? null} />
-      ))}
+      <LessonBlocks blocks={lesson.blocks} />
     </article>
   );
-}
-
-function Block({ block, number }: { block: LessonBlock; number: number | null }) {
-  switch (block._tag) {
-    case "Prose":
-      return <ProseBlock block={block} />;
-    case "Code":
-      return <CodeBlock block={block} />;
-    case "Quiz":
-      return <QuizBlock block={block} number={number ?? 0} />;
-    case "Freeform":
-      return <FreeformBlock block={block} number={number ?? 0} />;
-    case "Custom":
-      return <CustomBlockShell block={block} number={number} />;
-  }
-}
-
-// Quizzes, freeform blocks and custom blocks that record an answer are numbered 1, 2, 3… in order;
-// the rest have no number.
-function practiceNumbers(blocks: ReadonlyArray<LessonBlock>): ReadonlyArray<number | null> {
-  let count = 0;
-  return blocks.map((block) => {
-    const practice =
-      block._tag === "Quiz" ||
-      block._tag === "Freeform" ||
-      (block._tag === "Custom" && block.answer);
-    if (!practice) return null;
-    count += 1;
-    return count;
-  });
 }

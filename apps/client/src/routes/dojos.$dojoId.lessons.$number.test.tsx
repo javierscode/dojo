@@ -89,6 +89,29 @@ const LESSON: Lesson = {
   ],
 };
 
+const WRITING = "Your tutor is writing. You can answer once it is published.";
+
+const DRAFT_PROSE: Api.LessonBlockDto = { _tag: "Prose", markdown: "Each value has one owner." };
+
+const DRAFT_QUIZ: Api.LessonBlockDto = {
+  _tag: "Quiz",
+  id: "q1",
+  warmup: false,
+  question: "What does `let b = a;` do?",
+  attempts: 1,
+  options: [{ text: "Moves a" }, { text: "Copies a" }],
+};
+
+function draftOf(blocks: ReadonlyArray<Api.LessonBlockDto>): Api.DojoEventDto {
+  return {
+    _tag: "DraftUpdated",
+    dojoId: RUST,
+    number: LessonNumber.make(1),
+    title: "Ownership and borrowing",
+    blocks,
+  };
+}
+
 describe("LessonPage", () => {
   describe("given lesson 1 published", () => {
     it("should render each of its blocks, the practice ones numbered and read-only", async () => {
@@ -188,6 +211,84 @@ describe("LessonPage", () => {
         sidebar: ["1Ownership and borrowing"],
         chat: "Published lesson 1, Ownership and borrowing",
       });
+    });
+  });
+
+  describe("given lesson 1 agreed, which the tutor writes", () => {
+    it("should show the closed blocks read-only, with the tutor still writing", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [OWNERSHIP] });
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+
+      // When
+      emit(draftOf([DRAFT_PROSE, DRAFT_QUIZ]));
+
+      // Then
+      const heading = await screen.findByRole("heading", {
+        level: 1,
+        name: "Ownership and borrowing",
+      });
+      const main = screen.getByRole("main");
+      const item = within(screen.getByRole("list", { name: "Lessons" })).getByRole("link");
+      expect({
+        heading: heading.textContent,
+        prose: within(main).getByText("Each value has one owner.").textContent,
+        writing: within(main).getByText(WRITING).textContent,
+        enabled: [...main.querySelectorAll("button, input, textarea, select")].filter(
+          (control) => !(control as HTMLButtonElement).disabled,
+        ).length,
+        sidebar: {
+          text: item.textContent,
+          spinner: item.querySelector('[data-slot="turn-marker"]')?.getAttribute("data-turn"),
+        },
+      }).toEqual({
+        heading: "Ownership and borrowing",
+        prose: "Each value has one owner.",
+        writing: WRITING,
+        enabled: 0,
+        sidebar: { text: "1Ownership and borrowing", spinner: "tutor" },
+      });
+    });
+
+    it("should go back to being agreed when the learner stops the tutor mid-write", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [OWNERSHIP] });
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      emit(draftOf([DRAFT_PROSE]));
+      await screen.findByText(WRITING);
+
+      // When
+      emit({ _tag: "DraftDropped", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      expect({
+        heading: (await screen.findByRole("heading", { level: 1, name: "Being agreed" }))
+          .textContent,
+        writing: screen.queryByText(WRITING),
+      }).toEqual({ heading: "Being agreed", writing: null });
+    });
+
+    it("should show the published lesson once the tutor publishes it", async () => {
+      // Given
+      const { emit, setLessons, setPublished } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        lessons: [OWNERSHIP],
+      });
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      emit(draftOf([DRAFT_PROSE]));
+      emit(draftOf([DRAFT_PROSE, DRAFT_QUIZ]));
+      await screen.findByText(WRITING);
+
+      // When
+      setLessons([PUBLISHED]);
+      setPublished([LESSON]);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      expect(await screen.findByText(LESSON.objective)).toBeDefined();
+      expect({
+        heading: screen.getByRole("heading", { level: 1 }).textContent,
+        writing: screen.queryByText(WRITING),
+      }).toEqual({ heading: "Ownership and borrowing", writing: null });
     });
   });
 

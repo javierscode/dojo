@@ -1,7 +1,8 @@
 import { cn } from "@dojo/ui/lib/utils";
-import type { DojoId } from "@dojo/api-schema";
+import type { DojoId, Turn } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { useDraft } from "../../../application/queries/lesson/use-draft.query";
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
@@ -71,32 +72,43 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
               <li className="px-2 py-1 text-[13px] text-muted-foreground">None yet</li>
             ) : (
               lessons.map((lesson) => (
-                <li key={lesson.number}>
-                  <Link
-                    to="/dojos/$dojoId/lessons/$number/"
-                    params={{ dojoId: dojo.id, number: String(lesson.number) }}
-                    className={cn(ITEM, "hover:bg-sidebar-accent/60")}
-                    activeProps={{ className: "bg-sidebar-accent font-medium" }}
-                  >
-                    <span className="w-4 text-muted-foreground tabular-nums">{lesson.number}</span>
-                    {lesson.status === "proposed" ? (
-                      <>
-                        <span className="truncate">Being agreed</span>
-                        <span className="ml-auto flex items-center">
-                          <TurnMarker turn={turn} />
-                        </span>
-                      </>
-                    ) : (
-                      <span className="truncate">{lesson.title}</span>
-                    )}
-                  </Link>
-                </li>
+                <LessonItem key={lesson.number} dojoId={dojo.id} lesson={lesson} turn={turn} />
               ))
             )}
           </ul>
         </div>
       </div>
     </>
+  );
+}
+
+type LessonItemProps = { dojoId: DojoId; lesson: LessonSummary; turn: Turn };
+
+// A lesson the tutor is writing shows its draft's title, with the tutor at work on it.
+function LessonItem({ dojoId, lesson, turn }: LessonItemProps) {
+  const { data: draft } = useDraft(dojoId, lesson.number);
+  const drafting = lesson.status === "proposed" && draft != null;
+  return (
+    <li>
+      <Link
+        to="/dojos/$dojoId/lessons/$number/"
+        params={{ dojoId, number: String(lesson.number) }}
+        className={cn(ITEM, "hover:bg-sidebar-accent/60")}
+        activeProps={{ className: "bg-sidebar-accent font-medium" }}
+      >
+        <span className="w-4 text-muted-foreground tabular-nums">{lesson.number}</span>
+        {lesson.status === "published" ? (
+          <span className="truncate">{lesson.title}</span>
+        ) : (
+          <>
+            <span className="truncate">{drafting ? draft.title : "Being agreed"}</span>
+            <span className="ml-auto flex items-center">
+              <TurnMarker turn={drafting ? "tutor" : turn} />
+            </span>
+          </>
+        )}
+      </Link>
+    </li>
   );
 }
 

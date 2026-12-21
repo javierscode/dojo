@@ -43,7 +43,10 @@ import {
 } from "../../../domain/repositories/provider.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { conversationOf } from "../../../domain/services/conversation.service";
+import { blockView } from "../../../domain/services/block-view.service";
 import { dojoFileAt, issuesOf } from "../../../domain/services/dojo-file.service";
+import { parseDraft } from "../../../domain/services/lesson-parser.service";
+import { type LessonPath, lessonPathAt } from "../../../domain/services/lesson-path.service";
 import { missionContract } from "../../../domain/services/mission-contract.service";
 import { label } from "../../../domain/services/tool-activity-label.service";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
@@ -141,6 +144,17 @@ interface Live {
     readonly upTo: Seq;
     readonly sent: ReadonlyArray<TutorMessage>;
   }>;
+  // The lesson file the tutor is writing in this turn, as its Write streams.
+  readonly draft: Option.Option<Draft>;
+}
+
+interface Draft {
+  readonly lesson: LessonPath;
+  readonly content: string;
+  // What the client was last shown, none until the frontmatter closes.
+  readonly shown: Option.Option<Api.DraftUpdatedDto>;
+  // The Write ran, so the file is on disk and the draft stays until it is published.
+  readonly written: boolean;
 }
 
 const NUDGE: TutorMessage = { text: "Please continue where you left off." };
@@ -207,6 +221,7 @@ export const layer = Layer.effect(
         open: Option.none(),
         outdated: false,
         resuming: Option.none(),
+        draft: Option.none(),
       };
       return yield* Ref.modify(lives, (current) => {
         const raced = current.get(id);
@@ -262,6 +277,66 @@ export const layer = Layer.effect(
       const mission = yield* missions.get(id);
       if (!Option.exists(mission, ({ text }) => missionContract(text)._tag === "Valid")) return;
       yield* dojos.update(id, (dojo) => dojo.saveMission());
+    });
+
+    // Callers hold the Dojo's lock. The client sees the draft again only when its title or its
+    // closed blocks change, not on every delta.
+    const showDraft = Effect.fn("SessionSupervisor.showDraft")(function* (
+      id: DojoId,
+      draft: Draft,
+    ) {
+      const view = draftView(id, draft);
+      const changed = Option.isSome(view) && !Option.exists(draft.shown, sameView(view.value));
+      if (changed) yield* clientEvents.publish("dojo", view.value);
+      yield* updateLive(id, (live) => ({
+        ...live,
+        draft: Option.some({ ...draft, shown: changed ? view : draft.shown }),
+      }));
+    });
+
+    // Callers hold the Dojo's lock. A new lesson file takes the place of one never written.
+    const draftProgress = Effect.fn("SessionSupervisor.draftProgress")(function* (
+      id: DojoId,
+      path: string,
+      content: string,
+    ) {
+      const lesson = lessonPathAt(dojos.folder(id), path);
+      if (Option.isNone(lesson)) return;
+      const { draft } = yield* liveOf(id);
+      const same = Option.filter(draft, (current) => current.lesson.number === lesson.value.number);
+      if (Option.isNone(same)) yield* dropDraft(id);
+      yield* showDraft(id, {
+        lesson: lesson.value,
+        content,
+        shown: Option.flatMap(same, (current) => current.shown),
+        written: false,
+      });
+    });
+
+    // Callers hold the Dojo's lock. The Write's input is whole now, so its last prose shows too.
+    const draftWritten = Effect.fn("SessionSupervisor.draftWritten")(function* (
+      id: DojoId,
+      path: string,
+    ) {
+      const { draft } = yield* liveOf(id);
+      const lesson = lessonPathAt(dojos.folder(id), path);
+      if (Option.isNone(draft) || Option.isNone(lesson)) return;
+      if (draft.value.lesson.fileName !== lesson.value.fileName) return;
+      yield* showDraft(id, { ...draft.value, written: true });
+    });
+
+    // Callers hold the Dojo's lock. A draft whose file was never written is gone from the client;
+    // a written one stays there until it is published.
+    const dropDraft = Effect.fn("SessionSupervisor.dropDraft")(function* (id: DojoId) {
+      const { draft } = yield* liveOf(id);
+      if (Option.isNone(draft)) return;
+      yield* updateLive(id, (live) => ({ ...live, draft: Option.none() }));
+      if (draft.value.written || Option.isNone(draft.value.shown)) return;
+      yield* clientEvents.publish("dojo", {
+        _tag: "DraftDropped",
+        dojoId: id,
+        number: draft.value.lesson.number,
+      } satisfies Api.DraftDroppedDto);
     });
 
     // A failed check must not hold the tutor up, so it lets the file through.
@@ -335,6 +410,7 @@ export const layer = Layer.effect(
       id: DojoId,
       opened: Opened,
     ) {
+      yield* dropDraft(id);
       yield* updateLive(id, (live) => ({
         ...live,
         open: Option.none(),
@@ -359,7 +435,12 @@ export const layer = Layer.effect(
         yield* recordNativeId(id, live.sessionId, event.nativeId);
         yield* updateLive(id, (current) => ({ ...current, resuming: Option.none() }));
       }
-      if (event._tag === "FileWritten") yield* fileWritten(id, live.seq, event.path);
+      if (event._tag === "FileWriteProgress") yield* draftProgress(id, event.path, event.content);
+      if (event._tag === "FileWritten") {
+        yield* draftWritten(id, event.path);
+        yield* fileWritten(id, live.seq, event.path);
+      }
+      if (event._tag === "TurnEnded") yield* dropDraft(id);
       for (const transcriptEvent of toTranscriptEvents(dojos.folder(id), event))
         yield* record(id, transcriptEvent);
       if (event._tag !== "TurnEnded") return true;
@@ -411,6 +492,7 @@ export const layer = Layer.effect(
       yield* Effect.gen(function* () {
         const current = yield* liveOf(id);
         if (Option.getOrUndefined(current.open) !== opened) return;
+        yield* dropDraft(id);
         yield* updateLive(id, (it) => ({ ...it, open: Option.none() }));
         if (current.turn !== "tutor") return;
         yield* record(id, { _tag: "TurnFailed", failure: "crash", retryAt: Option.none() });
@@ -496,6 +578,7 @@ export const layer = Layer.effect(
           open: Option.some(opened),
           outdated: false,
           resuming: Option.none(),
+          draft: Option.none(),
         };
         yield* Ref.update(lives, (current) => new Map(current).set(dojo.id, live));
         yield* Effect.forkIn(consume(dojo.id, opened), opened.scope);
@@ -745,6 +828,24 @@ export const layer = Layer.effect(
   }),
 );
 
+// What the client shows of the draft: nothing until its frontmatter closes and names the title.
+function draftView(id: DojoId, draft: Draft): Option.Option<Api.DraftUpdatedDto> {
+  const parsed = parseDraft(draft.content, { complete: draft.written });
+  return Option.map(parsed.frontmatter, (frontmatter) => ({
+    _tag: "DraftUpdated",
+    dojoId: id,
+    number: draft.lesson.number,
+    title: frontmatter.title,
+    blocks: parsed.blocks.map(blockView),
+  }));
+}
+
+// Views are plain data, so their JSON tells them apart.
+function sameView(a: Api.DraftUpdatedDto): (b: Api.DraftUpdatedDto) => boolean {
+  const json = JSON.stringify(a);
+  return (b) => JSON.stringify(b) === json;
+}
+
 function kickoff(now: DateTime.Utc, topic: DojoTopic): string {
   const today = DateTime.formatIsoDate(DateTime.setZone(now, DateTime.zoneMakeLocal()));
   return [
@@ -813,6 +914,7 @@ function toTranscriptEvents(root: string, event: ProviderEvent): ReadonlyArray<T
           ]
         : [{ _tag: "TurnChanged", turn: "learner" }];
     case "ResumeFailed":
+    case "FileWriteProgress":
     case "FileWritten":
       return [];
     case "ToolActivity":

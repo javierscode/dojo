@@ -207,6 +207,40 @@ describe("ClaudeProviderRepository's session", () => {
     );
   });
 
+  describe("given a Write streamed as it is written", () => {
+    it.effect("should give its content as it grows, before the file is written", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        const written = events.findIndex((event) => event._tag === "FileWritten");
+        const progress = events
+          .slice(0, written)
+          .filter((event) => event._tag === "FileWriteProgress");
+        const contents = progress.map((event) => event.content);
+        expect({
+          steps: progress.length >= 2,
+          grows: contents.every((content, at) => at === 0 || content.startsWith(contents[at - 1]!)),
+          first: { toolUseId: progress[0]?.toolUseId, path: progress[0]?.path },
+          last: contents.at(-1),
+        }).toEqual({
+          steps: true,
+          grows: true,
+          first: {
+            toolUseId: "toolu_01PKZcTxmYj6AQ7BMzPRcsgi",
+            path: "/private/tmp/dojo-recording/dojo/essay.md",
+          },
+          last: recordedWriteContent("write-file"),
+        });
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("write-file")))),
+    );
+  });
+
   describe("given an app tool's answer", () => {
     it.effect("should carry the answer's text with the tool's end", () =>
       Effect.gen(function* () {

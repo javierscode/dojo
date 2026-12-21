@@ -1,7 +1,6 @@
-import { sep } from "node:path";
 import type * as Api from "@dojo/api-schema";
-import { type DojoId, LessonNumber } from "@dojo/api-schema";
-import { Effect, Option, Schema } from "effect";
+import type { DojoId, LessonNumber } from "@dojo/api-schema";
+import { Effect, Option } from "effect";
 import type { Block } from "../../../domain/entities/block.entity";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
@@ -13,7 +12,7 @@ import { LessonProgressRepository } from "../../../domain/repositories/lesson-pr
 import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
 import { ResourcesRepository } from "../../../domain/repositories/resources.repository";
 import { type ParsedLesson, parse } from "../../../domain/services/lesson-parser.service";
-import { insideDojo } from "../../../domain/services/path-policy.service";
+import { lessonPathAt } from "../../../domain/services/lesson-path.service";
 import { resourcesContract } from "../../../domain/services/resources-contract.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
 import { LessonFileNotFoundException } from "../../exceptions/lesson/lesson-file-not-found.exception";
@@ -77,26 +76,11 @@ export const publishLesson = Effect.fn("publishLesson")(function* (request: Publ
   return { number: target.number, lesson } satisfies PublishedLesson;
 });
 
-const LESSON_FILE = /^(\d+)-(.+)\.md$/;
-
-const isLessonNumber = Schema.is(LessonNumber);
-
 // Only a file directly in lessons/, named as a lesson, is one.
 const lessonPathOf = (root: string, path: string) =>
-  Option.match(insideDojo(root, path), {
-    onNone: () => Effect.fail(new NotALessonPathException()),
-    onSome: (inside) => {
-      const [folder, fileName = "", ...deeper] = inside.split(sep);
-      const [, digits, slug] = LESSON_FILE.exec(fileName) ?? [];
-      const number = Number(digits);
-      return folder === "lessons" &&
-        deeper.length === 0 &&
-        slug !== undefined &&
-        isLessonNumber(number)
-        ? Effect.succeed({ number, slug, fileName })
-        : Effect.fail(new NotALessonPathException());
-    },
-  });
+  Effect.fromOption(lessonPathAt(root, path)).pipe(
+    Effect.mapError(() => new NotALessonPathException()),
+  );
 
 const findDojo = Effect.fn(function* (dojoId: DojoId) {
   const dojo: Option.Option<Dojo> = yield* (yield* DojoRepository).get(dojoId);

@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 import { DojoFileChangedDto } from "../files/dojo-file-changed.dto";
+import { DraftDroppedDto } from "../lesson/draft-dropped.dto";
+import { DraftUpdatedDto } from "../lesson/draft-updated.dto";
 import { LessonProposedDto } from "../lesson/lesson-proposed.dto";
 import { LessonPublishedDto } from "../lesson/lesson-published.dto";
 import { LearnerMessageDto } from "./learner-message.dto";
@@ -28,5 +30,7 @@ export const DojoEventDto = Schema.Union([
   DojoFileChangedDto,
   LessonProposedDto,
   LessonPublishedDto,
+  DraftUpdatedDto,
+  DraftDroppedDto,
 ]);
 export type DojoEventDto = typeof DojoEventDto.Type;

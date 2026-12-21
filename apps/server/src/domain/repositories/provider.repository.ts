@@ -65,6 +65,14 @@ export const TurnEnded = Schema.Union([
 ]);
 export type TurnEnded = typeof TurnEnded.Type;
 
+/** The content a `Write` to `path` has streamed so far, before the call runs. */
+export const FileWriteProgress = Schema.TaggedStruct("FileWriteProgress", {
+  toolUseId: Schema.String,
+  path: Schema.String,
+  content: Schema.String,
+});
+export type FileWriteProgress = typeof FileWriteProgress.Type;
+
 /** A `Write` or `Edit` to `path` succeeded. */
 export const FileWritten = Schema.TaggedStruct("FileWritten", { path: Schema.String });
 export type FileWritten = typeof FileWritten.Type;
@@ -79,6 +87,7 @@ export const ProviderEvent = Schema.Union([
   ToolActivity,
   TurnEnded,
   ResumeFailed,
+  FileWriteProgress,
   FileWritten,
 ]);
 export type ProviderEvent = typeof ProviderEvent.Type;

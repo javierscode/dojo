@@ -40,6 +40,8 @@ export * from "./dtos/files/valid-reference.dto";
 export * from "./dtos/files/valid-resources.dto";
 export * from "./dtos/lesson/code-block.dto";
 export * from "./dtos/lesson/custom-block.dto";
+export * from "./dtos/lesson/draft-dropped.dto";
+export * from "./dtos/lesson/draft-updated.dto";
 export * from "./dtos/lesson/freeform-block.dto";
 export * from "./dtos/lesson/get-lesson-request.dto";
 export * from "./dtos/lesson/lesson-block.dto";

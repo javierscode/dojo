@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect } from "react";
 import { Dojo } from "../../../domain/entities/dojo.entity";
+import type { LessonDraft } from "../../../domain/entities/lesson-draft.entity";
 import type { Transcript, TranscriptEvent } from "../../../domain/entities/transcript.entity";
 import { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
 import { useRuntime } from "../../contexts/app/runtime.context";
@@ -66,6 +67,17 @@ export function useDojoEvents(dojoId: DojoId | null) {
           if (event.value._tag === "LessonPublished") {
             for (const queryKey of [["lessons", dojoId], ["lesson", dojoId], ["dojos"]])
               void queryClient.invalidateQueries({ queryKey });
+            return;
+          }
+          // A draft is no part of the conversation either: the tutor's Write streams it.
+          if (event.value._tag === "DraftUpdated" || event.value._tag === "DraftDropped") {
+            const { number } = event.value;
+            queryClient.setQueryData<LessonDraft | null>(
+              ["draft", dojoId, number],
+              event.value._tag === "DraftUpdated"
+                ? { number, title: event.value.title, blocks: event.value.blocks }
+                : null,
+            );
             return;
           }
           pending.push(event.value);

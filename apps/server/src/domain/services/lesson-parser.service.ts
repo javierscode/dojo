@@ -111,8 +111,14 @@ export const parse = (text: string, context: LessonContext): LessonResult => {
   return result._tag === "Issues" ? { ...result, warnings } : result;
 };
 
-/** The parts of a lesson the tutor is still writing, keeping only the blocks whose fence closed. */
-export const parseDraft = (text: string): LessonDraft => {
+/**
+ * The parts of a lesson the tutor is still writing, keeping only the blocks whose fence closed.
+ * Prose after the last fence may still grow, so it counts only once the text is `complete`.
+ */
+export const parseDraft = (
+  text: string,
+  options: { readonly complete?: boolean } = {},
+): LessonDraft => {
   const [first, ...rest] = parseMarkdown(text).children;
   // Until the frontmatter closes, its lines read as Markdown, not as blocks.
   if (first?.type !== "yaml") return { frontmatter: Option.none(), blocks: [] };
@@ -120,7 +126,10 @@ export const parseDraft = (text: string): LessonDraft => {
   return {
     frontmatter: frontmatter._tag === "Valid" ? Option.some(frontmatter.value) : Option.none(),
     blocks: piecesOf(text, rest).flatMap((piece) =>
-      piece.closed && piece.block !== undefined ? [piece.block] : [],
+      piece.block !== undefined &&
+      (piece.closed || (options.complete === true && piece.block._tag === "ProseBlock"))
+        ? [piece.block]
+        : [],
     ),
   };
 };

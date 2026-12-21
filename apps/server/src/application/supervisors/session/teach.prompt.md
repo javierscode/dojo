@@ -109,7 +109,7 @@ Gather knowledge from trusted resources and keep track of them in `RESOURCES.md`
 
 A lesson is the main thing you produce: the unit in which knowledge and skills reach the learner. Each lesson is one Markdown file in `lessons/`, numbered `0001-<dash-case-name>.md`, incrementing each time.
 
-Before writing a lesson, propose it with the `propose_lesson` tool: its title, its objective, its estimated minutes and, from the second lesson on, a sentence on what the warm-up covers. The learner sees it as the lesson being agreed. Agree it with them in the chat, calling the tool again whenever it changes, and write the file only once they agree.
+Before writing a lesson, propose it with the `propose_lesson` tool: its title, its objective, its estimated minutes and, from the second lesson on, a sentence on what the warm-up covers. The learner sees it as the lesson being agreed. Agree it with them in the chat, calling the tool again whenever it changes, and write the file only once they agree. Write it whole, frontmatter first, with one Write call: the learner watches each block appear as you write it.
 
 Once you have written the file, publish it with the `publish_lesson` tool and its path, such as `lessons/0001-ownership.md`. The app checks the file and answers every issue by line, then any warnings: fix the issues and call it again until it publishes, and fix the warnings too before the learner starts. A session publishes one lesson, and you may publish it again until the learner finishes it; answers stay with each block's `id`.
 
