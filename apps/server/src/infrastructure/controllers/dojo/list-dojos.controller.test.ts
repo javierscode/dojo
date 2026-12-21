@@ -288,6 +288,59 @@ describe("listDojosController", () => {
     );
   });
 
+  describe("given a Dojo whose lessons cannot be read", () => {
+    it.effect("should still list it, as planning", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+        yield* Ref.set(dojos.dojos, [
+          DojoMother.create({
+            id: RUST,
+            topic: DojoTopic.make("Rust para firmware"),
+            liveSession: Option.some(new LiveSession({ id: SESSION, nativeId: Option.none() })),
+          }),
+        ]);
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: RUST,
+              name: "Rust para firmware",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: false,
+            },
+          ],
+        });
+      }).pipe(
+        Effect.provide(
+          SessionSupervisor.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                InMemoryDojoRepository.layer,
+                InMemoryProviderRepository.layer,
+                InMemoryConnectionRepository.layer,
+                InMemoryTranscriptRepository.layer,
+                InMemoryClientEventRepository.layer,
+                InMemoryLearningRecordRepository.layer,
+                InMemoryMissionRepository.layer,
+                InMemoryMcpServerRepository.layer,
+                InMemoryLessonProgressRepository.layerFailing,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  });
+
   describe("given the Dojos cannot be read", () => {
     it.effect("should fail to list them", () =>
       Effect.gen(function* () {

@@ -183,6 +183,42 @@ describe("parse", () => {
     });
   });
 
+  describe("given an indented code block whose first line looks like a fence", () => {
+    it("should keep it inside the prose block", () => {
+      // Given
+      const text = withLine(
+        10,
+        "Plain Markdown is a `prose` block.",
+        "",
+        "    ```rust",
+        "    let a = 1;",
+        "    ```",
+      );
+
+      // When
+      const result = parse(text, CONTEXT);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Valid",
+        value: {
+          frontmatter: FRONTMATTER,
+          blocks: [
+            new ProseBlock({
+              markdown:
+                "Plain Markdown is a `prose` block.\n\n    ```rust\n    let a = 1;\n    ```",
+            }),
+            QUIZ,
+            CODE,
+            FREEFORM,
+            CUSTOM,
+          ],
+          warnings: [],
+        },
+      });
+    });
+  });
+
   describe("given a fence without a language", () => {
     it("should give a code block in text", () => {
       // Given
@@ -454,6 +490,36 @@ describe("parse", () => {
         hasEarlierLessons: true,
         issues: [
           { line: 28, message: 'The freeform\'s mode: Expected "recall" | "write" | "code".' },
+        ],
+      },
+      {
+        rule: "with a quiz inside a list",
+        text: withLine(
+          10,
+          "- Plain Markdown is a `prose` block.",
+          "",
+          "  ```quiz id=n1",
+          "  question: Which one?",
+          "  options:",
+          "    - text: This one",
+          "      correct: true",
+          "    - text: That one",
+          "  ```",
+        ),
+        hasEarlierLessons: true,
+        issues: [
+          { line: 12, message: "A quiz block goes at the top level, not inside a list or quote." },
+        ],
+      },
+      {
+        rule: "with a custom block inside a quote",
+        text: withLine(10, "> ```custom id=n2", "> <p>Hi</p>", "> ```"),
+        hasEarlierLessons: true,
+        issues: [
+          {
+            line: 10,
+            message: "A custom block goes at the top level, not inside a list or quote.",
+          },
         ],
       },
       {

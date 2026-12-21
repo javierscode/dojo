@@ -4,7 +4,7 @@ import { Effect, Option, Schema, SchemaIssue } from "effect";
 import { proposeLesson } from "../../../application/use-cases/lesson/propose-lesson.use-case";
 import type { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 
 /** `propose_lesson`, called by the tutor of `dojoId`'s session; the text is for the tutor. */
 export const proposeLessonController = (
@@ -13,7 +13,7 @@ export const proposeLessonController = (
 ): Effect.Effect<
   { text: string; isError: boolean },
   never,
-  DojoRepository | LessonFileRepository | ClientEventRepository
+  DojoRepository | LessonProgressRepository | ClientEventRepository
 > =>
   decodeRequest(input, { errors: "all" }).pipe(
     Effect.flatMap((request) =>

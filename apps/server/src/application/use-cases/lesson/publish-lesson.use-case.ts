@@ -55,8 +55,8 @@ export const publishLesson = Effect.fn("publishLesson")(function* (request: Publ
   if (other !== undefined)
     return yield* new SessionLessonPublishedException({ number: other.number });
 
-  const file = yield* lessons.get(request.dojoId, target.number);
-  if (Option.isNone(file) || file.value.fileName !== target.fileName)
+  const file = yield* lessons.get(request.dojoId, target.fileName);
+  if (Option.isNone(file))
     return yield* new LessonFileNotFoundException({ path: `lessons/${target.fileName}` });
   const lesson = yield* check(request.dojoId, file.value);
 

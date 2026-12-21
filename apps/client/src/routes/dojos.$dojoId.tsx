@@ -8,6 +8,10 @@ import {
   useMissionArrival,
   useSetMissionArrival,
 } from "../application/contexts/dojo/mission-arrival.context";
+import {
+  type UnsentMessages,
+  UnsentMessagesContext,
+} from "../application/contexts/dojo/unsent-messages.context";
 import { useSetLayout } from "../application/contexts/layout/layout.context";
 import { useDojo } from "../application/queries/dojo/use-dojo.query";
 import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
@@ -28,9 +32,12 @@ export const Route = createFileRoute("/dojos/$dojoId")({
 });
 
 function DojoLayout() {
+  const [unsent] = useState<UnsentMessages>(() => new Map());
   return (
     <SelectiveProvider context={MissionArrivalContext} initialState={null}>
-      <DojoFrame />
+      <SelectiveProvider context={UnsentMessagesContext} initialState={unsent}>
+        <DojoFrame />
+      </SelectiveProvider>
     </SelectiveProvider>
   );
 }

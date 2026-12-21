@@ -34,11 +34,17 @@ export const listDojos = Effect.fn("listDojos")(function* () {
   );
   return yield* Effect.forEach(newestFirst, (dojo) =>
     Effect.all({
+      // One unreadable lesson or mission shouldn't hide every Dojo: that one lists as planning,
+      // under its topic.
       phase: liveSessionLesson(progress, dojo).pipe(
         Effect.map((lesson) => phase({ liveSessionLesson: lesson })),
+        Effect.catch((error) =>
+          Effect.logError("Reading a Dojo's lessons failed", error.cause).pipe(
+            Effect.as<Phase>("planning"),
+          ),
+        ),
       ),
       turn: supervisor.turn(dojo.id),
-      // One unreadable mission shouldn't hide every Dojo; that one lists under its topic.
       mission: missions
         .get(dojo.id)
         .pipe(

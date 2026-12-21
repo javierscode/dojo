@@ -59,6 +59,7 @@ Rejected:
 | `Connection` | `<userData>/connection.json`, the key encrypted with `safeStorage.encryptStringAsync` | `ConnectionRepository` | app |
 | — | the Claude Agent SDK | `ProviderRepository` | — |
 | — | the renderer | `ClientEventRepository` | — |
+| — | the app's local MCP server | `McpServerRepository` | — |
 
 - **A lesson is two aggregates**, one per file, because each file has one writer. `LessonFile` loads even when it is an invalid draft, which is what the live draft and `publish_lesson` need. `LessonProgress` carries the app's rules: `answer()`, `answerQuiz()`, `finish()` and `withFeedback()`, each failing with a domain exception when the lesson is already finished. A use case that needs both halves loads both: publishing keeps answers by block `id`, and finishing builds the payload from the blocks that hold answers.
 - **File-system adapters** are `fs-<concept>.repository.ts` on `node:fs/promises`. Effect's `FileSystem` and `Path` are `@stability unstable` in 4.2. The app writes a JSON file to a temporary name and renames it, so a quit mid-write never corrupts it. `dojo.json` and each progress file carry `version: 1`, and decoding fails on any other version.
@@ -165,7 +166,7 @@ interface ProviderSession {
 
 - `infrastructure/routes/mcp.routes.ts` is the only file that imports `@modelcontextprotocol/sdk` and `node:http`.
 - It uses the SDK's low-level `Server` with `StreamableHTTPServerTransport` on a `node:http` server bound to `127.0.0.1`, on a random port, shared by every session.
-- Each session gets its own bearer token, which maps to its Dojo.
+- Each session gets its own bearer token, which maps to its Dojo. `McpServerRepository.connect(dojoId)` hands it out inside the session's scope: it works from when the session opens until it closes.
 - `tools/list` builds each tool's input schema from its request DTO with `Schema.toJsonSchemaDocument`, which is stable in Effect 4.2, so the tools are not written in zod as well.
 - `tools/call` decodes with the DTO and runs the controller and the use case. The result's text carries every validation issue with its line, so the agent fixes the file and calls again.
 

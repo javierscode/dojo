@@ -24,6 +24,10 @@ export const lessonPathAt = (root: string, path: string): Option.Option<LessonPa
       : Option.none();
   });
 
+/** The name of lesson `number`'s file under `slug`, such as `0001-ownership.md`. */
+export const lessonFileName = (number: LessonNumber, slug: string): string =>
+  `${String(number).padStart(4, "0")}-${slug}.md`;
+
 const LESSON_FILE = /^(\d+)-(.+)\.md$/;
 
 const isLessonNumber = Schema.is(LessonNumber);

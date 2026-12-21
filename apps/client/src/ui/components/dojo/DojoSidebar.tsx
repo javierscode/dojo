@@ -84,7 +84,8 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
 
 type LessonItemProps = { dojoId: DojoId; lesson: LessonSummary; turn: Turn };
 
-// A lesson the tutor is writing shows its draft's title, with the tutor at work on it.
+// A lesson the tutor is writing shows its draft's title. The turn is already the tutor's while
+// it writes, and a draft written but never published must not keep the marker spinning.
 function LessonItem({ dojoId, lesson, turn }: LessonItemProps) {
   const { data: draft } = useDraft(dojoId, lesson.number);
   const drafting = lesson.status === "proposed" && draft != null;
@@ -103,7 +104,7 @@ function LessonItem({ dojoId, lesson, turn }: LessonItemProps) {
           <>
             <span className="truncate">{drafting ? draft.title : "Being agreed"}</span>
             <span className="ml-auto flex items-center">
-              <TurnMarker turn={drafting ? "tutor" : turn} />
+              <TurnMarker turn={turn} />
             </span>
           </>
         )}

@@ -2,7 +2,7 @@ import type * as Api from "@dojo/api-schema";
 import { DojoId, LessonNumber, Seq, WebUrl } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -219,6 +219,7 @@ describe("LessonPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [OWNERSHIP] });
       await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(2), turn: "tutor" });
 
       // When
       emit(draftOf([DRAFT_PROSE, DRAFT_QUIZ]));
@@ -248,6 +249,27 @@ describe("LessonPage", () => {
         enabled: 0,
         sidebar: { text: "1Ownership and borrowing", spinner: "tutor" },
       });
+    });
+
+    it("should show the learner's turn in the sidebar once the tutor ends its turn unpublished", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [OWNERSHIP] });
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(2), turn: "tutor" });
+      emit(draftOf([DRAFT_PROSE, DRAFT_QUIZ]));
+      await screen.findByText(WRITING);
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+
+      // Then
+      const item = within(screen.getByRole("list", { name: "Lessons" })).getByRole("link");
+      await waitFor(() =>
+        expect({
+          text: item.textContent,
+          turn: item.querySelector('[data-slot="turn-marker"]')?.getAttribute("data-turn"),
+        }).toEqual({ text: "1Ownership and borrowing", turn: "learner" }),
+      );
     });
 
     it("should go back to being agreed when the learner stops the tutor mid-write", async () => {

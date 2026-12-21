@@ -68,6 +68,30 @@ describe("getLessonController", () => {
     );
   });
 
+  describe("given a lesson republished under a new slug, with its old file still there", () => {
+    it.effect("should read the file its slug names", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [
+            LessonFileMother.create({ fileName: "0001-moves.md", text: "half a draft" }),
+            LessonFileMother.create(),
+          ],
+          [LessonProgressMother.create()],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({ number: 1, title: "Ownership and borrowing" }),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a lesson file not published yet", () => {
     it.effect("should fail to get it as not found", () =>
       Effect.gen(function* () {

@@ -12,6 +12,11 @@ const FIRST = new LessonFile({
   fileName: "0001-ownership.md",
   text: "---\ntitle: Ownership\n---\n",
 });
+const RENAMED = new LessonFile({
+  number: LessonNumber.make(1),
+  fileName: "0001-ownership-rules.md",
+  text: "---\ntitle: Ownership rules\n---\n",
+});
 const SECOND = new LessonFile({
   number: LessonNumber.make(2),
   fileName: "0002-borrowing.md",
@@ -63,7 +68,7 @@ export const lessonFileRepositoryConformance = <R>(
       );
     });
 
-    describe("given a Dojo with a lesson by that number", () => {
+    describe("given a Dojo with a lesson by that name", () => {
       it.effect("should get it", () =>
         Effect.gen(function* () {
           // Given
@@ -73,7 +78,7 @@ export const lessonFileRepositoryConformance = <R>(
           yield* seed(BREAD, TENTH);
 
           // When
-          const found = yield* lessons.get(RUST, LessonNumber.make(2));
+          const found = yield* lessons.get(RUST, "0002-borrowing.md");
 
           // Then
           expect(found).toEqual(Option.some(SECOND));
@@ -81,7 +86,24 @@ export const lessonFileRepositoryConformance = <R>(
       );
     });
 
-    describe("given no lesson by that number in the Dojo", () => {
+    describe("given two files for one lesson, after its slug was renamed", () => {
+      it.effect("should get the one by that name, though the other sorts first", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonFileRepository;
+          yield* seed(RUST, RENAMED);
+          yield* seed(RUST, FIRST);
+
+          // When
+          const found = yield* lessons.get(RUST, "0001-ownership.md");
+
+          // Then
+          expect(found).toEqual(Option.some(FIRST));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given no lesson by that name in the Dojo", () => {
       it.effect("should get none", () =>
         Effect.gen(function* () {
           // Given
@@ -90,7 +112,7 @@ export const lessonFileRepositoryConformance = <R>(
           yield* seed(BREAD, TENTH);
 
           // When
-          const found = yield* lessons.get(RUST, LessonNumber.make(10));
+          const found = yield* lessons.get(RUST, "0010-lifetimes.md");
 
           // Then
           expect(found).toEqual(Option.none());

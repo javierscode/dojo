@@ -6,6 +6,7 @@ import { LessonFileRepository } from "../../../domain/repositories/lesson-file.r
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
 import { type ParsedLesson, parse } from "../../../domain/services/lesson-parser.service";
+import { lessonFileName } from "../../../domain/services/lesson-path.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
 import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
 import { LessonUnreadableException } from "../../exceptions/lesson/lesson-unreadable.exception";
@@ -25,7 +26,10 @@ export const getLesson = Effect.fn("getLesson")(function* (request: GetLessonReq
   const progress = yield* (yield* LessonProgressRepository).get(request.dojoId, request.number);
   if (Option.isNone(progress) || !progress.value.published)
     return yield* new LessonNotFoundException();
-  const file = yield* (yield* LessonFileRepository).get(request.dojoId, request.number);
+  const file = yield* (yield* LessonFileRepository).get(
+    request.dojoId,
+    lessonFileName(request.number, progress.value.slug),
+  );
   if (Option.isNone(file)) return yield* new LessonNotFoundException();
   const references = yield* (yield* ReferenceRepository).list(request.dojoId);
   // Publishing already held it to the warm-up and primary source rules of its time.

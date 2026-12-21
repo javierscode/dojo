@@ -146,7 +146,7 @@ export const layer = Layer.effectContext(
 export const tools = Layer.effectDiscard(
   McpToolRegistry.use((registry) =>
     Effect.all([
-      registry.register<DojoRepository | LessonFileRepository | ClientEventRepository>({
+      registry.register<DojoRepository | LessonProgressRepository | ClientEventRepository>({
         name: "propose_lesson",
         description:
           "Propose the session's lesson, before writing it. The learner sees it as the lesson being agreed; agree it in the chat, then write the lesson and call publish_lesson. Calling again replaces the proposal.",

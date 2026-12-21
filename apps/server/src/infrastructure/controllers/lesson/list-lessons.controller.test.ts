@@ -104,6 +104,38 @@ describe("listLessonsController", () => {
     );
   });
 
+  describe("given a lesson republished under a new slug, with its old file still there", () => {
+    it.effect("should list it by the frontmatter of the file its slug names", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed([DojoMother.create({ id: RUST })]);
+        yield* seedLessons([
+          LessonFileMother.create({ fileName: "0001-moves.md", text: "half a draft" }),
+          LessonFileMother.create(),
+        ]);
+        yield* seedProgress([LessonProgressMother.create()]);
+
+        // When
+        const response = yield* listLessonsController({ dojoId: RUST });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              number: 1,
+              status: "published",
+              title: "Ownership and borrowing",
+              objective: "Predict when a value moves and when it is borrowed.",
+              duration: 15,
+              warmup: null,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
   describe("given a Dojo with no proposal", () => {
     it.effect("should list no lessons", () =>
       Effect.gen(function* () {

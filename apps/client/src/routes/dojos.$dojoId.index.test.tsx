@@ -1222,6 +1222,31 @@ describe("OverviewPage", () => {
       });
     });
 
+    it("should keep the learner's unsent text when the conversation moves to the chat column", async () => {
+      // Given
+      const { user, emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+      await focusedComposer();
+      await user.keyboard("Para un ESP32");
+
+      // When
+      setMission(RUST, MISSION);
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+
+      // Then
+      const chat = await screen.findByRole("complementary");
+      await waitFor(() =>
+        expect(within(chat).getByRole("textbox", { name: "Message your tutor" }).textContent).toBe(
+          "Para un ESP32",
+        ),
+      );
+    });
+
     it("should slide the interview out of the centre before the Overview takes its place", async () => {
       // Given
       const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
@@ -1556,6 +1581,39 @@ describe("OverviewPage", () => {
         expect(lessonItems()).toEqual([
           { text: "1Being agreed", turn: "learner", href: `/dojos/${RUST}/lessons/1/` },
         ]),
+      );
+    });
+  });
+
+  describe("given the tutor writes the proposed lesson 1 while the Overview is open", () => {
+    it("should show the draft's title in the lesson tile, with the tutor writing", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [PLANNING],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        lessons: [[RUST, [OWNERSHIP]]],
+      });
+      await screen.findByRole("region", { name: "Lesson 1, proposed" });
+
+      // When
+      emit({
+        _tag: "DraftUpdated",
+        dojoId: RUST,
+        number: LessonNumber.make(1),
+        title: "Ownership and borrowing",
+        blocks: [],
+      });
+
+      // Then
+      await waitFor(() =>
+        expect(overviewState().tiles["Lesson 1, proposed"]).toEqual(
+          "Your tutor is writingOwnership and borrowingPredict moves15 min",
+        ),
+      );
+      const tile = screen.getByRole("region", { name: "Lesson 1, proposed" });
+      expect(tile.querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn).toEqual(
+        "tutor",
       );
     });
   });

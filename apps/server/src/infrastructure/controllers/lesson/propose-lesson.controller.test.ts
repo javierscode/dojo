@@ -3,11 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Ref, SubscriptionRef } from "effect";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
-import { LessonFile } from "../../../domain/entities/lesson-file.entity";
+import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
+import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryLessonFileRepository from "../../repositories/lesson/in-memory-lesson-file.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import { proposeLessonController } from "./propose-lesson.controller";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -15,11 +16,7 @@ const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const SAVED =
   "Proposal saved. Agree it with the learner in the chat, then write the lesson and call publish_lesson.";
 
-const LESSON_1 = new LessonFile({
-  number: LessonNumber.make(1),
-  fileName: "0001-ownership.md",
-  text: "---\ntitle: Ownership\n---\n",
-});
+const LESSON_1 = LessonProgressMother.create();
 
 describe("proposeLessonController", () => {
   describe("given a valid request in a Dojo with no lessons", () => {
@@ -81,7 +78,7 @@ describe("proposeLessonController", () => {
     );
   });
 
-  describe("given a Dojo with lesson 1 on disk", () => {
+  describe("given a Dojo with lesson 1 published", () => {
     it.effect("should save a proposal with its warm-up as lesson 2", () =>
       Effect.gen(function* () {
         // Given
@@ -213,7 +210,7 @@ describe("proposeLessonController", () => {
         Effect.provide(
           Layer.mergeAll(
             InMemoryDojoRepository.layerFailing,
-            InMemoryLessonFileRepository.layer,
+            InMemoryLessonProgressRepository.layer,
             InMemoryClientEventRepository.layer,
           ),
         ),
@@ -225,16 +222,19 @@ describe("proposeLessonController", () => {
 function fakes() {
   return Layer.mergeAll(
     InMemoryDojoRepository.layer,
-    InMemoryLessonFileRepository.layer,
+    InMemoryLessonProgressRepository.layer,
     InMemoryClientEventRepository.layer,
   );
 }
 
-const seed = Effect.fn(function* (dojos: ReadonlyArray<Dojo>, lessons: ReadonlyArray<LessonFile>) {
+const seed = Effect.fn(function* (
+  dojos: ReadonlyArray<Dojo>,
+  published: ReadonlyArray<LessonProgress>,
+) {
   const dojoStore = yield* InMemoryDojoRepository.InMemoryDojoStore;
-  const lessonStore = yield* InMemoryLessonFileRepository.InMemoryLessonFileStore;
+  const progressStore = yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore;
   yield* Ref.set(dojoStore.dojos, dojos);
-  yield* Ref.set(lessonStore.lessons, new Map([[RUST, lessons]]));
+  yield* Ref.set(progressStore.progress, new Map([[RUST, published]]));
 });
 
 const sideEffects = Effect.fn(function* () {

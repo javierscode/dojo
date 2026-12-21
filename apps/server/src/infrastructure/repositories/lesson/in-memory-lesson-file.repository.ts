@@ -26,9 +26,9 @@ export const layer = Layer.effect(
       );
     return LessonFileRepository.of({
       list,
-      get: (dojoId, number) =>
+      get: (dojoId, fileName) =>
         Effect.map(list(dojoId), (lessons) =>
-          Option.fromUndefinedOr(lessons.find((lesson) => lesson.number === number)),
+          Option.fromUndefinedOr(lessons.find((lesson) => lesson.fileName === fileName)),
         ),
     });
   }),

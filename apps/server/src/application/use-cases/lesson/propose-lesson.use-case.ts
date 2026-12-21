@@ -4,7 +4,7 @@ import { Effect, Option } from "effect";
 import { LessonProposal } from "../../../domain/entities/lesson-proposal.entity";
 import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
+import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
 import { WarmupRequiredException } from "../../exceptions/lesson/warmup-required.exception";
 
@@ -17,16 +17,19 @@ export type ProposeLessonRequest = {
 };
 
 /**
- * Keeps the tutor's proposal for the Dojo's next lesson, numbered after the last on disk,
- * replacing any before it, and tells the client.
+ * Keeps the tutor's proposal for the Dojo's next lesson, replacing any before it, and tells the
+ * client. The next lesson is the one after the last published.
  */
 export const proposeLesson = Effect.fn("proposeLesson")(function* (request: ProposeLessonRequest) {
   const dojos = yield* DojoRepository;
-  const lessons = yield* LessonFileRepository;
+  const progress = yield* LessonProgressRepository;
   const clientEvents = yield* ClientEventRepository;
-  const number = LessonNumber.make(
-    Math.max(0, ...(yield* lessons.list(request.dojoId)).map((lesson) => lesson.number)) + 1,
-  );
+  // Publishing ends the proposal, so an unpublished proposal keeps its number. Files on disk
+  // don't count: the proposal's own file may already be written.
+  const published = (yield* progress.list(request.dojoId))
+    .filter((lesson) => lesson.published)
+    .map((lesson) => lesson.number);
+  const number = LessonNumber.make(Math.max(0, ...published) + 1);
   if (number > 1 && Option.isNone(request.warmup)) return yield* new WarmupRequiredException();
   const proposal = new LessonProposal({
     number,

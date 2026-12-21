@@ -187,7 +187,12 @@ function prosePiece(
   const issues: Array<ContractIssue> = [];
   const referenceLinks: Array<{ url: string; line: number }> = [];
   const visit = (node: Nodes) => {
-    if (node.type === "code") checkInfo(node, issues);
+    // A nested fence stays prose, which reaches the learner whole, answers included.
+    if (node.type === "code" && checkInfo(node, issues) !== undefined)
+      issues.push({
+        line: lineOf(node),
+        message: `A ${node.lang} block goes at the top level, not inside a list or quote.`,
+      });
     if ((node.type === "link" || node.type === "definition") && isReferenceLink(node.url))
       referenceLinks.push({ url: node.url, line: lineOf(node) });
     if ("children" in node) for (const child of node.children) visit(child);
@@ -292,7 +297,7 @@ function fencePiece(text: string, node: Code): Piece {
 
 // An indented code block is Markdown inside prose; only ``` and ~~~ fences are blocks.
 function isFence(text: string, node: Code): boolean {
-  return /^[`~]/.test(text.slice(node.position?.start.offset ?? 0).trimStart());
+  return /^ {0,3}(`{3,}|~{3,})/.test(text.slice(node.position?.start.offset ?? 0));
 }
 
 // CommonMark runs an unclosed fence to the end of the text, so a fence is closed only when its

@@ -1,4 +1,4 @@
-import type { DojoId, LessonNumber } from "@dojo/api-schema";
+import type { DojoId } from "@dojo/api-schema";
 import { Context, type Effect, type Option } from "effect";
 import type { LessonFile } from "../entities/lesson-file.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
@@ -11,10 +11,10 @@ export class LessonFileRepository extends Context.Service<
     readonly list: (
       dojoId: DojoId,
     ) => Effect.Effect<ReadonlyArray<LessonFile>, InfrastructureException>;
-    /** The first file `list` gives with that number. */
+    /** The file `list` gives with that name, such as `0001-ownership.md`. */
     readonly get: (
       dojoId: DojoId,
-      number: LessonNumber,
+      fileName: string,
     ) => Effect.Effect<Option.Option<LessonFile>, InfrastructureException>;
   }
 >()("server/domain/repositories/LessonFileRepository") {}

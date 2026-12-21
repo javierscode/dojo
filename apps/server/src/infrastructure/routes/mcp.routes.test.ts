@@ -173,6 +173,36 @@ describe("mcpRoutes", () => {
     );
   });
 
+  describe("given lesson 1 proposed and its file written, not published yet", () => {
+    it.effect("should keep a new proposal as lesson 1, which needs no warm-up", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedDojo([rust({ proposal: Option.some(LessonProposalMother.create()) }), bread()]);
+        yield* seedLessons([LessonFileMother.create()]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() =>
+          client.callTool({ name: "propose_lesson", arguments: { ...OWNERSHIP, duration: 20 } }),
+        );
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: "Proposal saved. Agree it with the learner in the chat, then write the lesson and call publish_lesson.",
+            },
+          ],
+        });
+        expect((yield* sideEffects()).dojos).toEqual([
+          rust({ proposal: Option.some(LessonProposalMother.create({ duration: 20 })) }),
+          bread(),
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
   describe("given a valid lesson file, publish_lesson", () => {
     it.effect("should publish it, end the proposal and tell the client", () =>
       Effect.gen(function* () {
@@ -470,6 +500,29 @@ describe("mcpRoutes", () => {
         });
         expect(yield* progressOf(RUST)).toEqual([
           LessonProgressMother.create({ sessionId: SESSION, answers: { w1: { picks: [0] } } }),
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("should publish it under a new slug, though its old file sorts first", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([
+          LessonFileMother.create({ fileName: "0001-moves.md", text: "half a draft" }),
+          LessonFileMother.create(),
+        ]);
+        yield* seedProgress([LessonProgressMother.create({ slug: "moves", sessionId: SESSION })]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION }),
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
     );

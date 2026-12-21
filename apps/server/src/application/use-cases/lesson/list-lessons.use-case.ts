@@ -6,6 +6,7 @@ import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import { parseDraft } from "../../../domain/services/lesson-parser.service";
+import { lessonFileName } from "../../../domain/services/lesson-path.service";
 import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
 
 export type ListLessonsRequest = { readonly dojoId: DojoId };
@@ -36,7 +37,9 @@ export const listLessons = Effect.fn("listLessons")(function* (request: ListLess
       _tag: "Published",
       number: saved.number,
       frontmatter: Option.flatMap(
-        Option.fromUndefinedOr(lessons.find((lesson) => lesson.number === saved.number)),
+        Option.fromUndefinedOr(
+          lessons.find((lesson) => lesson.fileName === lessonFileName(saved.number, saved.slug)),
+        ),
         (lesson) => parseDraft(lesson.text).frontmatter,
       ),
     }));

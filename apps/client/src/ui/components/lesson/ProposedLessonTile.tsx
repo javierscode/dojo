@@ -1,14 +1,19 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
+import { useDraft } from "../../../application/queries/lesson/use-draft.query";
 import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import { OverviewTile } from "../dojo/OverviewTile";
 import { TurnMarker } from "../dojo/TurnMarker";
 
 export type ProposedLessonTileProps = { dojoId: DojoId; lesson: LessonSummary };
 
-/** The Overview's lesson tile while the tutor's proposal waits for the learner in the chat. */
+/**
+ * The Overview's lesson tile while the tutor's proposal waits for the learner in the chat, or
+ * while the tutor writes it.
+ */
 export function ProposedLessonTile({ dojoId, lesson }: ProposedLessonTileProps) {
+  const { data: draft } = useDraft(dojoId, lesson.number);
   return (
     <OverviewTile
       title={
@@ -19,8 +24,17 @@ export function ProposedLessonTile({ dojoId, lesson }: ProposedLessonTileProps) 
       }
       aside={
         <span className="flex items-center gap-1.5 text-xs font-medium text-primary">
-          <TurnMarker turn="learner" />
-          Waiting for your OK
+          {draft == null ? (
+            <>
+              <TurnMarker turn="learner" />
+              Waiting for your OK
+            </>
+          ) : (
+            <>
+              <TurnMarker turn="tutor" />
+              Your tutor is writing
+            </>
+          )}
         </span>
       }
     >
@@ -30,7 +44,7 @@ export function ProposedLessonTile({ dojoId, lesson }: ProposedLessonTileProps) 
           params={{ dojoId, number: String(lesson.number) }}
           className="hover:text-primary"
         >
-          {lesson.title}
+          {draft == null ? lesson.title : draft.title}
         </Link>
       </p>
       <p className="mt-1 font-serif text-[15px] text-muted-foreground">{lesson.objective}</p>
