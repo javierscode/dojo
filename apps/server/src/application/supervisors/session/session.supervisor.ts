@@ -33,6 +33,7 @@ import { ClientEventRepository } from "../../../domain/repositories/client-event
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import { McpServerRepository } from "../../../domain/repositories/mcp-server.repository";
 import { MissionRepository } from "../../../domain/repositories/mission.repository";
 import {
   type ProviderEvent,
@@ -156,6 +157,7 @@ export const layer = Layer.effect(
     const clientEvents = yield* ClientEventRepository;
     const learningRecords = yield* LearningRecordRepository;
     const missions = yield* MissionRepository;
+    const mcpServer = yield* McpServerRepository;
     const lives = yield* Ref.make<ReadonlyMap<DojoId, Live>>(new Map());
 
     const liveOf = (id: DojoId) =>
@@ -455,20 +457,23 @@ export const layer = Layer.effect(
         ),
       );
       const scope = yield* Scope.make();
-      const session = yield* provider
-        .open({
-          cwd: dojos.folder(dojo.id),
-          credentials,
-          systemPrompt: teachPrompt,
-          model: dojo.model,
-          effort: dojo.effort,
-          resume,
-          validateWrite: validateWrite(dojo.id),
-        })
-        .pipe(
-          Scope.provide(scope),
-          Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-        );
+      // The token lives in the session's scope, so it stops reaching the Dojo once the session ends.
+      const session = yield* mcpServer.connect(dojo.id).pipe(
+        Effect.flatMap((mcp) =>
+          provider.open({
+            cwd: dojos.folder(dojo.id),
+            credentials,
+            systemPrompt: teachPrompt,
+            model: dojo.model,
+            effort: dojo.effort,
+            resume,
+            mcp,
+            validateWrite: validateWrite(dojo.id),
+          }),
+        ),
+        Scope.provide(scope),
+        Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+      );
       return { session, scope } satisfies Opened;
     });
 

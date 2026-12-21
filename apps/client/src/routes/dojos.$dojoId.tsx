@@ -14,6 +14,7 @@ import { useLearningRecords } from "../application/queries/files/use-learning-re
 import { useMission } from "../application/queries/files/use-mission.query";
 import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
+import { useLessons } from "../application/queries/lesson/use-lessons.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
 import { useTranscript } from "../application/queries/session/use-transcript.query";
 import type { Dojo } from "../domain/entities/dojo.entity";
@@ -46,6 +47,7 @@ function DojoFrame() {
   const { data: resources } = useResources(id);
   const { data: records } = useLearningRecords(id);
   const { data: references } = useReferences(id);
+  const { data: lessons = [] } = useLessons(id);
   const leaving = useMoveOnArrival(id, dojo?.missionSaved);
   const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
@@ -67,6 +69,7 @@ function DojoFrame() {
           learningRecords: records?.length ?? 0,
           references: references?.length ?? 0,
         }}
+        lessons={lessons}
       />
     );
   if (dojo === undefined || (isPending && id !== null))

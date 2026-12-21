@@ -95,6 +95,9 @@ export const layer = (options: { claudeExecutable: string | undefined; query?: S
 
 const tools = ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"];
 
+/** The tools of the app's MCP server, named `dojo` in the session's options. */
+const appTools = ["mcp__dojo__propose_lesson", "mcp__dojo__publish_lesson"];
+
 /** The tools that write a whole file at `file_path`. */
 const fileWriters: ReadonlySet<string> = new Set(["Write", "Edit"]);
 
@@ -183,6 +186,14 @@ function sessionOptions(
     // which the path policy knows nothing about.
     strictMcpConfig: true,
     tools,
+    mcpServers: {
+      dojo: {
+        type: "http",
+        url: spec.mcp.url,
+        headers: { Authorization: `Bearer ${spec.mcp.token}` },
+      },
+    },
+    allowedTools: appTools,
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
     includePartialMessages: true,

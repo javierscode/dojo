@@ -58,6 +58,10 @@ export function useDojoEvents(dojoId: DojoId | null) {
               void queryClient.invalidateQueries({ queryKey });
             return;
           }
+          if (event.value._tag === "LessonProposed") {
+            void queryClient.invalidateQueries({ queryKey: ["lessons", dojoId] });
+            return;
+          }
           pending.push(event.value);
           // Deltas come many per second, so they wait for the next frame.
           if (event.value._tag !== "TutorTextDelta") flush();

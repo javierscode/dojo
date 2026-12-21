@@ -1,5 +1,12 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, ModelId, QueuedMessageId, ReferenceSlug, Seq } from "@dojo/api-schema";
+import {
+  DojoId,
+  LessonNumber,
+  ModelId,
+  QueuedMessageId,
+  ReferenceSlug,
+  Seq,
+} from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -12,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import type { LearningRecord } from "../domain/entities/learning-record.entity";
+import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
 import type { Mission, ValidMission } from "../domain/entities/mission.entity";
 import type { Reference } from "../domain/entities/reference.entity";
 import type { Resources } from "../domain/entities/resources.entity";
@@ -21,6 +29,7 @@ import * as InMemoryConnectionRepository from "../infrastructure/repositories/co
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
 import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
+import * as InMemoryLessonRepository from "../infrastructure/repositories/lesson/in-memory-lesson.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import { routeTree } from "../routeTree.gen";
@@ -1511,6 +1520,68 @@ describe("OverviewPage", () => {
       });
     });
   });
+  describe("given a planning Dojo whose tutor proposed lesson 1", () => {
+    it("should show the proposal in the lesson tile, waiting for the learner's OK", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [PLANNING],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        lessons: [[RUST, [OWNERSHIP]]],
+      });
+
+      // When
+      await screen.findByRole("region", { name: "Lesson 1, proposed" });
+
+      // Then
+      expect(overviewState().tiles["Lesson 1, proposed"]).toEqual(
+        "Waiting for your OKOwnershipPredict moves15 min",
+      );
+    });
+
+    it("should list it in the sidebar as being agreed, with the learner's turn", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [PLANNING],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        lessons: [[RUST, [OWNERSHIP]]],
+      });
+
+      // When
+      await screen.findByRole("region", { name: "Lesson 1, proposed" });
+
+      // Then
+      await waitFor(() =>
+        expect(lessonItems()).toEqual([
+          { text: "1Being agreed", turn: "learner", href: `/dojos/${RUST}/lessons/1/` },
+        ]),
+      );
+    });
+  });
+
+  describe("given the tutor proposes lesson 1 while the Overview is open", () => {
+    it("should fill the lesson tile in", async () => {
+      // Given
+      const { emit, setLessons } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [PLANNING],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+      await screen.findByRole("region", { name: "Lesson 1" });
+
+      // When
+      setLessons(RUST, [OWNERSHIP]);
+      emit({ _tag: "LessonProposed", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      await screen.findByRole("region", { name: "Lesson 1, proposed" });
+      expect(lessonItems()).toEqual([
+        { text: "1Being agreed", turn: "learner", href: `/dojos/${RUST}/lessons/1/` },
+      ]);
+    });
+  });
+
   describe("given a planning Dojo with its mission and resources", () => {
     it("should list the sources in the Resources tile, with See all", async () => {
       // Given
@@ -1630,6 +1701,23 @@ describe("OverviewPage", () => {
     });
   });
 });
+
+const PLANNING = new Dojo({
+  id: RUST,
+  name: "Rust para firmware en ESP32",
+  phase: "planning",
+  turn: "learner",
+  missionSaved: true,
+});
+
+const OWNERSHIP: LessonSummary = {
+  number: LessonNumber.make(1),
+  status: "proposed",
+  title: "Ownership",
+  objective: "Predict moves",
+  duration: 15,
+  warmup: null,
+};
 
 const MISSION: ValidMission = {
   kind: "valid",
@@ -1769,6 +1857,18 @@ function sidebarState() {
   };
 }
 
+// Each lesson in the sidebar: its text, the turn its marker shows, and where it leads.
+function lessonItems() {
+  const list = within(screen.getByRole("navigation")).getByRole("list", { name: "Lessons" });
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => ({
+      text: item.textContent,
+      turn: item.querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn ?? null,
+      href: item.querySelector("a")?.getAttribute("href") ?? null,
+    }));
+}
+
 function prefersReducedMotion() {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query === "(prefers-reduced-motion: reduce)",
@@ -1793,6 +1893,7 @@ function renderAt(
     references?: ReadonlyArray<
       readonly [DojoId, ReadonlyArray<Exclude<Reference, { kind: "missing" }>>]
     >;
+    lessons?: ReadonlyArray<readonly [DojoId, ReadonlyArray<LessonSummary>]>;
     models?: ReadonlyArray<Model>;
     failedModelLists?: number;
     connection?: Connection;
@@ -1806,6 +1907,7 @@ function renderAt(
       InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
       InMemoryFilesRepository.layer,
+      InMemoryLessonRepository.layer,
       InMemoryExternalLinkRepository.layer,
     ),
   );
@@ -1833,6 +1935,9 @@ function renderAt(
           Ref.set(store.learningRecords, new Map(main.learningRecords ?? [])),
           Ref.set(store.references, new Map(main.references ?? [])),
         ]),
+      ),
+      InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
+        Ref.set(store.lessons, new Map(main.lessons ?? [])),
       ),
     ]),
   );
@@ -1870,6 +1975,13 @@ function renderAt(
             ),
           ),
         ]),
+      ),
+    // Main lists the lessons as they are now; the page learns of it only from a pushed event.
+    setLessons: (dojoId: DojoId, lessons: ReadonlyArray<LessonSummary>) =>
+      runtime.runSync(
+        InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
+          Ref.update(store.lessons, (all) => new Map(all).set(dojoId, lessons)),
+        ),
       ),
     // Refetches only the list, as creating a Dojo does, with main answering `dojos`.
     reloadDojos: async (dojos: ReadonlyArray<Dojo>) => {

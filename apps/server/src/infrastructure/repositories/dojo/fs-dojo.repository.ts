@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
+import { DojoId, DojoTopic, Effort, LessonNumber, ModelId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import { Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
+import { LessonProposal } from "../../../domain/entities/lesson-proposal.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
@@ -74,7 +75,7 @@ export const layer = (options: { root: string }) =>
     });
   });
 
-// Later plans fill the null fields; until then any other value is a dojo.json this version can't read.
+// Any other value is a dojo.json this version can't read.
 const DojoFile = Schema.fromJsonString(
   Schema.Struct({
     version: Schema.Literal(1),
@@ -83,7 +84,15 @@ const DojoFile = Schema.fromJsonString(
     liveSession: Schema.NullOr(
       Schema.Struct({ id: SessionId, nativeId: Schema.NullOr(SessionNativeId) }),
     ),
-    proposal: Schema.Null,
+    proposal: Schema.NullOr(
+      Schema.Struct({
+        number: LessonNumber,
+        title: Schema.NonEmptyString,
+        objective: Schema.NonEmptyString,
+        duration: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+        warmup: Schema.NullOr(Schema.NonEmptyString),
+      }),
+    ),
     model: Schema.NullOr(ModelId),
     effort: Schema.NullOr(Effort),
     archived: Schema.Boolean,
@@ -115,6 +124,10 @@ function toDojo(id: DojoId, file: DojoFile): Dojo {
     model: Option.fromNullOr(file.model),
     effort: Option.fromNullOr(file.effort),
     missionSaved: file.missionSaved ?? false,
+    proposal: Option.map(
+      Option.fromNullOr(file.proposal),
+      (proposal) => new LessonProposal({ ...proposal, warmup: Option.fromNullOr(proposal.warmup) }),
+    ),
   });
 }
 
@@ -129,7 +142,15 @@ function toFile(dojo: Dojo): DojoFile {
         nativeId: Option.getOrNull(session.nativeId),
       })),
     ),
-    proposal: null,
+    proposal: Option.getOrNull(
+      Option.map(dojo.proposal, (proposal) => ({
+        number: proposal.number,
+        title: proposal.title,
+        objective: proposal.objective,
+        duration: proposal.duration,
+        warmup: Option.getOrNull(proposal.warmup),
+      })),
+    ),
     model: Option.getOrNull(dojo.model),
     effort: Option.getOrNull(dojo.effort),
     archived: false,

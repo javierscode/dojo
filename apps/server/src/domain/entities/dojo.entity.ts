@@ -2,6 +2,7 @@ import { DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
 import { type DateTime, Option, Schema } from "effect";
 import { SessionId } from "../value-objects/session-id.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
+import { LessonProposal } from "./lesson-proposal.entity";
 
 /** The session the Dojo talks to now; its native id stays empty until the provider names it. */
 export class LiveSession extends Schema.Class<LiveSession, { readonly brand: unique symbol }>(
@@ -21,6 +22,8 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   effort: Schema.Option(Effort),
   /** Whether the tutor ever wrote a mission that met its contract, which ends the interview. */
   missionSaved: Schema.Boolean,
+  /** The lesson being agreed in the chat, until it is published. */
+  proposal: Schema.Option(LessonProposal),
 }) {
   static create(input: {
     id: DojoId;
@@ -29,7 +32,17 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
     model: Option.Option<ModelId>;
     effort: Option.Option<Effort>;
   }): Dojo {
-    return new Dojo({ ...input, liveSession: Option.none(), missionSaved: false });
+    return new Dojo({
+      ...input,
+      liveSession: Option.none(),
+      missionSaved: false,
+      proposal: Option.none(),
+    });
+  }
+
+  /** Replaces any earlier proposal. */
+  propose(proposal: LessonProposal): Dojo {
+    return new Dojo({ ...this, proposal: Option.some(proposal) });
   }
 
   saveMission(): Dojo {

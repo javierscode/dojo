@@ -82,6 +82,7 @@ export const providerRepositoryConformance = (
               model: Option.some(ModelId.make("claude-haiku-5-5")),
               effort: Option.none(),
               resume: Option.none(),
+              mcp: { url: "http://127.0.0.1:4100/mcp", token: "t".repeat(64) },
               validateWrite: () => Effect.succeed([]),
             });
 
@@ -125,6 +126,7 @@ export const providerRepositoryConformance = (
               model: Option.some(ModelId.make("claude-haiku-5-5")),
               effort: Option.none(),
               resume: Option.none(),
+              mcp: { url: "http://127.0.0.1:4100/mcp", token: "t".repeat(64) },
               validateWrite: () => Effect.succeed([]),
             });
             yield* session.send([{ text: "Count from 1 to 300, one number per line." }]);

@@ -2,8 +2,11 @@ import { cn } from "@dojo/ui/lib/utils";
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
+import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import { DojoSwitcherCard } from "./DojoSwitcherCard";
+import { TurnMarker } from "./TurnMarker";
 
 /** Which of the Dojo's files exist, so their views can open; records and references are counted. */
 export type DojoViews = {
@@ -13,11 +16,16 @@ export type DojoViews = {
   references: number;
 };
 
-export type DojoSidebarProps = { dojo: Dojo; views: DojoViews };
+export type DojoSidebarProps = {
+  dojo: Dojo;
+  views: DojoViews;
+  lessons: ReadonlyArray<LessonSummary>;
+};
 
 /** The open Dojo, its views, dimmed until their file exists, and its lessons. */
-export function DojoSidebar({ dojo, views }: DojoSidebarProps) {
+export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
   const lessonsId = useId();
+  const turn = useTranscript(dojo.id).data?.turn ?? dojo.turn;
   return (
     <>
       <DojoSwitcherCard dojo={dojo} />
@@ -59,7 +67,26 @@ export function DojoSidebar({ dojo, views }: DojoSidebarProps) {
             Lessons
           </div>
           <ul aria-labelledby={lessonsId} className="space-y-0.5">
-            <li className="px-2 py-1 text-[13px] text-muted-foreground">None yet</li>
+            {lessons.length === 0 ? (
+              <li className="px-2 py-1 text-[13px] text-muted-foreground">None yet</li>
+            ) : (
+              lessons.map((lesson) => (
+                <li key={lesson.number}>
+                  <Link
+                    to="/dojos/$dojoId/lessons/$number/"
+                    params={{ dojoId: dojo.id, number: String(lesson.number) }}
+                    className={cn(ITEM, "hover:bg-sidebar-accent/60")}
+                    activeProps={{ className: "bg-sidebar-accent font-medium" }}
+                  >
+                    <span className="w-4 text-muted-foreground tabular-nums">{lesson.number}</span>
+                    <span className="truncate">Being agreed</span>
+                    <span className="ml-auto flex items-center">
+                      <TurnMarker turn={turn} />
+                    </span>
+                  </Link>
+                </li>
+              ))
+            )}
           </ul>
         </div>
       </div>

@@ -7,7 +7,8 @@ import { Effect, Layer, Ref } from "effect";
 import * as SessionSupervisor from "../application/supervisors/session/session.supervisor";
 import { ModelInfo } from "../domain/entities/model-info.entity";
 import { InfrastructureException } from "../domain/exceptions/infrastructure.exception";
-import { ProviderRepository } from "../domain/repositories/provider.repository";
+import type { McpConnection } from "../domain/repositories/mcp-server.repository";
+import { ProviderRepository, type SessionSpec } from "../domain/repositories/provider.repository";
 import * as ElectronClientEventRepository from "./repositories/client-event/electron-client-event.repository";
 import * as FsConnectionRepository from "./repositories/connection/fs-connection.repository";
 import * as ElectronExternalLinkRepository from "./repositories/external-link/electron-external-link.repository";
@@ -16,9 +17,11 @@ import * as FsLearningRecordRepository from "./repositories/files/fs-learning-re
 import * as FsMissionRepository from "./repositories/files/fs-mission.repository";
 import * as FsReferenceRepository from "./repositories/files/fs-reference.repository";
 import * as FsResourcesRepository from "./repositories/files/fs-resources.repository";
+import * as FsLessonFileRepository from "./repositories/lesson/fs-lesson-file.repository";
 import * as ClaudeProviderRepository from "./repositories/provider/claude-provider.repository";
 import * as InMemoryProviderRepository from "./repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "./repositories/transcript/fs-transcript.repository";
+import * as McpRoutes from "./routes/mcp.routes";
 
 export const appLayer = (options: {
   userData: string;
@@ -27,6 +30,9 @@ export const appLayer = (options: {
 }) => {
   const dojos = FsDojoRepository.layer({ root: dojosRoot(options.userData) });
   return SessionSupervisor.layer.pipe(
+    // The MCP server closes after the supervisor, which closes every session first. Without a
+    // loopback port no tutor could reach the app's tools, so the app can't run.
+    Layer.provideMerge(McpRoutes.tools.pipe(Layer.provideMerge(Layer.orDie(McpRoutes.layer)))),
     Layer.provideMerge(
       Layer.mergeAll(
         FsConnectionRepository.layer({
@@ -41,6 +47,7 @@ export const appLayer = (options: {
           FsResourcesRepository.layer,
           FsLearningRecordRepository.layer,
           FsReferenceRepository.layer,
+          FsLessonFileRepository.layer,
         ).pipe(Layer.provideMerge(dojos)),
         ElectronClientEventRepository.layer(() =>
           BrowserWindow.getAllWindows().map((window) => window.webContents),
@@ -62,25 +69,32 @@ function dojosRoot(userData: string): string {
 }
 
 // Only the first session gets the greeting. The learner's first answers, after the kickoff, have the
-// fake write a mission, resources, a learning record and a reference, so the views fill in without
-// Claude; every answer ends the tutor's turn.
+// fake write a mission, resources, a learning record and a reference, then propose lesson 1 through
+// the app's MCP server, so the views fill in without Claude; every answer ends the tutor's turn.
 const fakeProviderLayer = Layer.effect(
   ProviderRepository,
   Effect.gen(function* () {
     const inner = yield* ProviderRepository;
     const store = yield* InMemoryProviderRepository.InMemoryProviderStore;
     const sends = yield* Ref.make(0);
-    const answer = (cwd: string) =>
+    const answer = (spec: SessionSpec) =>
       Effect.gen(function* () {
         const sent = yield* Ref.updateAndGet(sends, (count) => count + 1);
         if (sent === 1) return;
+        if (sent - 2 === FAKE_FILES.length) {
+          yield* proposeOverMcp(spec.mcp);
+          return yield* store.emit([
+            { _tag: "TextDelta", text: FAKE_PROPOSAL_REPLY },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+        }
         const file = FAKE_FILES[sent - 2];
         if (file === undefined)
           return yield* store.emit([
             { _tag: "TextDelta", text: "Noted." },
             { _tag: "TurnEnded", reason: "completed" },
           ]);
-        const path = join(cwd, file.name);
+        const path = join(spec.cwd, file.name);
         yield* Effect.tryPromise({
           try: () =>
             mkdir(dirname(path), { recursive: true }).then(() => writeFile(path, file.text)),
@@ -97,7 +111,7 @@ const fakeProviderLayer = Layer.effect(
       open: (spec) =>
         Effect.map(inner.open(spec), (session) => ({
           ...session,
-          send: (messages) => Effect.andThen(session.send(messages), answer(spec.cwd)),
+          send: (messages) => Effect.andThen(session.send(messages), answer(spec)),
         })),
     });
   }),
@@ -206,3 +220,35 @@ const FAKE_FILES = [
     reply: "I wrote a cheat sheet on reading your starter.",
   },
 ];
+
+const FAKE_PROPOSAL = {
+  title: "Reading your starter",
+  objective: "Tell when your starter is ready to mix, by sight and smell.",
+  duration: 15,
+};
+
+const FAKE_PROPOSAL_REPLY =
+  "I propose a first lesson: reading your starter, in about 15 minutes. Shall I write it?";
+
+// A stateless MCP server answers a lone tools/call, so the fake needs no MCP client.
+const proposeOverMcp = (mcp: McpConnection) =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch(mcp.url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${mcp.token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "propose_lesson", arguments: FAKE_PROPOSAL },
+        }),
+      });
+      if (!response.ok) throw new Error(`propose_lesson answered ${response.status}`);
+    },
+    catch: (cause) => new InfrastructureException({ cause }),
+  });

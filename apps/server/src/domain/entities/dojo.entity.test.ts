@@ -29,6 +29,7 @@ describe("Dojo", () => {
           model: Option.none(),
           effort: Option.none(),
           missionSaved: false,
+          proposal: Option.none(),
         }),
       );
     });
@@ -45,6 +46,7 @@ describe("Dojo", () => {
         model: Option.none(),
         effort: Option.none(),
         missionSaved: false,
+        proposal: Option.none(),
       });
       const session = new LiveSession({
         id: SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e"),
@@ -69,6 +71,7 @@ describe("Dojo", () => {
           model: Option.none(),
           effort: Option.none(),
           missionSaved: false,
+          proposal: Option.none(),
         }),
       );
     });
@@ -85,6 +88,7 @@ describe("Dojo", () => {
         model: Option.none(),
         effort: Option.none(),
         missionSaved: false,
+        proposal: Option.none(),
       });
 
       // When
@@ -100,6 +104,7 @@ describe("Dojo", () => {
           model: Option.none(),
           effort: Option.none(),
           missionSaved: true,
+          proposal: Option.none(),
         }),
       );
     });

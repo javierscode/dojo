@@ -96,6 +96,8 @@ describe.runIf(live)("ClaudeProviderRepository", () => {
             model: Option.some(ModelId.make("claude-haiku-5-5")),
             effort: Option.none(),
             resume: Option.none(),
+            // Nothing listens there: the turn needs none of the app's tools.
+            mcp: { url: "http://127.0.0.1:9/mcp", token: "t".repeat(64) },
             validateWrite: (path, content) =>
               Effect.succeed(
                 path.endsWith("MISSION.md")
@@ -655,6 +657,36 @@ describe("ClaudeProviderRepository's session", () => {
           apiKey: "sk-ant-test-0000",
           authToken: undefined,
           startupFailureResults: "1",
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given the app's MCP server and the session's token", () => {
+    it.effect("should reach the server with the token and allow its tools", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+
+        // When
+        yield* provider.open(
+          spec({ cwd: "/d", mcp: { url: "http://127.0.0.1:4100/mcp", token: "a1b2" } }),
+        );
+
+        // Then
+        expect({
+          mcpServers: replay.calls.options?.mcpServers,
+          allowedTools: replay.calls.options?.allowedTools,
+        }).toEqual({
+          mcpServers: {
+            dojo: {
+              type: "http",
+              url: "http://127.0.0.1:4100/mcp",
+              headers: { Authorization: "Bearer a1b2" },
+            },
+          },
+          allowedTools: ["mcp__dojo__propose_lesson", "mcp__dojo__publish_lesson"],
         });
       }).pipe(Effect.scoped),
     );
@@ -1457,6 +1489,7 @@ const spec = (overrides: Partial<SessionSpec> & Pick<SessionSpec, "cwd">): Sessi
   model: Option.none(),
   effort: Option.none(),
   resume: Option.none(),
+  mcp: { url: "http://127.0.0.1:4100/mcp", token: "t".repeat(64) },
   validateWrite: () => Effect.succeed([]),
   ...overrides,
 });

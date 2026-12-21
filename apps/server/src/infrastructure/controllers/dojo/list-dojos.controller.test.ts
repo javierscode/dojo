@@ -11,6 +11,7 @@ import * as InMemoryLearningRecordRepository from "../../repositories/files/in-m
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
+import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
@@ -217,6 +218,7 @@ describe("listDojosController", () => {
                 InMemoryClientEventRepository.layer,
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layerFailing,
+                InMemoryMcpServerRepository.layer,
               ),
             ),
           ),
@@ -248,6 +250,7 @@ describe("listDojosController", () => {
                 InMemoryClientEventRepository.layer,
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layer,
+                InMemoryMcpServerRepository.layer,
               ),
             ),
           ),
@@ -268,6 +271,7 @@ function fakes() {
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
+        InMemoryMcpServerRepository.layer,
       ),
     ),
   );

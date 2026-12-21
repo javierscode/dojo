@@ -16,6 +16,7 @@ import * as InMemoryConnectionRepository from "../../repositories/connection/in-
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
+import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
@@ -38,9 +39,10 @@ describe("createDojoController", () => {
         const response = yield* createDojoController({ topic: "Rust para firmware" });
 
         // Then
-        const { dojos, sessions, root } = yield* sideEffects();
+        const { dojos, sessions, root, mcpConnections } = yield* sideEffects();
         const id = DojoId.make((response.body as DojoDto).id);
         const liveSession = Option.getOrThrow(dojos[0]?.liveSession ?? Option.none());
+        const token = mcpConnections[0]?.token ?? "";
         expect(response).toEqual({
           status: 201,
           body: {
@@ -53,7 +55,7 @@ describe("createDojoController", () => {
             missionSaved: false,
           },
         });
-        expect({ dojos, sessions }).toEqual({
+        expect({ dojos, sessions, mcpConnections }).toEqual({
           dojos: [
             new Dojo({
               id,
@@ -65,6 +67,7 @@ describe("createDojoController", () => {
               model: Option.none(),
               effort: Option.none(),
               missionSaved: false,
+              proposal: Option.none(),
             }),
           ],
           sessions: [
@@ -76,6 +79,7 @@ describe("createDojoController", () => {
                 model: Option.none(),
                 effort: Option.none(),
                 resume: Option.none(),
+                mcp: { url: "http://127.0.0.1:4100/mcp", token },
                 validateWrite: expect.any(Function),
               },
               received: [KICKOFF],
@@ -85,6 +89,7 @@ describe("createDojoController", () => {
               closed: false,
             },
           ],
+          mcpConnections: [{ dojoId: id, token: expect.stringMatching(/^[0-9a-f]{64}$/) }],
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -210,6 +215,7 @@ describe("createDojoController", () => {
                 InMemoryClientEventRepository.layer,
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layer,
+                InMemoryMcpServerRepository.layer,
               ),
             ),
           ),
@@ -243,6 +249,7 @@ describe("createDojoController", () => {
                 InMemoryClientEventRepository.layer,
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layer,
+                InMemoryMcpServerRepository.layer,
               ),
             ),
           ),
@@ -303,6 +310,41 @@ describe("createDojoController's session", () => {
           // Then
           const { dojos } = yield* sideEffects();
           expect(dojos.map((dojo) => dojo.missionSaved)).toEqual([saved]);
+        }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the tutor's turn fails, which closes its session", () => {
+    it.effect(
+      "should forget its token, and give the session Try again opens a token of its own",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          const { id } = yield* createWithSession();
+          const failed = (yield* sideEffects()).mcpConnections;
+          yield* emit([
+            {
+              _tag: "TurnEnded",
+              reason: "failed",
+              kind: "connection",
+              message: "Lost connection",
+              retryAt: Option.none(),
+            },
+          ]);
+          yield* InMemoryClientEventRepository.awaitPublished(3);
+
+          // When
+          yield* SessionSupervisor.SessionSupervisor.use((supervisor) => supervisor.retry(id));
+
+          // Then
+          const { sessions, mcpConnections } = yield* sideEffects();
+          expect({
+            connections: mcpConnections,
+            sessionTokens: sessions.map(({ spec }) => spec.mcp.token),
+          }).toEqual({
+            connections: [{ dojoId: id, token: sessions[1]?.spec.mcp.token }],
+            sessionTokens: [failed[0]?.token, expect.not.stringMatching(failed[0]?.token ?? "")],
+          });
         }).pipe(Effect.provide(fakes())),
     );
   });
@@ -454,6 +496,7 @@ function fakes() {
         InMemoryClientEventRepository.layer,
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
+        InMemoryMcpServerRepository.layer,
       ),
     ),
   );
@@ -467,9 +510,11 @@ const connect = Effect.fn(function* (connection: Connection) {
 const sideEffects = Effect.fn(function* () {
   const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  const mcp = yield* InMemoryMcpServerRepository.InMemoryMcpServerStore;
   return {
     dojos: yield* Ref.get(dojos.dojos),
     sessions: yield* provider.sessions,
     root: dojos.root,
+    mcpConnections: yield* Ref.get(mcp.connections),
   };
 });

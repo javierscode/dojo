@@ -6,10 +6,12 @@ import { useLearningRecords } from "../application/queries/files/use-learning-re
 import { useMission } from "../application/queries/files/use-mission.query";
 import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
+import { useLessons } from "../application/queries/lesson/use-lessons.query";
 import { LatestLearningRecords } from "../ui/components/dojo/LatestLearningRecords";
 import { Overview } from "../ui/components/dojo/Overview";
 import { ReferencesTile } from "../ui/components/dojo/ReferencesTile";
 import { ResourcesTile } from "../ui/components/dojo/ResourcesTile";
+import { ProposedLessonTile } from "../ui/components/lesson/ProposedLessonTile";
 
 export const Route = createFileRoute("/dojos/$dojoId/")({
   component: OverviewPage,
@@ -24,6 +26,8 @@ function OverviewPage() {
   const { data: resources } = useResources(id);
   const { data: records = [] } = useLearningRecords(id);
   const { data: references = [] } = useReferences(id);
+  const { data: lessons = [] } = useLessons(id);
+  const proposed = lessons.find((lesson) => lesson.status === "proposed");
   if (
     dojo === undefined ||
     dojo === null ||
@@ -36,6 +40,11 @@ function OverviewPage() {
     <Overview
       dojo={dojo}
       mission={mission}
+      lesson={
+        proposed === undefined ? undefined : (
+          <ProposedLessonTile dojoId={dojo.id} lesson={proposed} />
+        )
+      }
       resources={
         resources === undefined || resources.kind === "missing" ? undefined : (
           <ResourcesTile dojoId={dojo.id} resources={resources} />

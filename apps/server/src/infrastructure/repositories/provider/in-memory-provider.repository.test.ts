@@ -43,6 +43,7 @@ const spec: SessionSpec = {
   model: Option.none(),
   effort: Option.none(),
   resume: Option.none(),
+  mcp: { url: "http://127.0.0.1:4100/mcp", token: "t".repeat(64) },
   validateWrite: () => Effect.succeed([]),
 };
 

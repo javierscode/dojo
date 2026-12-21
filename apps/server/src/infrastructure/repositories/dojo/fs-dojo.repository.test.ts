@@ -6,6 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Logger, Option } from "effect";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
+import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { dojoRepositoryConformance } from "./dojo.repository.conformance";
@@ -38,6 +39,40 @@ describe("FsDojoRepository", () => {
           createdAt: "2026-12-20T12:00:00.000Z",
           liveSession: { id: "5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e", nativeId: null },
           proposal: null,
+          model: null,
+          effort: null,
+          archived: false,
+          missionSaved: false,
+        });
+      }),
+    );
+  });
+
+  describe("given a Dojo with a proposal", () => {
+    it.effect("should write the proposal, with null for no warm-up", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojos = yield* DojoRepository.pipe(Effect.provide(layerIn(folder)));
+
+        // When
+        yield* dojos.save(
+          DojoMother.create({ id: RUST, proposal: Option.some(LessonProposalMother.create()) }),
+        );
+
+        // Then
+        expect(yield* readJson(join(folder, "dojos", RUST, ".dojo", "dojo.json"))).toEqual({
+          version: 1,
+          topic: "Rust para firmware",
+          createdAt: "2026-12-20T12:00:00.000Z",
+          liveSession: null,
+          proposal: {
+            number: 1,
+            title: "Ownership",
+            objective: "Predict moves",
+            duration: 15,
+            warmup: null,
+          },
           model: null,
           effort: null,
           archived: false,

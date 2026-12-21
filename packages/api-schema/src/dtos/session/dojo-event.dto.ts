@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { DojoFileChangedDto } from "../files/dojo-file-changed.dto";
+import { LessonProposedDto } from "../lesson/lesson-proposed.dto";
 import { LearnerMessageDto } from "./learner-message.dto";
 import { MessageQueuedDto } from "./message-queued.dto";
 import { QueuedMessageDeletedDto } from "./queued-message-deleted.dto";
@@ -24,5 +25,6 @@ export const DojoEventDto = Schema.Union([
   TurnFailedDto,
   TurnStoppedOnQuitDto,
   DojoFileChangedDto,
+  LessonProposedDto,
 ]);
 export type DojoEventDto = typeof DojoEventDto.Type;

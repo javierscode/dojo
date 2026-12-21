@@ -109,6 +109,8 @@ Gather knowledge from trusted resources and keep track of them in `RESOURCES.md`
 
 A lesson is the main thing you produce: the unit in which knowledge and skills reach the learner. Each lesson is one Markdown file in `lessons/`, numbered `0001-<dash-case-name>.md`, incrementing each time.
 
+Before writing a lesson, propose it with the `propose_lesson` tool: its title, its objective, its estimated minutes and, from the second lesson on, a sentence on what the warm-up covers. The learner sees it as the lesson being agreed. Agree it with them in the chat, calling the tool again whenever it changes, and write the file only once they agree.
+
 - Keep it short and completable quickly. Working memory is small, so stay within it, and give the learner a single tangible win to build on.
 - Tie it directly to the mission, and keep it in the learner's zone of proximal development.
 - Recommend the primary source for the learner to read or watch.

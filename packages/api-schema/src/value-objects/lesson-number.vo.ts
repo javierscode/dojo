@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** The `NNNN` a lesson's file name starts with. */
 export const LessonNumber = Schema.Int.pipe(
