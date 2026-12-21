@@ -40,7 +40,11 @@ export function ModelChip({ models, model, effort, working, onChange }: ModelChi
         </TooltipTrigger>
         <TooltipContent side="bottom">Change model and effort</TooltipContent>
       </Tooltip>
-      <PopoverContent side="top" align="start" className="w-72 gap-0 p-1">
+      <PopoverContent
+        side="top"
+        align="start"
+        className="max-h-(--available-height) w-72 gap-0 overflow-y-auto p-1"
+      >
         <ModelMenu
           models={models}
           model={shown}

@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import { Model } from "../domain/entities/model.entity";
@@ -426,6 +426,22 @@ describe("InterviewPage", () => {
         working: false,
         footer: "More providers later",
       });
+    });
+
+    it("should scroll the chosen model into view when the menu opens", async () => {
+      // Given
+      const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      expect(scrolled.mock.contexts).toEqual([
+        within(menu).getByRole("radio", { name: /Sonnet 5\.5/ }),
+      ]);
+      scrolled.mockRestore();
     });
 
     it("should name each level and what it is for in its tooltip", async () => {

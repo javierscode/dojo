@@ -3,6 +3,7 @@ import { PopoverTitle } from "@dojo/ui/components/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { cn } from "@dojo/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { Model } from "../../../domain/entities/model.entity";
 
 /** How each effort level reads: its segment, its name on the chip and tooltip, and what it is for. */
@@ -39,18 +40,24 @@ export function ModelMenu({ models, model, effort, working, onChange }: ModelMen
   const pickEffort = (next: Effort | null) => {
     if (next !== effort) onChange({ model: model.id, effort: next });
   };
+  const checkedRow = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    checkedRow.current?.scrollIntoView({ block: "nearest" });
+  }, []);
 
   return (
     <>
       <PopoverTitle className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
         Claude
       </PopoverTitle>
-      <div role="radiogroup" aria-label="Model">
+      {/* About four and a half rows show, so the cut row tells the learner the list scrolls. */}
+      <div role="radiogroup" aria-label="Model" className="max-h-54 overflow-y-auto">
         {models.map((offered) => {
           const checked = offered.id === model.id;
           return (
             <button
               key={offered.id}
+              ref={checked ? checkedRow : undefined}
               type="button"
               role="radio"
               aria-checked={checked}
