@@ -14,5 +14,6 @@ export const Channel = Schema.Literals([
   "session.deleteQueued",
   "session.stop",
   "session.retry",
+  "files.getMission",
 ]);
 export type Channel = typeof Channel.Type;

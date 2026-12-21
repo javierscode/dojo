@@ -1,10 +1,13 @@
 import { mkdirSync, realpathSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BrowserWindow, safeStorage } from "electron";
 import { ModelId } from "@dojo/api-schema";
 import { Effect, Layer, Ref } from "effect";
 import * as SessionSupervisor from "../application/supervisors/session/session.supervisor";
 import { ModelInfo } from "../domain/entities/model-info.entity";
+import { InfrastructureException } from "../domain/exceptions/infrastructure.exception";
+import { ProviderRepository } from "../domain/repositories/provider.repository";
 import * as ElectronClientEventRepository from "./repositories/client-event/electron-client-event.repository";
 import * as FsConnectionRepository from "./repositories/connection/fs-connection.repository";
 import * as FsDojoRepository from "./repositories/dojo/fs-dojo.repository";
@@ -56,28 +59,89 @@ function dojosRoot(userData: string): string {
   return join(realpathSync(userData), "dojos");
 }
 
-// Only the first session gets the reply; later ones stay silent, which is enough to drive the app.
-const fakeProviderLayer = Layer.effectDiscard(
-  InMemoryProviderRepository.InMemoryProviderStore.use((store) =>
-    Effect.all([
-      store.script([
-        { _tag: "TextDelta", text: "Hi! What do you want to learn this for?" },
-        { _tag: "TurnEnded", reason: "completed" },
-      ]),
-      Ref.set(store.models, [
-        new ModelInfo({
-          id: ModelId.make("sonnet"),
-          name: "Sonnet 5.5",
-          description: "Balanced",
-          efforts: ["low", "medium", "high", "xhigh", "max"],
-        }),
-        new ModelInfo({
-          id: ModelId.make("haiku"),
-          name: "Haiku 5.5",
-          description: "Fastest",
-          efforts: [],
-        }),
-      ]),
-    ]),
+// Only the first session gets the greeting. The learner's first answer, after the kickoff, has the
+// fake write a mission, so the interview can move aside without Claude; every answer ends the
+// tutor's turn.
+const fakeProviderLayer = Layer.effect(
+  ProviderRepository,
+  Effect.gen(function* () {
+    const inner = yield* ProviderRepository;
+    const store = yield* InMemoryProviderRepository.InMemoryProviderStore;
+    const sends = yield* Ref.make(0);
+    const answer = (cwd: string) =>
+      Effect.gen(function* () {
+        const sent = yield* Ref.updateAndGet(sends, (count) => count + 1);
+        if (sent === 1) return;
+        if (sent > 2)
+          return yield* store.emit([
+            { _tag: "TextDelta", text: "Noted." },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+        const path = join(cwd, "MISSION.md");
+        yield* Effect.tryPromise({
+          try: () => writeFile(path, FAKE_MISSION),
+          catch: (cause) => new InfrastructureException({ cause }),
+        });
+        yield* store.emit([
+          { _tag: "FileWritten", path },
+          { _tag: "TextDelta", text: "I saved your mission. Next, I look for resources." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+      });
+    return ProviderRepository.of({
+      ...inner,
+      open: (spec) =>
+        Effect.map(inner.open(spec), (session) => ({
+          ...session,
+          send: (messages) => Effect.andThen(session.send(messages), answer(spec.cwd)),
+        })),
+    });
+  }),
+).pipe(
+  Layer.provide(
+    Layer.effectDiscard(
+      InMemoryProviderRepository.InMemoryProviderStore.use((store) =>
+        Effect.all([
+          store.script([
+            { _tag: "TextDelta", text: "Hi! What do you want to learn this for?" },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]),
+          Ref.set(store.models, [
+            new ModelInfo({
+              id: ModelId.make("sonnet"),
+              name: "Sonnet 5.5",
+              description: "Balanced",
+              efforts: ["low", "medium", "high", "xhigh", "max"],
+            }),
+            new ModelInfo({
+              id: ModelId.make("haiku"),
+              name: "Haiku 5.5",
+              description: "Fastest",
+              efforts: [],
+            }),
+          ]),
+        ]),
+      ),
+    ).pipe(Layer.provideMerge(InMemoryProviderRepository.layer)),
   ),
-).pipe(Layer.provideMerge(InMemoryProviderRepository.layer));
+);
+
+const FAKE_MISSION = [
+  "# Sourdough for weekend loaves",
+  "",
+  "I want to bake a decent loaf at the weekend without following the recipe blindly.",
+  "",
+  "## Success looks like",
+  "",
+  "- A loaf with an open crumb from my own starter.",
+  "- Reading when the starter is ready by sight and smell.",
+  "",
+  "## Constraints",
+  "",
+  "- Ten minutes on weekdays to feed the starter.",
+  "",
+  "## Out of scope",
+  "",
+  "- Enriched doughs.",
+  "",
+].join("\n");

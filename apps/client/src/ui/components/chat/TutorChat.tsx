@@ -1,4 +1,6 @@
+import { cn } from "@dojo/ui/lib/utils";
 import { useState } from "react";
+import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
 import {
   useSetSettingsPanel,
   useSettingsPanel,
@@ -13,15 +15,21 @@ import { useModels } from "../../../application/queries/connection/use-models.qu
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import { open } from "../../../domain/states/settings-panel.state";
-import { ChatThread } from "../chat/ChatThread";
-import { Composer } from "../chat/Composer";
-import { ModelChip } from "../chat/ModelChip";
-import { DojoStatus } from "./DojoStatus";
+import { DojoStatus } from "../dojo/DojoStatus";
+import { ChatThread } from "./ChatThread";
+import { Composer } from "./Composer";
+import { ModelChip } from "./ModelChip";
 
-export type InterviewProps = { dojo: Dojo };
+export type TutorChatProps = {
+  dojo: Dojo;
+  /** The interview fills the centre at reading width until the mission is saved; then the chat column. */
+  placement: "centre" | "column";
+  /** Slides the interview out of the centre as the mission moves it aside. */
+  leaving?: boolean;
+};
 
-/** The mission interview, filling the centre at reading width until the mission is saved. */
-export function Interview({ dojo }: InterviewProps) {
+/** The conversation with the tutor, with its composer. */
+export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) {
   const { data: transcript } = useTranscript(dojo.id);
   const sendMessage = useSendMessage();
   const { data: models = [] } = useModels();
@@ -35,14 +43,37 @@ export function Interview({ dojo }: InterviewProps) {
   const reconnect = useReconnect();
   const authFailureAt = transcript?.authFailureAt ?? null;
   const blocked = authFailureAt !== null && authFailureAt !== reconnect.reconnectedAt;
+  const centre = placement === "centre";
+  // The thread slides into the column as the mission moves the interview aside.
+  const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
-      <div className="mx-auto flex w-full max-w-[68ch] items-center justify-between gap-3 px-6 pt-2">
-        <span className="truncate text-sm text-muted-foreground">{dojo.name}</span>
+    <div
+      data-leaving={leaving ? "" : undefined}
+      className={cn(
+        "grid h-full grid-rows-[auto_minmax(0,1fr)_auto]",
+        leaving &&
+          "animate-out fill-mode-forwards duration-180 ease-in fade-out slide-out-to-right-16",
+      )}
+    >
+      <div
+        className={cn(
+          "flex w-full items-center justify-between gap-3",
+          centre ? "mx-auto max-w-[68ch] px-6 pt-2" : "px-4",
+        )}
+      >
+        <span className={cn("truncate text-sm", centre ? "text-muted-foreground" : "font-medium")}>
+          {centre ? dojo.name : "Tutor"}
+        </span>
         <DojoStatus phase={dojo.phase} turn={turn} />
       </div>
       <div className="overflow-auto">
-        <div className="mx-auto max-w-[68ch] px-6 pt-6 pb-10">
+        <div
+          className={cn(
+            centre ? "mx-auto max-w-[68ch] px-6 pt-6 pb-10" : "px-4 pt-3 pb-6 text-sm",
+            arriving &&
+              "animate-in fill-mode-backwards delay-80 duration-280 ease-out fade-in slide-in-from-left-6",
+          )}
+        >
           {transcript === undefined ? null : (
             <ChatThread
               transcript={transcript}
@@ -55,7 +86,7 @@ export function Interview({ dojo }: InterviewProps) {
           )}
         </div>
       </div>
-      <div className="mx-auto w-full max-w-[68ch] px-6 pb-5">
+      <div className={cn(centre ? "mx-auto w-full max-w-[68ch] px-6 pb-5" : "p-3 pt-1")}>
         <Composer
           label="Message your tutor"
           placeholder={blocked ? "Reconnect to keep talking" : "Answer your tutor…"}

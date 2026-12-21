@@ -5,6 +5,7 @@ import { Connection } from "../../domain/entities/connection.entity";
 import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
 import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
@@ -78,6 +79,7 @@ function registered() {
           InMemoryTranscriptRepository.layer,
           InMemoryClientEventRepository.layer,
           InMemoryLearningRecordRepository.layer,
+          InMemoryMissionRepository.layer,
         ),
       ),
     ),

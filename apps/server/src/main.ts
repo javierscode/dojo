@@ -10,6 +10,7 @@ import { resolveUserDataPath } from "./infrastructure/electron/user-data-path";
 import { resolveClaudeExecutable } from "./infrastructure/repositories/provider/claude-executable";
 import { registerConnectionRoutes } from "./infrastructure/routes/connection.routes";
 import { registerDojoRoutes } from "./infrastructure/routes/dojo.routes";
+import { registerFilesRoutes } from "./infrastructure/routes/files.routes";
 import { registerSessionRoutes } from "./infrastructure/routes/session.routes";
 
 // userData must be set before ready, or Electron has already opened files under the default.
@@ -38,6 +39,7 @@ void app.whenReady().then(() => {
   registerConnectionRoutes(registry, runtime);
   registerDojoRoutes(registry, runtime);
   registerSessionRoutes(registry, runtime);
+  registerFilesRoutes(registry, runtime);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(runtime)));
 
   createMainWindow();

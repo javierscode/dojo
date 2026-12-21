@@ -52,6 +52,12 @@ export function useDojoEvents(dojoId: DojoId | null) {
         events.subscribe("dojo", (payload) => {
           const event = decodeDojoEvent(payload);
           if (Option.isNone(event) || event.value.dojoId !== dojoId) return;
+          // A file is no part of the conversation: its views read it again.
+          if (event.value._tag === "DojoFileChanged") {
+            for (const queryKey of keysOf(dojoId, event.value.file))
+              void queryClient.invalidateQueries({ queryKey });
+            return;
+          }
           pending.push(event.value);
           // Deltas come many per second, so they wait for the next frame.
           if (event.value._tag !== "TutorTextDelta") flush();
@@ -77,6 +83,20 @@ export function useDojoEvents(dojoId: DojoId | null) {
 }
 
 const decodeDojoEvent = Schema.decodeUnknownOption(Api.DojoEventDto);
+
+// The mission names the Dojo, so the list reads it again too.
+function keysOf(dojoId: DojoId, file: Api.DojoFile): ReadonlyArray<ReadonlyArray<string>> {
+  switch (file) {
+    case "mission":
+      return [["mission", dojoId], ["dojos"]];
+    case "resources":
+      return [["resources", dojoId]];
+    case "learning-records":
+      return [["learning-records", dojoId]];
+    case "references":
+      return [["references", dojoId]];
+  }
+}
 
 function hashOf(key: ReadonlyArray<string>): string {
   return JSON.stringify(key);
