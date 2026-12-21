@@ -1,5 +1,6 @@
 import { DojoId } from "@dojo/api-schema";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -16,6 +17,11 @@ export class InMemoryDojoStore extends Context.Service<
   {
     readonly dojos: Ref.Ref<ReadonlyArray<Dojo>>;
     readonly choices: Ref.Ref<ReadonlyArray<SetModelAndEffortInput>>;
+    /**
+     * While set, a list answers with the Dojos as they were when it was asked, once this
+     * completes: a slow answer that main wrote before later changes.
+     */
+    readonly listGate: Ref.Ref<Deferred.Deferred<void> | null>;
   }
 >()("client/infrastructure/repositories/dojo/InMemoryDojoStore") {}
 
@@ -25,6 +31,7 @@ const storeLayer = Layer.effect(
     return InMemoryDojoStore.of({
       dojos: yield* Ref.make<ReadonlyArray<Dojo>>([]),
       choices: yield* Ref.make<ReadonlyArray<SetModelAndEffortInput>>([]),
+      listGate: yield* Ref.make<Deferred.Deferred<void> | null>(null),
     });
   }),
 );
@@ -34,7 +41,12 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* InMemoryDojoStore;
     return DojoRepository.of({
-      list: Ref.get(store.dojos),
+      list: Effect.gen(function* () {
+        const dojos = yield* Ref.get(store.dojos);
+        const gate = yield* Ref.get(store.listGate);
+        if (gate !== null) yield* Deferred.await(gate);
+        return dojos;
+      }),
       create: (input) => {
         const dojo = new Dojo({
           id: DojoId.make(crypto.randomUUID()),

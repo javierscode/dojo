@@ -36,6 +36,7 @@ describe("dojoRoutes", () => {
           model: null,
           effort: null,
           missionSaved: false,
+          archived: false,
         },
       });
     });

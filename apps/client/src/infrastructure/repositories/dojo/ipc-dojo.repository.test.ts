@@ -138,6 +138,7 @@ function stubMain(main: MainState): Invoke {
     model: dojo.model,
     effort: dojo.effort,
     missionSaved: dojo.missionSaved,
+    archived: dojo.archived,
   }));
   return async (channel, body) => {
     switch (channel) {
@@ -153,6 +154,7 @@ function stubMain(main: MainState): Invoke {
           model,
           effort,
           missionSaved: false,
+          archived: false,
         };
         dojos = [created, ...dojos];
         return { status: 201, body: created };

@@ -55,8 +55,8 @@ export class InMemoryProviderStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<InMemorySession>>;
     /** Queues the events the next session to open will emit. */
     readonly script: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
-    /** Has the last session opened emit these events now. */
-    readonly emit: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
+    /** Has the session opened `session`-th, by default the last, emit these events now. */
+    readonly emit: (events: ReadonlyArray<ProviderEvent>, session?: number) => Effect.Effect<void>;
     /** Ends the last session's events once those it has are read, as a CLI that exits does. */
     readonly end: Effect.Effect<void>;
   }
@@ -103,9 +103,9 @@ const storeLayer = Layer.effect(
           ...current,
           scripts: [...current.scripts, events],
         })),
-      emit: (events) =>
+      emit: (events, session = -1) =>
         Effect.flatMap(SubscriptionRef.get(state), (current) => {
-          const outlet = current.outlets.at(-1);
+          const outlet = current.outlets.at(session);
           return outlet === undefined ? Effect.void : Queue.offerAll(outlet, events);
         }),
       end: Effect.flatMap(SubscriptionRef.get(state), (current) => {

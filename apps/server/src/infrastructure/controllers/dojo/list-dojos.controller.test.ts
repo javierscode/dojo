@@ -1,6 +1,6 @@
-import { type DojoDto, DojoId, DojoTopic, SessionId } from "@dojo/api-schema";
+import { type DojoDto, DojoId, DojoTopic, SessionId, type Turn } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Ref } from "effect";
+import { DateTime, Effect, Layer, Option, Ref, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
@@ -8,6 +8,7 @@ import { LiveSession } from "../../../domain/entities/dojo.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import { Mission } from "../../../domain/entities/mission.entity";
+import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
@@ -17,6 +18,7 @@ import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { getTranscriptController } from "../session/get-transcript.controller";
 import { createDojoController } from "./create-dojo.controller";
 import { listDojosController } from "./list-dojos.controller";
 
@@ -46,6 +48,7 @@ describe("listDojosController", () => {
               model: "sonnet",
               effort: "high",
               missionSaved: false,
+              archived: false,
             },
             {
               id: (a.body as DojoDto).id,
@@ -55,8 +58,113 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given Dojos in each phase and turn, one of them archived", () => {
+    it.effect("should give each its phase, turn and archived flag", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(Date.parse("2026-12-20T12:00:00Z"));
+        yield* connect();
+        const rust = yield* createDojo("Rust");
+        yield* publishLiveSessionLesson(rust);
+        yield* TestClock.adjust("1 second");
+        const go = yield* createDojo("Go");
+        yield* emitTo(1, [{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* awaitTurn(go, "learner");
+        const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+        yield* Ref.update(dojos.dojos, (all) => [
+          ...all,
+          DojoMother.create({
+            id: BREAD,
+            topic: DojoTopic.make("pan de masa madre"),
+            createdAt: DateTime.makeUnsafe("2026-12-19T09:00:00Z"),
+            archived: true,
+          }),
+        ]);
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: go,
+              name: "Go",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: false,
+              archived: false,
+            },
+            {
+              id: rust,
+              name: "Rust",
+              phase: "studying",
+              turn: "tutor",
+              model: null,
+              effort: null,
+              missionSaved: false,
+              archived: false,
+            },
+            {
+              id: BREAD,
+              name: "pan de masa madre",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: false,
+              archived: true,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the learner opens another Dojo while a tutor works", () => {
+    it.effect("should keep the first session open, its events landing in its transcript", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(Date.parse("2026-12-20T12:00:00Z"));
+        yield* connect();
+        const rust = yield* createDojo("Rust");
+        yield* TestClock.adjust("1 second");
+        const go = yield* createDojo("Go");
+        yield* emitTo(1, [{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* awaitTurn(go, "learner");
+
+        // When
+        yield* listDojosController({});
+        yield* getTranscriptController({ dojoId: go });
+        yield* emitTo(0, [
+          { _tag: "TextDelta", text: "Ownership first." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        yield* awaitTurn(rust, "learner");
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        const transcript = yield* getTranscriptController({ dojoId: rust });
+        expect({
+          closed: (yield* provider.sessions).map((session) => session.closed),
+          transcript: transcript.body,
+        }).toEqual({
+          closed: [false, false],
+          transcript: expect.objectContaining({
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Ownership first." }],
+          }),
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -91,6 +199,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
         });
@@ -119,6 +228,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: true,
+              archived: false,
             },
           ],
         });
@@ -147,6 +257,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
         });
@@ -175,6 +286,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: true,
+              archived: false,
             },
           ],
         });
@@ -203,6 +315,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
         });
@@ -231,6 +344,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
         });
@@ -262,6 +376,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
         });
@@ -315,6 +430,7 @@ describe("listDojosController", () => {
               model: null,
               effort: null,
               missionSaved: false,
+              archived: false,
             },
           ],
         });
@@ -401,6 +517,49 @@ const connect = Effect.fn(function* () {
 });
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+const BREAD = DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d");
+
+const createDojo = Effect.fn(function* (topic: string) {
+  const response = yield* createDojoController({ topic });
+  return DojoId.make((response.body as DojoDto).id);
+});
+
+// The fake provider's sessions, by the order they opened.
+const emitTo = Effect.fn(function* (session: number, events: ReadonlyArray<ProviderEvent>) {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* provider.emit(events, session);
+});
+
+// The supervisor reads the tutor's events on a fiber of its own, and the test clock never moves.
+const awaitTurn = Effect.fn(function* (dojoId: DojoId, turn: Turn) {
+  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+  yield* SubscriptionRef.changes(store.published).pipe(
+    Stream.filter((all) =>
+      all.some(({ event }) => isEqual(event, { _tag: "TurnChanged", dojoId, turn })),
+    ),
+    Stream.runHead,
+  );
+});
+
+function isEqual(event: unknown, expected: { _tag: string; dojoId: DojoId; turn: Turn }) {
+  const actual = event as Partial<typeof expected>;
+  return (
+    actual._tag === expected._tag &&
+    actual.dojoId === expected.dojoId &&
+    actual.turn === expected.turn
+  );
+}
+
+// The live session's lesson is published, so the Dojo is studying.
+const publishLiveSessionLesson = Effect.fn(function* (dojoId: DojoId) {
+  const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+  const dojo = (yield* Ref.get(dojos.dojos)).find((stored) => stored.id === dojoId);
+  const session = Option.getOrThrow(dojo?.liveSession ?? Option.none());
+  const progress = yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore;
+  yield* Ref.update(progress.progress, (all) =>
+    new Map(all).set(dojoId, [LessonProgressMother.create({ sessionId: session.id })]),
+  );
+});
 
 const MISSION = [
   "# Rust para firmware en ESP32",

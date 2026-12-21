@@ -1,0 +1,428 @@
+import type * as Api from "@dojo/api-schema";
+import { DojoId, LessonNumber, Seq, type Turn } from "@dojo/api-schema";
+import { QueryClient } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Ref from "effect/Ref";
+import { afterEach, describe, expect, it } from "vitest";
+import { Connection } from "../domain/entities/connection.entity";
+import { Dojo } from "../domain/entities/dojo.entity";
+import { Transcript } from "../domain/entities/transcript.entity";
+import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
+import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
+import * as InMemoryLessonRepository from "../infrastructure/repositories/lesson/in-memory-lesson.repository";
+import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
+import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
+import { routeTree } from "../routeTree.gen";
+
+afterEach(() => {
+  cleanup();
+});
+
+const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+const GO = DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d");
+const PYTHON = DojoId.make("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f");
+
+function rust(turn: Turn = "tutor") {
+  return new Dojo({ id: RUST, name: "Rust", phase: "studying", turn, missionSaved: true });
+}
+
+function go(turn: Turn = "learner") {
+  return new Dojo({ id: GO, name: "Go", phase: "planning", turn, missionSaved: true });
+}
+
+function python(turn: Turn = "learner") {
+  return new Dojo({ id: PYTHON, name: "Python", phase: "ready", turn, missionSaved: true });
+}
+
+describe("DojoSwitcher", () => {
+  describe("given the switcher", () => {
+    it("should say what it does", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+
+      // When
+      await user.hover(await switcher("Rust"));
+
+      // Then
+      expect((await tooltip()).textContent).toBe("Switch Dojo");
+    });
+
+    it("should open a menu of the Dojos, their phases and turns, then the actions", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+
+      // When
+      await user.click(await switcher("Rust"));
+
+      // Then
+      expect(menuState(await menu())).toEqual({
+        dojos: [
+          { text: "Rust · Studying", turn: "tutor", current: true },
+          { text: "Go · Planning", turn: "learner", current: false },
+        ],
+        archived: { text: "Archived 0", expanded: false },
+        actions: ["New Dojo ⌘N", "Settings ⌘,"],
+      });
+    });
+  });
+
+  describe("given the menu open", () => {
+    it("should close on Esc and give the focus back to the switcher", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      const button = await switcher("Rust");
+      await user.click(button);
+      await menu();
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dojos" })).toBeNull());
+      expect(document.activeElement).toBe(button);
+    });
+
+    it("should close on a click outside", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+      await menu();
+
+      // When
+      await user.click(screen.getByRole("main"));
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dojos" })).toBeNull());
+    });
+  });
+
+  describe("given another Dojo picked", () => {
+    it("should open it", async () => {
+      // Given
+      const { user, router } = renderAt(RUST, [rust(), go()]);
+      await user.click(await switcher("Rust"));
+
+      // When
+      await user.click(within(await menu()).getByRole("link", { name: /Go/ }));
+
+      // Then
+      await switcher("Go");
+      expect({
+        path: router.state.location.pathname,
+        menu: screen.queryByRole("dialog", { name: "Dojos" }) !== null,
+      }).toEqual({ path: `/dojos/${GO}/`, menu: false });
+    });
+  });
+
+  describe("given other Dojos on the learner's turn", () => {
+    it("should count two of them on the badge", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go(), python()]);
+      await switcher("Rust");
+
+      // When
+      await user.hover(badge());
+
+      // Then
+      expect({ badge: badge().textContent, tooltip: (await tooltip()).textContent }).toEqual({
+        badge: "2",
+        tooltip: "2 other Dojos are waiting for you",
+      });
+    });
+
+    it("should count one, leaving out the open Dojo", async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust("learner"), go(), python("tutor")]);
+      await switcher("Rust");
+
+      // When
+      await user.hover(badge());
+
+      // Then
+      expect({ badge: badge().textContent, tooltip: (await tooltip()).textContent }).toEqual({
+        badge: "1",
+        tooltip: "1 other Dojo is waiting for you",
+      });
+    });
+  });
+
+  describe("given no other Dojo on the learner's turn", () => {
+    it("should show no badge", async () => {
+      // Given
+      renderAt(RUST, [rust("learner"), go("tutor"), python("tutor")]);
+
+      // When
+      await switcher("Rust");
+
+      // Then
+      expect(within(screen.getByRole("navigation")).queryByRole("status")).toBeNull();
+    });
+  });
+
+  describe("given another Dojo's tutor ends its turn", () => {
+    it("should count it on the badge and mark it in the menu", async () => {
+      // Given
+      const { user, emit } = renderAt(GO, [rust(), go()]);
+      await user.click(await switcher("Go"));
+      const before = {
+        badge: within(screen.getByRole("navigation")).queryByRole("status"),
+        rust: menuState(await menu()).dojos[0]?.turn,
+      };
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+
+      // Then
+      expect({
+        before,
+        badge: (await within(screen.getByRole("navigation")).findByRole("status")).textContent,
+        rust: menuState(await menu()).dojos[0]?.turn,
+      }).toEqual({ before: { badge: null, rust: "tutor" }, badge: "1", rust: "learner" });
+    });
+  });
+
+  describe("given another Dojo's tutor publishes its lesson", () => {
+    it("should show its new phase in the menu", async () => {
+      // Given
+      const { user, emit, setDojos } = renderAt(GO, [
+        new Dojo({ ...rust(), phase: "planning" }),
+        go(),
+      ]);
+      await user.click(await switcher("Go"));
+      const before = menuState(await menu()).dojos[0]?.text;
+      setDojos([rust(), go()]);
+
+      // When
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      await waitFor(() =>
+        expect({
+          before,
+          after: menuState(screen.getByRole("dialog", { name: "Dojos" })).dojos[0]?.text,
+        }).toEqual({
+          before: "Rust · Planning",
+          after: "Rust · Studying",
+        }),
+      );
+    });
+  });
+
+  describe("given another Dojo's list read in flight when its tutor's turn ends", () => {
+    it("should keep the pushed turn over the older list", async () => {
+      // Given
+      const { user, emit, setDojos, holdDojoList } = renderAt(GO, [
+        new Dojo({ ...rust(), phase: "planning" }),
+        go(),
+      ]);
+      await switcher("Go");
+      const release = holdDojoList();
+      setDojos([rust("tutor"), go()]);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+
+      // When
+      await release();
+
+      // Then
+      await user.click(await switcher("Go"));
+      await waitFor(() =>
+        expect({
+          rust: menuState(screen.getByRole("dialog", { name: "Dojos" })).dojos[0],
+          badge: within(screen.getByRole("navigation")).queryByRole("status")?.textContent,
+        }).toEqual({
+          rust: { text: "Rust · Studying", turn: "learner", current: false },
+          badge: "1",
+        }),
+      );
+    });
+  });
+
+  describe("given ⌘N", () => {
+    it("should open the launcher", async () => {
+      // Given
+      const { user, router } = renderAt(GO, [rust(), go()]);
+      await switcher("Go");
+
+      // When
+      await user.keyboard("{Meta>}n{/Meta}");
+
+      // Then
+      await screen.findByText("What do you want to learn?");
+      expect(router.state.location.pathname).toBe("/");
+    });
+  });
+
+  describe("given New Dojo picked in the menu", () => {
+    it("should open the launcher", async () => {
+      // Given
+      const { user, router } = renderAt(GO, [rust(), go()]);
+      await user.click(await switcher("Go"));
+
+      // When
+      await user.click(within(await menu()).getByRole("button", { name: /New Dojo/ }));
+
+      // Then
+      await screen.findByText("What do you want to learn?");
+      expect(router.state.location.pathname).toBe("/");
+    });
+  });
+
+  describe("given Settings picked in the menu", () => {
+    it("should close the menu and open the Settings panel", async () => {
+      // Given
+      const { user } = renderAt(GO, [rust(), go()]);
+      await user.click(await switcher("Go"));
+
+      // When
+      await user.click(within(await menu()).getByRole("button", { name: /Settings/ }));
+
+      // Then
+      await screen.findByRole("region", { name: "Claude" });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dojos" })).toBeNull());
+    });
+  });
+});
+
+function renderAt(dojoId: DojoId, dojos: ReadonlyArray<Dojo>) {
+  const runtime = ManagedRuntime.make(
+    Layer.mergeAll(
+      InMemoryConnectionRepository.layer,
+      InMemoryDojoRepository.layer,
+      InMemorySessionRepository.layer,
+      InMemoryServerEventRepository.layer,
+      InMemoryFilesRepository.layer,
+      InMemoryLessonRepository.layer,
+      InMemoryExternalLinkRepository.layer,
+    ),
+  );
+  runtime.runSync(
+    Effect.all([
+      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+        Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+      ),
+      InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos)),
+      InMemorySessionRepository.InMemorySessionStore.use((store) =>
+        Ref.set(
+          store.transcripts,
+          new Map(
+            dojos.map((dojo) => [
+              dojo.id,
+              new Transcript({ seq: Seq.make(2), turn: dojo.turn, items: [], queued: [] }),
+            ]),
+          ),
+        ),
+      ),
+    ]),
+  );
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [`/dojos/${dojoId}/`] }),
+    trailingSlash: "always",
+    context: { runtime, queryClient },
+  });
+  const user = userEvent.setup();
+  render(<RouterProvider router={router} />);
+  const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore);
+  return {
+    user,
+    router,
+    emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
+    // Main lists the Dojos as they are now; the page learns of it only from a pushed event.
+    setDojos: (next: ReadonlyArray<Dojo>) =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, next)),
+      ),
+    // Holds every list asked from now on, each answering with the Dojos as they were when asked,
+    // until the returned release.
+    holdDojoList: () => {
+      const gate = runtime.runSync(Deferred.make<void>());
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.listGate, gate)),
+      );
+      return () =>
+        act(async () => {
+          runtime.runSync(
+            Effect.all([
+              InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+                Ref.set(store.listGate, null),
+              ),
+              Deferred.succeed(gate, undefined),
+            ]),
+          );
+          await nextTick();
+        });
+    },
+  };
+}
+
+// The switcher is the sidebar's button named after the open Dojo.
+async function switcher(name: string) {
+  return within(await screen.findByRole("navigation")).findByRole("button", {
+    name: new RegExp(`^${name}\\b`),
+  });
+}
+
+function menu() {
+  return screen.findByRole("dialog", { name: "Dojos" });
+}
+
+function badge() {
+  return within(screen.getByRole("navigation")).getByRole("status");
+}
+
+// Base UI gives a tooltip no role, so it is found by the slot its content carries.
+function tooltip() {
+  return waitFor(() => {
+    const content = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]');
+    expect(content).not.toBeNull();
+    return content as HTMLElement;
+  });
+}
+
+// Each Dojo row as its name and phase, the turn its marker shows and whether it is the open one;
+// then the Archived group and the actions, each read as the words the eye sees.
+function menuState(menu: HTMLElement) {
+  const [active] = within(menu).getAllByRole("list");
+  const archived = within(menu).getByRole("button", { name: /Archived/ });
+  return {
+    dojos: within(active as HTMLElement)
+      .getAllByRole("link")
+      .map((row) => ({
+        text: [...row.children]
+          .filter((part) => part.getAttribute("aria-hidden") !== "true")
+          .map((part) => part.textContent)
+          .join(" · "),
+        turn: row.querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn ?? null,
+        current: row.getAttribute("aria-current") === "page",
+      })),
+    archived: {
+      text: words(archived),
+      expanded: archived.getAttribute("aria-expanded") === "true",
+    },
+    actions: within(menu)
+      .getAllByRole("button")
+      .filter((button) => button !== archived)
+      .map(words),
+  };
+}
+
+function words(element: HTMLElement) {
+  return [...element.childNodes]
+    .map((node) => node.textContent ?? "")
+    .filter((text) => text !== "")
+    .join(" ");
+}
+
+function nextTick() {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}

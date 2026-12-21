@@ -12,6 +12,7 @@ export function create(overrides: Partial<ConstructorParameters<typeof Dojo>[0]>
     effort: Option.none(),
     missionSaved: false,
     proposal: Option.none(),
+    archived: false,
     ...overrides,
   });
 }

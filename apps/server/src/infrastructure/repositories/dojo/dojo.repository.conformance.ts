@@ -111,6 +111,23 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
       );
     });
 
+    describe("given an archived Dojo", () => {
+      it.effect("should get it back archived", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const archived = DojoMother.create({ id: RUST, archived: true });
+          yield* dojos.save(archived);
+
+          // When
+          const found = yield* dojos.get(RUST);
+
+          // Then
+          expect(found).toEqual(Option.some(archived));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
     describe("given a Dojo saved with a proposal", () => {
       it.effect("should get the proposal back, with and without a warm-up", () =>
         Effect.gen(function* () {

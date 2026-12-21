@@ -94,7 +94,8 @@ const DojoFile = Schema.fromJsonString(
     ),
     model: Schema.NullOr(ModelId),
     effort: Schema.NullOr(Effort),
-    archived: Schema.Boolean,
+    // Only "archived": true archives: a dojo.json without the field is active.
+    archived: Schema.optionalKey(Schema.Boolean),
     // Added within version 1, so a dojo.json written before it reads as not saved yet.
     missionSaved: Schema.optionalKey(Schema.Boolean),
   }),
@@ -123,6 +124,7 @@ function toDojo(id: DojoId, file: DojoFile): Dojo {
     model: Option.fromNullOr(file.model),
     effort: Option.fromNullOr(file.effort),
     missionSaved: file.missionSaved ?? false,
+    archived: file.archived ?? false,
     proposal: Option.map(
       Option.fromNullOr(file.proposal),
       (proposal) => new LessonProposal({ ...proposal, warmup: Option.fromNullOr(proposal.warmup) }),
@@ -152,7 +154,7 @@ function toFile(dojo: Dojo): DojoFile {
     ),
     model: Option.getOrNull(dojo.model),
     effort: Option.getOrNull(dojo.effort),
-    archived: false,
+    archived: dojo.archived,
     missionSaved: dojo.missionSaved,
   };
 }

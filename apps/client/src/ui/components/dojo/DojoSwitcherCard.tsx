@@ -1,28 +1,101 @@
+import { Popover, PopoverContent, PopoverTrigger } from "@dojo/ui/components/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
+import { useNavigate } from "@tanstack/react-router";
+import { ChevronsUpDownIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
+import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
+import { toggle } from "../../../domain/states/settings-panel.state";
 import { PHASE_NAMES } from "./DojoStatus";
+import { DojoSwitcherMenu } from "./DojoSwitcherMenu";
 import { Monogram } from "./Monogram";
+import { SwitcherBadge } from "./SwitcherBadge";
 import { TurnMarker } from "./TurnMarker";
 
-export type DojoSwitcherCardProps = { dojo: Dojo };
+export type DojoSwitcherCardProps = {
+  dojo: Dojo;
+  /** What a menu row shows in place of its phase while hovered. */
+  rowAction?: ((dojo: Dojo) => ReactNode) | undefined;
+};
 
-/** The open Dojo at the head of the sidebar; plan 09 turns it into the switcher's menu button. */
-export function DojoSwitcherCard({ dojo }: DojoSwitcherCardProps) {
+/** The open Dojo at the head of the sidebar, which opens the menu to switch to another. */
+export function DojoSwitcherCard({ dojo, rowAction }: DojoSwitcherCardProps) {
+  const [open, setOpen] = useState(false);
+  const { data: dojos = [] } = useDojos();
+  const navigate = useNavigate();
+  const setSettingsPanel = useSetSettingsPanel();
+  const newDojo = () => {
+    setOpen(false);
+    void navigate({ to: "/" });
+  };
+  useNewDojoShortcut();
+  const waiting = dojos.filter(
+    (other) => other.id !== dojo.id && !other.archived && other.turn === "learner",
+  ).length;
   return (
-    <div className="px-3 pb-4">
-      <div className="flex w-full items-center gap-3 rounded-xl bg-card px-2 py-2.5 shadow-[0_0_0_1px_var(--sidebar-border),0_1px_2px_rgb(0_0_0/0.04)]">
-        <Monogram id={dojo.id} name={dojo.name} />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 block text-sm leading-[1.3] font-semibold">
-            {dojo.name}
-          </span>
-          <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <TurnMarker turn={dojo.turn} />
-            <span className="truncate">
-              {PHASE_NAMES[dojo.phase]}, {dojo.turn === "tutor" ? "tutor is working" : "your turn"}
+    // The top padding keeps the badge inside the sidebar's scroll area, which clips it.
+    <div className="relative px-3 pt-2 pb-4">
+      <Popover open={open} onOpenChange={setOpen}>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <PopoverTrigger className="flex w-full items-center gap-3 rounded-xl bg-card px-2 py-2.5 text-left shadow-[0_0_0_1px_var(--sidebar-border),0_1px_2px_rgb(0_0_0/0.04)] hover:bg-[color-mix(in_srgb,var(--sidebar-accent)_45%,var(--card))] aria-expanded:bg-[color-mix(in_srgb,var(--sidebar-accent)_45%,var(--card))]" />
+            }
+          >
+            <Monogram id={dojo.id} name={dojo.name} />
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 block text-sm leading-[1.3] font-semibold">
+                {dojo.name}
+              </span>
+              <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <TurnMarker turn={dojo.turn} />
+                <span className="truncate">
+                  {PHASE_NAMES[dojo.phase]},{" "}
+                  {dojo.turn === "tutor" ? "tutor is working" : "your turn"}
+                </span>
+              </span>
             </span>
-          </span>
-        </span>
-      </div>
+            <ChevronsUpDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Switch Dojo</TooltipContent>
+        </Tooltip>
+        <PopoverContent
+          aria-label="Dojos"
+          side="bottom"
+          align="start"
+          className="w-[300px] gap-0 rounded-xl p-1.5"
+        >
+          <DojoSwitcherMenu
+            dojos={dojos}
+            current={dojo.id}
+            rowAction={rowAction}
+            onPick={() => setOpen(false)}
+            onNewDojo={newDojo}
+            onSettings={() => {
+              setOpen(false);
+              setSettingsPanel(toggle);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <SwitcherBadge waiting={waiting} />
     </div>
   );
+}
+
+// No app menu item owns ⌘N, so the renderer sees the key. The launcher unmounts the sidebar, and
+// the menu with it.
+function useNewDojoShortcut() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "KeyN" || !event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.shiftKey) return;
+      event.preventDefault();
+      if (!event.repeat) void navigate({ to: "/" });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
 }

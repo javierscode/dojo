@@ -38,5 +38,6 @@ export function toDojoDto({ dojo, phase, turn, name, missionSaved }: ListedDojo)
     model: Option.getOrNull(dojo.model),
     effort: Option.getOrNull(dojo.effort),
     missionSaved,
+    archived: dojo.archived,
   };
 }

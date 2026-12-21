@@ -107,6 +107,49 @@ describe("FsDojoRepository", () => {
     );
   });
 
+  describe("given a dojo.json with no archived field", () => {
+    it.effect("should read the Dojo as active", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        yield* writeDojoFile(folder, RUST, {
+          version: 1,
+          topic: "Rust para firmware",
+          createdAt: "2026-12-20T12:00:00.000Z",
+          liveSession: null,
+          proposal: null,
+          model: null,
+          effort: null,
+          missionSaved: false,
+        });
+        const dojos = yield* DojoRepository.pipe(Effect.provide(layerIn(folder)));
+
+        // When
+        const found = yield* dojos.get(RUST);
+
+        // Then
+        expect(found).toEqual(Option.some(DojoMother.create({ id: RUST, archived: false })));
+      }),
+    );
+  });
+
+  describe("given an archived Dojo", () => {
+    it.effect("should write archived as true", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojos = yield* DojoRepository.pipe(Effect.provide(layerIn(folder)));
+
+        // When
+        yield* dojos.save(DojoMother.create({ id: RUST, archived: true }));
+
+        // Then
+        const file = yield* readJson(join(folder, "dojos", RUST, ".dojo", "dojo.json"));
+        expect(file).toEqual(expect.objectContaining({ version: 1, archived: true }));
+      }),
+    );
+  });
+
   describe("given a Dojo with a model and Default effort", () => {
     it.effect("should write the model, and null for the effort", () =>
       Effect.gen(function* () {
