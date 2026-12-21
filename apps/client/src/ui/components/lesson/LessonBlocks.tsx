@@ -9,10 +9,12 @@ export type LessonBlocksProps = {
   blocks: ReadonlyArray<LessonBlock>;
   /** Each block lands as the tutor writes it, as a part of the draft. */
   drafting?: boolean;
+  /** Picks a quiz's option, from 0; without it, no quiz can be answered. */
+  onPick?: ((blockId: string, option: number) => void) | undefined;
 };
 
 /** A lesson's blocks in order, the practice ones numbered. */
-export function LessonBlocks({ blocks, drafting = false }: LessonBlocksProps) {
+export function LessonBlocks({ blocks, drafting = false, onPick }: LessonBlocksProps) {
   const numbers = practiceNumbers(blocks);
   // A lesson's blocks keep their order while it is open, so their place is their identity.
   return blocks.map((block, index) =>
@@ -25,19 +27,33 @@ export function LessonBlocks({ blocks, drafting = false }: LessonBlocksProps) {
         <Block block={block} number={numbers[index] ?? null} />
       </div>
     ) : (
-      <Block key={index} block={block} number={numbers[index] ?? null} />
+      <Block key={index} block={block} number={numbers[index] ?? null} onPick={onPick} />
     ),
   );
 }
 
-function Block({ block, number }: { block: LessonBlock; number: number | null }) {
+function Block({
+  block,
+  number,
+  onPick,
+}: {
+  block: LessonBlock;
+  number: number | null;
+  onPick?: ((blockId: string, option: number) => void) | undefined;
+}) {
   switch (block._tag) {
     case "Prose":
       return <ProseBlock block={block} />;
     case "Code":
       return <CodeBlock block={block} />;
     case "Quiz":
-      return <QuizBlock block={block} number={number ?? 0} />;
+      return (
+        <QuizBlock
+          block={block}
+          number={number ?? 0}
+          onPick={onPick === undefined ? undefined : (option) => onPick(block.id, option)}
+        />
+      );
     case "Freeform":
       return <FreeformBlock block={block} number={number ?? 0} />;
     case "Custom":

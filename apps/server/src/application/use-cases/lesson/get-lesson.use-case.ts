@@ -19,8 +19,13 @@ export type LessonReading = {
   readonly progress: LessonProgress;
 };
 
-/** A published lesson's file, read against the rules it was published under, with its progress. */
-export const getLesson = Effect.fn("getLesson")(function* (request: GetLessonRequest) {
+/**
+ * A published lesson's file, read against the rules it was published under, with its progress:
+ * where every use case on a published lesson starts.
+ */
+export const readPublishedLesson = Effect.fn("readPublishedLesson")(function* (
+  request: GetLessonRequest,
+) {
   const dojos = yield* DojoRepository;
   if (Option.isNone(yield* dojos.get(request.dojoId))) return yield* new DojoNotFoundException();
   const progress = yield* (yield* LessonProgressRepository).get(request.dojoId, request.number);
@@ -44,3 +49,8 @@ export const getLesson = Effect.fn("getLesson")(function* (request: GetLessonReq
     progress: progress.value,
   } satisfies LessonReading;
 });
+
+/** A published lesson with its progress, for the learner to read and answer. */
+export const getLesson = Effect.fn("getLesson")((request: GetLessonRequest) =>
+  readPublishedLesson(request),
+);

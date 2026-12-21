@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { dirname, join } from "node:path";
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema } from "effect";
-import { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
+import { LessonProgress, QuizAttempts } from "../../../domain/entities/lesson-progress.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
@@ -44,7 +44,7 @@ const ProgressFile = Schema.fromJsonString(
     finished: Schema.Boolean,
     answers: Schema.Record(Schema.String, Schema.Unknown),
     uiState: Schema.Record(Schema.String, Schema.Unknown),
-    quizHistory: Schema.Record(Schema.String, Schema.Unknown),
+    quizHistory: Schema.Record(Schema.String, QuizAttempts),
     feedback: Schema.NullOr(Schema.Unknown),
   }),
   { space: 2 },

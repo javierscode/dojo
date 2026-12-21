@@ -64,6 +64,6 @@ function toLessonDto({ number, lesson, progress }: LessonReading): Api.LessonDto
     duration: frontmatter.duration,
     primarySource: { title: frontmatter.primarySource.title, url: frontmatter.primarySource.url },
     finished: progress.finished,
-    blocks: lesson.blocks.map(blockView),
+    blocks: lesson.blocks.map((block) => blockView(block, progress)),
   };
 }

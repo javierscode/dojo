@@ -11,13 +11,26 @@ export const CodeBlock = Schema.TaggedStruct("Code", {
 });
 export type CodeBlock = typeof CodeBlock.Type;
 
-/** Its options carry only their text until the quiz is answered. */
+/** A finished quiz's answer: the correct option, each option's explanation and the general one. */
+export const QuizReveal = Schema.Struct({
+  correctOption: Schema.Int,
+  explanations: Schema.Array(Schema.Struct({ option: Schema.Int, text: Schema.String })),
+  explanation: Schema.NullOr(Schema.String),
+});
+export type QuizReveal = typeof QuizReveal.Type;
+
+/**
+ * Its options carry only their text, and `reveal` stays null, until the learner is right or out
+ * of attempts. `picks` are the options chosen, from 0, in order.
+ */
 export const QuizBlock = Schema.TaggedStruct("Quiz", {
   id: Schema.String,
   warmup: Schema.Boolean,
   question: Schema.String,
   attempts: Schema.Int,
   options: Schema.Array(Schema.Struct({ text: Schema.String })),
+  picks: Schema.Array(Schema.Int),
+  reveal: Schema.NullOr(QuizReveal),
 });
 export type QuizBlock = typeof QuizBlock.Type;
 

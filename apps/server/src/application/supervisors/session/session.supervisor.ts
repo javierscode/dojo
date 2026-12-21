@@ -836,7 +836,7 @@ function draftView(id: DojoId, draft: Draft): Option.Option<Api.DraftUpdatedDto>
     dojoId: id,
     number: draft.lesson.number,
     title: frontmatter.title,
-    blocks: parsed.blocks.map(blockView),
+    blocks: parsed.blocks.map((block) => blockView(block, null)),
   }));
 }
 

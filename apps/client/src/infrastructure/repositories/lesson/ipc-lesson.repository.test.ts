@@ -29,8 +29,9 @@ describe("IpcLessonRepository", () => {
   });
 });
 
-// Main's side of the channels, answering with the API's DTOs.
+// Main's side of the channels, answering with the API's DTOs and keeping each pick.
 function stubMain(main: MainState): Invoke {
+  let published = main.published ?? new Map<DojoId, ReadonlyArray<Api.LessonDto>>();
   return async (channel, body) => {
     switch (channel) {
       case "lesson.list": {
@@ -40,12 +41,50 @@ function stubMain(main: MainState): Invoke {
       }
       case "lesson.get": {
         const { dojoId, number } = body as Api.GetLessonRequestDto;
-        const lesson: Api.LessonDto | undefined = main.published
-          ?.get(dojoId)
+        const lesson: Api.LessonDto | undefined = published
+          .get(dojoId)
           ?.find((candidate) => candidate.number === number);
         return lesson === undefined
           ? { status: 404, body: { _tag: "LessonNotFound" } satisfies Api.LessonNotFoundErrorDto }
           : { status: 200, body: lesson };
+      }
+      case "lesson.answerQuiz": {
+        const { dojoId, number, blockId, option } = body as Api.AnswerQuizRequestDto;
+        const lessons = published.get(dojoId) ?? [];
+        const lesson = lessons.find((candidate) => candidate.number === number);
+        const quiz = lesson?.blocks.find((block) => block._tag === "Quiz" && block.id === blockId);
+        const key = main.quizKeys?.get(dojoId)?.get(blockId);
+        if (lesson === undefined || quiz?._tag !== "Quiz" || key === undefined)
+          return {
+            status: 400,
+            body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          };
+        if (quiz.picks.includes(option))
+          return {
+            status: 409,
+            body: { _tag: "OptionAlreadyPicked" } satisfies Api.OptionAlreadyPickedErrorDto,
+          };
+        const picks = [...quiz.picks, option];
+        const wrong = picks.filter((pick) => pick !== key.correctOption).length;
+        const over = option === key.correctOption || wrong === quiz.attempts;
+        const answered = { ...quiz, picks, reveal: over ? key : null };
+        published = new Map(published).set(
+          dojoId,
+          lessons.map((candidate) =>
+            candidate === lesson
+              ? {
+                  ...lesson,
+                  blocks: lesson.blocks.map((block) => (block === quiz ? answered : block)),
+                }
+              : candidate,
+          ),
+        );
+        const result: Api.QuizResultDto = {
+          correct: option === key.correctOption,
+          attemptsLeft: quiz.attempts - wrong,
+          reveal: answered.reveal,
+        };
+        return { status: 200, body: result };
       }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };

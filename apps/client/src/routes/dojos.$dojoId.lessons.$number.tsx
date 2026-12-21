@@ -31,7 +31,8 @@ function LessonPage() {
     );
   if (lessons === undefined) return null;
   // The draft stays until the published lesson has loaded, so publishing never flashes back.
-  if (published && lesson !== undefined) return <LessonArticle lesson={lesson} />;
+  if (published && lesson !== undefined && dojoId !== null)
+    return <LessonArticle dojoId={dojoId} lesson={lesson} />;
   // main parses the file on every read, so an edit after publishing can break it.
   if (published && isError)
     return (

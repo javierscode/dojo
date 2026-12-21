@@ -3,6 +3,7 @@ import { DojoId, LessonNumber, Seq, WebUrl } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -10,7 +11,7 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
-import type { Lesson } from "../domain/entities/lesson.entity";
+import type { Lesson, QuizBlock, QuizReveal } from "../domain/entities/lesson.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
@@ -74,6 +75,8 @@ const LESSON: Lesson = {
         { text: "Copies it, so both stay valid" },
         { text: "Borrows it until b drops" },
       ],
+      picks: [],
+      reveal: null,
     },
     { _tag: "Code", language: "rust", code: 'fn main() { let s = String::from("hi"); }' },
     {
@@ -103,7 +106,54 @@ const DRAFT_QUIZ: Api.LessonBlockDto = {
   question: "What does `let b = a;` do?",
   attempts: 1,
   options: [{ text: "Moves a" }, { text: "Copies a" }],
+  picks: [],
+  reveal: null,
 };
+
+const MOVES: QuizBlock = {
+  _tag: "Quiz",
+  id: "w1",
+  warmup: false,
+  question: "What does `let b = a;` do to a `String` named `a`?",
+  attempts: 2,
+  options: [
+    { text: "Moves it, so a is invalid" },
+    { text: "Copies it, so both stay valid" },
+    { text: "Borrows it until b drops" },
+  ],
+  picks: [],
+  reveal: null,
+};
+
+const MOVES_KEY: QuizReveal = {
+  correctOption: 0,
+  explanations: [
+    { option: 0, text: "String is not Copy, so the value moves." },
+    { option: 1, text: "Only Copy types are copied." },
+  ],
+  explanation: "Assignment moves unless the type is Copy.",
+};
+
+const COPIES: QuizBlock = {
+  _tag: "Quiz",
+  id: "w2",
+  warmup: false,
+  question: "Does `let n = m;` move an `i32`?",
+  attempts: 1,
+  options: [{ text: "No, it copies it" }, { text: "Yes, it moves it" }],
+  picks: [],
+  reveal: null,
+};
+
+const COPIES_KEY: QuizReveal = {
+  correctOption: 0,
+  explanations: [{ option: 0, text: "i32 is Copy." }],
+  explanation: null,
+};
+
+function quizLesson(...quizzes: ReadonlyArray<QuizBlock>): Lesson {
+  return { ...LESSON, blocks: [LESSON.blocks[0] as Api.LessonBlockDto, ...quizzes] };
+}
 
 function draftOf(blocks: ReadonlyArray<Api.LessonBlockDto>): Api.DojoEventDto {
   return {
@@ -117,7 +167,7 @@ function draftOf(blocks: ReadonlyArray<Api.LessonBlockDto>): Api.DojoEventDto {
 
 describe("LessonPage", () => {
   describe("given lesson 1 published", () => {
-    it("should render each of its blocks, the practice ones numbered and read-only", async () => {
+    it("should render each of its blocks, the practice ones numbered, the quiz answerable", async () => {
       // Given
       renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
 
@@ -157,11 +207,11 @@ describe("LessonPage", () => {
         panels: [
           {
             number: "01",
-            head: "Quiz1 attempt",
+            head: "Quiz1 try left",
             options: [
-              { text: "1Moves it, so a is invalid", disabled: true },
-              { text: "2Copies it, so both stay valid", disabled: true },
-              { text: "3Borrows it until b drops", disabled: true },
+              { text: "1Moves it, so a is invalid", disabled: false },
+              { text: "2Copies it, so both stay valid", disabled: false },
+              { text: "3Borrows it until b drops", disabled: false },
             ],
           },
           { number: "02", head: "Recall in codeRust", options: [] },
@@ -192,6 +242,220 @@ describe("LessonPage", () => {
         await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" }),
       ).toBeDefined();
       expect(screen.queryByText(UNREADABLE)).toBeNull();
+    });
+  });
+
+  describe("given a published quiz with two attempts", () => {
+    it("should show the tries left", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(quizLesson(MOVES)));
+
+      // When
+      const quiz = await findQuiz(0);
+
+      // Then
+      expect(quizState(quiz)).toEqual({
+        head: "Quiz2 tries left",
+        options: [
+          { text: "1Moves it, so a is invalid", state: "idle", mark: null, disabled: false },
+          { text: "2Copies it, so both stay valid", state: "idle", mark: null, disabled: false },
+          { text: "3Borrows it until b drops", state: "idle", mark: null, disabled: false },
+        ],
+        why: [],
+      });
+    });
+
+    it("should mark a wrong pick, explaining nothing, with one try left", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(quizLesson(MOVES)));
+      const quiz = await findQuiz(0);
+
+      // When
+      await user.click(within(quiz).getByRole("button", { name: /Copies it/ }));
+
+      // Then
+      await waitFor(() =>
+        expect(quizState(quiz)).toEqual({
+          head: "Quiz1 try left",
+          options: [
+            { text: "1Moves it, so a is invalid", state: "idle", mark: null, disabled: false },
+            {
+              text: "2Copies it, so both stay valid",
+              state: "spent",
+              mark: "Wrong",
+              disabled: true,
+            },
+            { text: "3Borrows it until b drops", state: "idle", mark: null, disabled: false },
+          ],
+          why: [],
+        }),
+      );
+    });
+
+    it("should reveal the answer once the learner gets it on the second try", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(quizLesson(MOVES)));
+      const quiz = await findQuiz(0);
+      await user.click(within(quiz).getByRole("button", { name: /Copies it/ }));
+      await within(quiz).findByText("1 try left");
+
+      // When
+      await user.click(within(quiz).getByRole("button", { name: /Moves it/ }));
+
+      // Then
+      await waitFor(() =>
+        expect(quizState(quiz)).toEqual({
+          head: "QuizGot it on try 2",
+          options: [
+            {
+              text: "1Moves it, so a is invalidWhy: String is not Copy, so the value moves.",
+              state: "correct",
+              mark: "Correct",
+              disabled: true,
+            },
+            {
+              text: "2Copies it, so both stay validWhy not: Only Copy types are copied.",
+              state: "wrong",
+              mark: "Wrong",
+              disabled: true,
+            },
+            { text: "3Borrows it until b drops", state: "idle", mark: null, disabled: true },
+          ],
+          why: [
+            "Why: String is not Copy, so the value moves.",
+            "Why not: Only Copy types are copied.",
+          ],
+        }),
+      );
+      expect(within(quiz).getByText("Assignment moves unless the type is Copy.")).toBeDefined();
+    });
+  });
+
+  describe("given a published quiz the learner missed", () => {
+    it("should show it as it was left", async () => {
+      // Given
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [1, 2], reveal: MOVES_KEY })),
+      );
+
+      // When
+      const quiz = await findQuiz(0);
+
+      // Then
+      expect(quizState(quiz)).toEqual({
+        head: "QuizMissed",
+        options: [
+          {
+            text: "1Moves it, so a is invalidWhy: String is not Copy, so the value moves.",
+            state: "correct",
+            mark: "Correct",
+            disabled: true,
+          },
+          {
+            text: "2Copies it, so both stay validWhy not: Only Copy types are copied.",
+            state: "wrong",
+            mark: "Wrong",
+            disabled: true,
+          },
+          { text: "3Borrows it until b drops", state: "wrong", mark: "Wrong", disabled: true },
+        ],
+        why: [
+          "Why: String is not Copy, so the value moves.",
+          "Why not: Only Copy types are copied.",
+        ],
+      });
+    });
+  });
+
+  describe("given a published quiz got on the first try", () => {
+    it("should say the learner got it", async () => {
+      // Given
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY })),
+      );
+
+      // When
+      const quiz = await findQuiz(0);
+
+      // Then
+      expect(quizState(quiz).head).toEqual("QuizGot it");
+    });
+  });
+
+  describe("given a quiz got and an untouched one after it", () => {
+    it("should pick an option of the untouched quiz with its number key", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      const second = await findQuiz(1);
+      await user.click(screen.getByRole("heading", { level: 1 }));
+
+      // When
+      await user.keyboard("1");
+
+      // Then
+      await waitFor(() => expect(quizState(second).head).toEqual("QuizGot it"));
+    });
+
+    it("should ignore a number key beyond the options", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { picks } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      await findQuiz(1);
+      await user.click(screen.getByRole("heading", { level: 1 }));
+
+      // When
+      await user.keyboard("3");
+
+      // Then
+      await settle();
+      expect(picks()).toEqual({ w1: [0], w2: [] });
+    });
+
+    it("should ignore a number key typed in a text field", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { picks } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      await findQuiz(1);
+      await user.click(await screen.findByRole("textbox", { name: "Message your tutor" }));
+
+      // When
+      await user.keyboard("1");
+
+      // Then
+      await settle();
+      expect(picks()).toEqual({ w1: [0], w2: [] });
+    });
+
+    it("should ignore a number key held with ⌘", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { picks } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      await findQuiz(1);
+      await user.click(screen.getByRole("heading", { level: 1 }));
+
+      // When
+      await user.keyboard("{Meta>}1{/Meta}");
+
+      // Then
+      await settle();
+      expect(picks()).toEqual({ w1: [0], w2: [] });
     });
   });
 
@@ -441,6 +705,45 @@ describe("LessonPage", () => {
   });
 });
 
+function answerable(lesson: Lesson) {
+  return {
+    lessons: [PUBLISHED],
+    published: [lesson],
+    quizKeys: new Map([
+      ["w1", MOVES_KEY],
+      ["w2", COPIES_KEY],
+    ]),
+  };
+}
+
+async function findQuiz(index: number) {
+  await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" });
+  const quizzes = screen
+    .getAllByRole("region")
+    .filter((panel) => panel.getAttribute("data-slot") === "practice-panel");
+  return quizzes[index] as HTMLElement;
+}
+
+function quizState(quiz: HTMLElement) {
+  return {
+    head: quiz.querySelector('[data-slot="practice-panel-head"]')?.textContent,
+    options: within(quiz)
+      .getAllByRole("button")
+      .map((option) => ({
+        text: option.textContent,
+        state: option.getAttribute("data-state"),
+        mark: within(option).queryByRole("img")?.getAttribute("aria-label") ?? null,
+        disabled: (option as HTMLButtonElement).disabled,
+      })),
+    why: [...quiz.querySelectorAll('[data-slot="quiz-why"]')].map((why) => why.textContent),
+  };
+}
+
+// Lets a pick that shouldn't happen have its chance to reach the fake.
+function settle() {
+  return act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
 function readingOrder() {
   const main = screen.getByRole("main");
   return [...main.querySelectorAll("h1, h2, h3, p, li")].map((node) => node.textContent);
@@ -455,7 +758,11 @@ function codeOf(block: HTMLElement) {
 
 function renderAt(
   path: string,
-  main: { lessons: ReadonlyArray<LessonSummary>; published?: ReadonlyArray<Lesson> },
+  main: {
+    lessons: ReadonlyArray<LessonSummary>;
+    published?: ReadonlyArray<Lesson>;
+    quizKeys?: ReadonlyMap<string, QuizReveal>;
+  },
 ) {
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
@@ -514,6 +821,21 @@ function renderAt(
   );
   setLessons(main.lessons);
   setPublished(main.published ?? []);
+  runtime.runSync(
+    InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
+      Ref.set(store.quizKeys, new Map([[RUST, main.quizKeys ?? new Map()]])),
+    ),
+  );
+  const picks = () =>
+    Object.fromEntries(
+      (
+        runtime
+          .runSync(
+            InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.published)),
+          )
+          .get(RUST)?.[0]?.blocks ?? []
+      ).flatMap((block) => (block._tag === "Quiz" ? [[block.id, block.picks]] : [])),
+    );
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -526,6 +848,7 @@ function renderAt(
     setLessons,
     setPublished,
     setPhase,
+    picks,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
   };
 }

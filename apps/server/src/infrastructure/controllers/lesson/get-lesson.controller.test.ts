@@ -50,6 +50,8 @@ describe("getLessonController", () => {
                   { text: "Copies it, so both stay valid" },
                   { text: "Borrows it until `b` drops" },
                 ],
+                picks: [],
+                reveal: null,
               },
               { _tag: "Code", language: "rust", code: 'fn main() { let s = String::from("hi"); }' },
               {
@@ -63,6 +65,85 @@ describe("getLessonController", () => {
               { _tag: "Custom", id: "order", answer: true },
             ],
           },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a lesson with one quiz got and one untouched", () => {
+    it.effect("should reveal only the quiz got, with its picks", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [
+            LessonFileMother.create({
+              text: LessonFileMother.EXAMPLE.replace("attempts: 1", "attempts: 2").replace(
+                "```rust",
+                [
+                  "```quiz id=w2",
+                  "question: Does `let n = m;` move an `i32`?",
+                  "explanation: Integers are Copy.",
+                  "options:",
+                  "  - text: No, it copies it",
+                  "    correct: true",
+                  "    explanation: i32 is Copy.",
+                  "  - text: Yes, it moves it",
+                  "```",
+                  "",
+                  "```rust",
+                ].join("\n"),
+              ),
+            }),
+          ],
+          [
+            LessonProgressMother.create({
+              quizHistory: { w1: { picks: [1, 0], outcome: "got-it" } },
+            }),
+          ],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({
+            blocks: [
+              expect.objectContaining({ _tag: "Prose" }),
+              {
+                _tag: "Quiz",
+                id: "w1",
+                warmup: false,
+                question: "What does `let b = a;` do to a `String` named `a`?",
+                attempts: 2,
+                options: [
+                  { text: "Moves it, so `a` is invalid" },
+                  { text: "Copies it, so both stay valid" },
+                  { text: "Borrows it until `b` drops" },
+                ],
+                picks: [1, 0],
+                reveal: {
+                  correctOption: 0,
+                  explanations: [{ option: 0, text: "String is not Copy, so the value moves." }],
+                  explanation: null,
+                },
+              },
+              {
+                _tag: "Quiz",
+                id: "w2",
+                warmup: false,
+                question: "Does `let n = m;` move an `i32`?",
+                attempts: 1,
+                options: [{ text: "No, it copies it" }, { text: "Yes, it moves it" }],
+                picks: [],
+                reveal: null,
+              },
+              expect.objectContaining({ _tag: "Code" }),
+              expect.objectContaining({ _tag: "Freeform" }),
+              expect.objectContaining({ _tag: "Custom" }),
+            ],
+          }),
         });
       }).pipe(Effect.provide(fakes())),
     );

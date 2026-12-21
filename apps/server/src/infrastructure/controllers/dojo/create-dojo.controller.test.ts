@@ -677,6 +677,8 @@ const DRAFT_QUIZ = {
   question: "What does `let b = a;` do?",
   attempts: 1,
   options: [{ text: "Moves a" }, { text: "Copies a" }],
+  picks: [],
+  reveal: null,
 };
 
 function progress(path: string, content: string): ProviderEvent {

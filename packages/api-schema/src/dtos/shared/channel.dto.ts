@@ -21,6 +21,7 @@ export const Channel = Schema.Literals([
   "files.getReference",
   "lesson.list",
   "lesson.get",
+  "lesson.answerQuiz",
   "app.openExternal",
 ]);
 export type Channel = typeof Channel.Type;

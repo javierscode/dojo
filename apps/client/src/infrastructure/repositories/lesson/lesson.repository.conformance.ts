@@ -2,15 +2,19 @@ import { DojoId, LessonNumber, WebUrl } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson, QuizReveal } from "../../../domain/entities/lesson.entity";
 import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
 import { LessonRepository } from "../../../domain/repositories/lesson.repository";
 
-/** Each Dojo's lessons as main lists them, and its published lessons in full. */
+/**
+ * Each Dojo's lessons as main lists them, its published lessons in full, and what main reveals of
+ * each quiz by block id once it is over.
+ */
 export type MainState = {
   lessons?: ReadonlyMap<DojoId, ReadonlyArray<LessonSummary>>;
   published?: ReadonlyMap<DojoId, ReadonlyArray<Lesson>>;
+  quizKeys?: ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>;
 };
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -45,6 +49,8 @@ const OWNERSHIP: Lesson = {
       question: "What does `let b = a;` do?",
       attempts: 2,
       options: [{ text: "Moves it" }, { text: "Copies it" }],
+      picks: [],
+      reveal: null,
     },
     {
       _tag: "Freeform",
@@ -56,6 +62,17 @@ const OWNERSHIP: Lesson = {
     },
     { _tag: "Custom", id: "order", answer: true },
   ],
+};
+
+const MOVES: QuizReveal = {
+  correctOption: 0,
+  explanations: [{ option: 1, text: "Only Copy types are copied." }],
+  explanation: null,
+};
+
+const ANSWERABLE: MainState = {
+  published: new Map([[RUST, [OWNERSHIP]]]),
+  quizKeys: new Map([[RUST, new Map([["w1", MOVES]])]]),
 };
 
 export const lessonRepositoryConformance = (
@@ -121,5 +138,75 @@ export const lessonRepositoryConformance = (
         }).pipe(Effect.provide(layer({ published: new Map([[RUST, [OWNERSHIP]]]) }))),
       );
     });
+
+    describe("given an untouched quiz with two attempts", () => {
+      it.effect("should correct a wrong pick, revealing nothing, and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const result = yield* lessons.answerQuiz({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "w1",
+            option: 1,
+          });
+
+          // Then
+          expect({ result, quiz: quizOf(yield* lessons.get(RUST, LessonNumber.make(1))) }).toEqual({
+            result: { correct: false, attemptsLeft: 1, reveal: null },
+            quiz: expect.objectContaining({ picks: [1], reveal: null }),
+          });
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+
+      it.effect("should correct a right pick, revealing the answer, and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const result = yield* lessons.answerQuiz({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "w1",
+            option: 0,
+          });
+
+          // Then
+          expect({ result, quiz: quizOf(yield* lessons.get(RUST, LessonNumber.make(1))) }).toEqual({
+            result: { correct: true, attemptsLeft: 2, reveal: MOVES },
+            quiz: expect.objectContaining({ picks: [0], reveal: MOVES }),
+          });
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
+
+    describe("given a quiz whose option was already picked", () => {
+      it.effect("should fail to pick it again", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+          const input = {
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "w1",
+            option: 1,
+          };
+          yield* lessons.answerQuiz(input);
+
+          // When
+          const error = yield* Effect.flip(lessons.answerQuiz(input));
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
   });
 };
+
+function quizOf(lesson: Lesson) {
+  return lesson.blocks.find((block) => block._tag === "Quiz");
+}

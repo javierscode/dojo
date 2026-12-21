@@ -10,6 +10,7 @@ lessonRepositoryConformance((main: MainState) =>
       Effect.all([
         Ref.set(store.lessons, main.lessons ?? new Map()),
         Ref.set(store.published, main.published ?? new Map()),
+        Ref.set(store.quizKeys, main.quizKeys ?? new Map()),
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),

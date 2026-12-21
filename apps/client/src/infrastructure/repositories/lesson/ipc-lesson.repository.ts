@@ -33,6 +33,17 @@ export const layer = (invoke: Invoke) =>
             },
           ),
         ),
+      // A retried pick could land twice, so a failed invoke is not tried again.
+      answerQuiz: (input) =>
+        send(invoke, "lesson.answerQuiz", input satisfies Api.AnswerQuizRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? decode(Api.QuizResultDto, response.body)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );
 

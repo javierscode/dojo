@@ -38,6 +38,19 @@ describe("lessonRoutes", () => {
       // Then
       expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
     });
+
+    it("should reach answerQuizController on lesson.answerQuiz", async () => {
+      // Given
+      const { registry, runtime } = await setUp();
+
+      // When
+      const response = await registry
+        .invoke("lesson.answerQuiz", { dojoId: RUST, number: 1, blockId: "w1", option: 0 })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
+    });
   });
 });
 
