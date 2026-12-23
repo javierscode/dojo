@@ -103,7 +103,7 @@ describe("getLessonController", () => {
           ],
           [
             LessonProgressMother.create({
-              quizHistory: { w1: { picks: [1, 0], outcome: "got-it" } },
+              quizHistory: { w1: { picks: [1, 0] } },
             }),
           ],
         );
@@ -149,6 +149,37 @@ describe("getLessonController", () => {
               expect.objectContaining({ _tag: "Freeform" }),
               expect.objectContaining({ _tag: "Custom" }),
             ],
+          }),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a wrong pick on a quiz republished with one attempt", () => {
+    it.effect("should reveal the quiz, as it is missed", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [LessonFileMother.create()],
+          [LessonProgressMother.create({ quizHistory: { w1: { picks: [1] } } })],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: expect.objectContaining({
+            blocks: expect.arrayContaining([
+              expect.objectContaining({
+                _tag: "Quiz",
+                id: "w1",
+                attempts: 1,
+                picks: [1],
+                reveal: expect.objectContaining({ correctOption: 0 }),
+              }),
+            ]),
           }),
         });
       }).pipe(Effect.provide(fakes())),

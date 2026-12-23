@@ -13,18 +13,19 @@ Reloading the lesson shows each quiz as it was left.
 
 Tested through the `answerQuiz` and `getLesson` controllers with fakes (`in-memory-lesson-file`, `in-memory-lesson-progress`), `lesson-progress.entity.test.ts`, and page tests of `/dojos/$dojoId/lessons/$number`.
 
-- [ ] A wrong pick with tries left reveals nothing. Example: for quiz `w1` with `attempts: 2` and option 0 correct, `answerQuizController({ dojoId, number: 1, blockId: "w1", option: 1 })` gives `{ status: 200, body: { correct: false, attemptsLeft: 1, reveal: null } }`, and the progress holds `quizHistory.w1 = { picks: [1], outcome: null }`.
-- [ ] A right pick reveals the answer. Example: then `option: 0` gives `{ status: 200, body: { correct: true, attemptsLeft: 1, reveal: { correctOption: 0, explanations: [{ option: 0, text: "String is not Copy, so the value moves." }, …] } } }`, and `quizHistory.w1 = { picks: [1, 0], outcome: "got-it" }`.
-- [ ] Running out of tries reveals the answer. Example: with `attempts: 1`, `option: 2` gives `correct: false`, `attemptsLeft: 0` and a `reveal`, and `outcome: "missed"`.
+- [ ] A wrong pick with tries left reveals nothing. Example: for quiz `w1` with `attempts: 2` and option 0 correct, `answerQuizController({ dojoId, number: 1, blockId: "w1", option: 1 })` gives `{ status: 200, body: { correct: false, attemptsLeft: 1, reveal: null } }`, and the progress holds `quizHistory.w1 = { picks: [1] }`.
+- [ ] A right pick reveals the answer. Example: then `option: 0` gives `{ status: 200, body: { correct: true, attemptsLeft: 1, reveal: { correctOption: 0, explanations: [{ option: 0, text: "String is not Copy, so the value moves." }, …] } } }`, and `quizHistory.w1 = { picks: [1, 0] }`.
+- [ ] Running out of tries reveals the answer. Example: with `attempts: 1`, `option: 2` gives `correct: false`, `attemptsLeft: 0` and a `reveal`.
 - [ ] Bad picks are refused. Example:
   - picking option 1 again after it was wrong gives `{ status: 409, body: { _tag: "OptionAlreadyPicked" } }`;
-  - any pick after the outcome is set gives `{ status: 409, body: { _tag: "QuizAlreadyDone" } }`;
+  - any pick on a quiz got or out of attempts gives `{ status: 409, body: { _tag: "QuizAlreadyDone" } }`;
   - any pick on a finished lesson gives `{ status: 409, body: { _tag: "LessonFinished" } }`;
   - `option: 7` on a 3-option quiz gives `{ status: 400, body: { _tag: "InvalidRequest" } }`.
+- [ ] A republished quiz ends by its current key and attempts. Example: after a wrong pick `[1]`, the tutor republishes `w1` with `attempts: 1`, and `getLesson` reveals it while any further pick gives `QuizAlreadyDone`; with option 1 as the new key instead, the Finish message says `gotIt: true`.
 - [ ] The lesson DTO reveals only finished quizzes. Example: `getLesson` after the right pick gives `w1` with `correctOption`, the explanations and `picks: [1, 0]`. An untouched quiz in the same lesson has neither `correctOption` nor explanations.
 - [ ] The page shows tries and wrong picks. Example: with `attempts: 2`, the head shows "2 tries left". Clicking option 2 (wrong) makes it red with "✕", disabled, and the head shows "1 try left". No explanation appears.
 - [ ] The page shows the end of the quiz. Example: then clicking option 1 (right) makes it green, shows "Why:" with its explanation and "Why not:" under option 2, and the head reads "Got it on try 2".
-- [ ] Number keys answer the next unanswered quiz. Example: with the focus on the page body, pressing "1" picks option 1 of the first quiz without an outcome. With the focus in a text field, or with ⌘ held, "1" does nothing.
+- [ ] Number keys answer the next unanswered quiz. Example: with the focus on the page body, pressing "1" picks option 1 of the first quiz still open. With the focus in a text field, or with ⌘ held, "1" does nothing.
 
 ## Verification
 

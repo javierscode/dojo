@@ -15,7 +15,7 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
     case "CodeBlock":
       return { _tag: "Code", language: block.language, code: block.code };
     case "QuizBlock": {
-      const attempts = progress?.quizHistory[block.id];
+      const picks = progress?.quizHistory[block.id]?.picks ?? [];
       return {
         _tag: "Quiz",
         id: block.id,
@@ -23,8 +23,8 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
         question: block.question,
         attempts: block.attempts,
         options: block.options.map((option) => ({ text: option.text })),
-        picks: attempts?.picks ?? [],
-        reveal: attempts?.outcome == null ? null : quizRevealDto(block.reveal()),
+        picks,
+        reveal: block.outcome(picks) === null ? null : quizRevealDto(block.reveal()),
       };
     }
     case "FreeformBlock": {

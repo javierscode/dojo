@@ -35,9 +35,9 @@ describe("finishPayload", () => {
       };
       const progress = LessonProgressMother.create({
         quizHistory: {
-          w1: { picks: [2, 1], outcome: "got-it" },
-          m1: { picks: [0, 2], outcome: "missed" },
-          p1: { picks: [0], outcome: null },
+          w1: { picks: [2, 1] },
+          m1: { picks: [0, 2] },
+          p1: { picks: [0] },
         },
         answers: {
           f1: { text: "fn len…", revealed: false },
@@ -59,6 +59,27 @@ describe("finishPayload", () => {
         { id: "p1", type: "quiz", picks: [0], gotIt: false },
         { id: "f3", type: "freeform", unanswered: true },
         { id: "order", type: "custom", unanswered: true },
+      ]);
+    });
+  });
+});
+
+describe("finishPayload", () => {
+  describe("given picks stored before the tutor corrected the quiz's key", () => {
+    it("should say whether the learner got it by the quiz as it now stands", () => {
+      // Given
+      const lesson = { blocks: [rekeyed(quiz("w1"), 0), rekeyed(quiz("w2"), 0)] };
+      const progress = LessonProgressMother.create({
+        quizHistory: { w1: { picks: [0] }, w2: { picks: [1] } },
+      });
+
+      // When
+      const payload = finishPayload(lesson, progress);
+
+      // Then
+      expect(payload).toEqual([
+        { id: "w1", type: "quiz", picks: [0], gotIt: true },
+        { id: "w2", type: "quiz", picks: [1], gotIt: false },
       ]);
     });
   });
@@ -128,5 +149,12 @@ function freeform(id: string) {
     language: Option.some("rust"),
     prompt: "Write `len`.",
     solution: LEN,
+  });
+}
+
+function rekeyed(block: QuizBlock, option: number) {
+  return new QuizBlock({
+    ...block,
+    options: block.options.map((each, index) => ({ ...each, correct: index === option })),
   });
 }

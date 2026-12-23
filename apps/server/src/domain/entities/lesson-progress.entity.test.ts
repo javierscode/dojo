@@ -57,7 +57,7 @@ describe("LessonProgress", () => {
             f2: { text: "Moves", revealed: true },
           },
           uiState: { w1: { open: true }, order: { tab: 2 } },
-          quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+          quizHistory: { w1: { picks: [0] } },
         });
 
         // When
@@ -72,7 +72,7 @@ describe("LessonProgress", () => {
             slug: "ownership-and-borrowing",
             answers: { f1: { text: "s.len()", revealed: false } },
             uiState: { w1: { open: true } },
-            quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+            quizHistory: { w1: { picks: [0] } },
           }),
         );
       }),
@@ -91,7 +91,7 @@ describe("LessonProgress", () => {
         // Then
         expect(answered).toEqual({
           progress: LessonProgressMother.create({
-            quizHistory: { w1: { picks: [1], outcome: null } },
+            quizHistory: { w1: { picks: [1] } },
           }),
           result: { correct: false, attemptsLeft: 1, reveal: Option.none() },
         });
@@ -109,7 +109,7 @@ describe("LessonProgress", () => {
         // Then
         expect(answered).toEqual({
           progress: LessonProgressMother.create({
-            quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+            quizHistory: { w1: { picks: [0] } },
           }),
           result: { correct: true, attemptsLeft: 2, reveal: Option.some(REVEAL) },
         });
@@ -122,7 +122,7 @@ describe("LessonProgress", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          quizHistory: { w1: { picks: [1], outcome: null } },
+          quizHistory: { w1: { picks: [1] } },
         });
 
         // When
@@ -131,7 +131,7 @@ describe("LessonProgress", () => {
         // Then
         expect(answered).toEqual({
           progress: LessonProgressMother.create({
-            quizHistory: { w1: { picks: [1, 0], outcome: "got-it" } },
+            quizHistory: { w1: { picks: [1, 0] } },
           }),
           result: { correct: true, attemptsLeft: 1, reveal: Option.some(REVEAL) },
         });
@@ -142,7 +142,7 @@ describe("LessonProgress", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          quizHistory: { w1: { picks: [1], outcome: null } },
+          quizHistory: { w1: { picks: [1] } },
         });
 
         // When
@@ -151,7 +151,7 @@ describe("LessonProgress", () => {
         // Then
         expect(answered).toEqual({
           progress: LessonProgressMother.create({
-            quizHistory: { w1: { picks: [1, 2], outcome: "missed" } },
+            quizHistory: { w1: { picks: [1, 2] } },
           }),
           result: { correct: false, attemptsLeft: 0, reveal: Option.some(REVEAL) },
         });
@@ -162,7 +162,7 @@ describe("LessonProgress", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          quizHistory: { w1: { picks: [1], outcome: null } },
+          quizHistory: { w1: { picks: [1] } },
         });
 
         // When
@@ -179,7 +179,7 @@ describe("LessonProgress", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+          quizHistory: { w1: { picks: [0] } },
         });
 
         // When
@@ -187,6 +187,57 @@ describe("LessonProgress", () => {
 
         // Then
         expect(error).toEqual(new QuizAlreadyDoneException({ blockId: W1 }));
+      }),
+    );
+  });
+
+  describe("given a wrong pick on a quiz republished with that option as its key", () => {
+    it.effect("should fail to record another pick, as the quiz is got", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({ quizHistory: { w1: { picks: [1] } } });
+
+        // When
+        const error = yield* Effect.flip(progress.answerQuiz(W1, 2, keyedOn(1)));
+
+        // Then
+        expect(error).toEqual(new QuizAlreadyDoneException({ blockId: W1 }));
+      }),
+    );
+  });
+
+  describe("given a wrong pick on a quiz republished with one attempt", () => {
+    it.effect("should fail to record another pick, as the quiz is missed", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({ quizHistory: { w1: { picks: [1] } } });
+
+        // When
+        const error = yield* Effect.flip(
+          progress.answerQuiz(W1, 0, new QuizBlock({ ...MOVES, attempts: 1 })),
+        );
+
+        // Then
+        expect(error).toEqual(new QuizAlreadyDoneException({ blockId: W1 }));
+      }),
+    );
+  });
+
+  describe("given a right pick on a quiz republished with another key", () => {
+    it.effect("should record a pick of the new key as got it", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = LessonProgressMother.create({ quizHistory: { w1: { picks: [0] } } });
+
+        // When
+        const answered = yield* progress.answerQuiz(W1, 1, keyedOn(1));
+
+        // Then
+        expect(answered.result).toEqual({
+          correct: true,
+          attemptsLeft: 1,
+          reveal: Option.some({ ...REVEAL, correctOption: 1 }),
+        });
       }),
     );
   });
@@ -385,7 +436,7 @@ describe("LessonProgress", () => {
       Effect.gen(function* () {
         // Given
         const answers = { f1: { text: LEN, revealed: false } };
-        const quizHistory = { w1: { picks: [1, 0], outcome: "got-it" as const } };
+        const quizHistory = { w1: { picks: [1, 0] } };
         const progress = LessonProgressMother.create({ answers, quizHistory });
 
         // When
@@ -485,3 +536,10 @@ const FEEDBACK = {
   },
   givenAt: DateTime.makeUnsafe("2026-12-20T10:30:00Z"),
 };
+
+function keyedOn(option: number) {
+  return new QuizBlock({
+    ...MOVES,
+    options: MOVES.options.map((each, index) => ({ ...each, correct: index === option })),
+  });
+}

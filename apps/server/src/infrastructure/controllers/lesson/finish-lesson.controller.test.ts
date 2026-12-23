@@ -82,7 +82,7 @@ const LESSON = [
 ].join("\n");
 
 const ANSWERS = {
-  quizHistory: { w1: { picks: [2, 1], outcome: "got-it" as const } },
+  quizHistory: { w1: { picks: [2, 1] } },
   answers: { f1: { text: "fn len…", revealed: false } },
 };
 

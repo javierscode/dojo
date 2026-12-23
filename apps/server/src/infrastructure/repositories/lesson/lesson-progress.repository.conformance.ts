@@ -11,7 +11,7 @@ const BREAD = DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d");
 const FIRST = LessonProgressMother.create({
   answers: { f1: { text: "fn len(s: &str) -> usize { s.len() }", revealed: true } },
   uiState: { order: { tab: 1 } },
-  quizHistory: { w1: { picks: [2, 0], outcome: "got-it" } },
+  quizHistory: { w1: { picks: [2, 0] } },
 });
 const SECOND = LessonProgressMother.create({
   number: LessonNumber.make(2),

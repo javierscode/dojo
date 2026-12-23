@@ -46,7 +46,7 @@ describe("answerQuizController", () => {
           body: { correct: false, attemptsLeft: 1, reveal: null },
         });
         expect(yield* storedProgress()).toEqual([
-          LessonProgressMother.create({ quizHistory: { w1: { picks: [1], outcome: null } } }),
+          LessonProgressMother.create({ quizHistory: { w1: { picks: [1] } } }),
         ]);
       }).pipe(Effect.provide(fakes())),
     );
@@ -58,7 +58,7 @@ describe("answerQuizController", () => {
         // Given
         yield* seed(
           [TWO_ATTEMPTS],
-          [LessonProgressMother.create({ quizHistory: { w1: { picks: [1], outcome: null } } })],
+          [LessonProgressMother.create({ quizHistory: { w1: { picks: [1] } } })],
         );
 
         // When
@@ -76,7 +76,7 @@ describe("answerQuizController", () => {
         });
         expect(yield* storedProgress()).toEqual([
           LessonProgressMother.create({
-            quizHistory: { w1: { picks: [1, 0], outcome: "got-it" } },
+            quizHistory: { w1: { picks: [1, 0] } },
           }),
         ]);
       }).pipe(Effect.provide(fakes())),
@@ -86,7 +86,7 @@ describe("answerQuizController", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          quizHistory: { w1: { picks: [1], outcome: null } },
+          quizHistory: { w1: { picks: [1] } },
         });
         yield* seed([TWO_ATTEMPTS], [progress]);
 
@@ -125,7 +125,7 @@ describe("answerQuizController", () => {
           body: { correct: false, attemptsLeft: 0, reveal: REVEAL },
         });
         expect(yield* storedProgress()).toEqual([
-          LessonProgressMother.create({ quizHistory: { w1: { picks: [2], outcome: "missed" } } }),
+          LessonProgressMother.create({ quizHistory: { w1: { picks: [2] } } }),
         ]);
       }).pipe(Effect.provide(fakes())),
     );
@@ -136,7 +136,7 @@ describe("answerQuizController", () => {
       Effect.gen(function* () {
         // Given
         const progress = LessonProgressMother.create({
-          quizHistory: { w1: { picks: [1, 0], outcome: "got-it" } },
+          quizHistory: { w1: { picks: [1, 0] } },
         });
         yield* seed([TWO_ATTEMPTS], [progress]);
 

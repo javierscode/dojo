@@ -32,11 +32,11 @@ This is the seventh of eleven stacked plans. Its branch starts from plan 06's (`
 
 - New channels: `lesson.answerQuiz`, `lesson.answerBlock`, `lesson.revealSolution`, `lesson.finish`, `lesson.startNext`. New MCP tool: `give_feedback`, with `allowedTools` gaining `mcp__dojo__give_feedback`.
 - The progress file's fields, inside plan 06's `version: 1` shape:
-  - `quizHistory[blockId] = { "picks": number[], "outcome": "got-it" | "missed" | null }`, with options numbered from 0;
+  - `quizHistory[blockId] = { "picks": number[] }`, with options numbered from 0. How the quiz ended is derived from the picks and the quiz as it now stands, never stored, because the tutor may republish it with another key or fewer attempts;
   - `answers[blockId] = { "text": string, "revealed": boolean }` for `freeform`;
   - `feedback = { "items": { [blockId]: { "verdict": "correct" | "partial" | "incorrect", "comment": string } }, "givenAt": ISO string } | null`;
   - `finishedAt: ISO string | null`.
-- A quiz is corrected on the server. The lesson DTO keeps leaving out `correct` and the explanations until the quiz's `outcome` is set (`docs/DESIGN.md:86`).
+- A quiz is corrected on the server. The lesson DTO keeps leaving out `correct` and the explanations until the quiz is got or out of attempts (`docs/DESIGN.md:86`).
 - `LessonProgress` holds the rules: `answer()`, `answerQuiz()`, `revealSolution()`, `finish()` and `withFeedback()`. Each fails with `LessonFinishedException` once the lesson is finished, except `withFeedback()`, which needs it finished.
 - The Finish message is exactly this line, a blank line, and a fenced `json` block:
 

@@ -28,6 +28,9 @@ export const QuizReveal = Schema.Struct({
 });
 export type QuizReveal = typeof QuizReveal.Type;
 
+/** How a quiz ended, or `null` while the learner still has tries. */
+export type QuizOutcome = "got-it" | "missed" | null;
+
 export class QuizBlock extends Schema.TaggedClass<QuizBlock, { readonly brand: unique symbol }>()(
   "QuizBlock",
   {
@@ -40,6 +43,21 @@ export class QuizBlock extends Schema.TaggedClass<QuizBlock, { readonly brand: u
     explanation: Schema.Option(Schema.String),
   },
 ) {
+  /**
+   * How `picks` end the quiz as it stands now. The tutor may republish it with another key or
+   * fewer attempts, so the outcome is never stored.
+   */
+  outcome(picks: ReadonlyArray<number>): QuizOutcome {
+    const wrong = this.wrongPicks(picks);
+    if (wrong < picks.length) return "got-it";
+    return wrong >= this.attempts ? "missed" : null;
+  }
+
+  /** The attempts `picks` leave; a right pick spends none. */
+  attemptsLeft(picks: ReadonlyArray<number>): number {
+    return this.attempts - this.wrongPicks(picks);
+  }
+
   reveal(): QuizReveal {
     return {
       correctOption: this.options.findIndex((option) => option.correct),
@@ -51,6 +69,10 @@ export class QuizBlock extends Schema.TaggedClass<QuizBlock, { readonly brand: u
       ),
       explanation: this.explanation,
     };
+  }
+
+  private wrongPicks(picks: ReadonlyArray<number>): number {
+    return picks.filter((pick) => this.options[pick]?.correct !== true).length;
   }
 }
 

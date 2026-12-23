@@ -39,7 +39,7 @@ export const finishPayload = (
             id: block.id,
             type: "quiz",
             picks: attempts.picks,
-            gotIt: attempts.outcome === "got-it",
+            gotIt: block.outcome(attempts.picks) === "got-it",
           },
         ];
       }

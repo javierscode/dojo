@@ -17,11 +17,8 @@ const ByBlock = Schema.Record(Schema.String, Schema.Unknown);
 export const FreeformAnswer = Schema.Struct({ text: Schema.String, revealed: Schema.Boolean });
 export type FreeformAnswer = typeof FreeformAnswer.Type;
 
-/** Every option the learner picked, from 0, and how the quiz ended once it has. */
-export const QuizAttempts = Schema.Struct({
-  picks: Schema.Array(Schema.Int),
-  outcome: Schema.NullOr(Schema.Literals(["got-it", "missed"])),
-});
+/** Every option the learner picked, from 0; how the quiz ended comes from the quiz itself. */
+export const QuizAttempts = Schema.Struct({ picks: Schema.Array(Schema.Int) });
 export type QuizAttempts = typeof QuizAttempts.Type;
 
 /** The tutor's review of a finished lesson: a verdict and a comment by block id. */
@@ -99,25 +96,21 @@ export class LessonProgress extends Schema.Class<LessonProgress, { readonly bran
     OptionAlreadyPickedException | QuizAlreadyDoneException | LessonFinishedException
   > {
     if (this.finished) return Effect.fail(new LessonFinishedException({ number: this.number }));
-    const attempts = this.quizHistory[blockId] ?? { picks: [], outcome: null };
-    if (attempts.outcome !== null) return Effect.fail(new QuizAlreadyDoneException({ blockId }));
-    if (attempts.picks.includes(option))
+    const picked = this.quizHistory[blockId]?.picks ?? [];
+    if (quiz.outcome(picked) !== null)
+      return Effect.fail(new QuizAlreadyDoneException({ blockId }));
+    if (picked.includes(option))
       return Effect.fail(new OptionAlreadyPickedException({ blockId, option }));
-    const correct = quiz.options[option]?.correct === true;
-    const picks = [...attempts.picks, option];
-    // A right pick ends the quiz without spending an attempt.
-    const attemptsLeft =
-      quiz.attempts - picks.filter((pick) => quiz.options[pick]?.correct !== true).length;
-    const outcome = correct ? "got-it" : attemptsLeft === 0 ? "missed" : null;
+    const picks = [...picked, option];
     return Effect.succeed({
       progress: new LessonProgress({
         ...this,
-        quizHistory: { ...this.quizHistory, [blockId]: { picks, outcome } },
+        quizHistory: { ...this.quizHistory, [blockId]: { picks } },
       }),
       result: {
-        correct,
-        attemptsLeft,
-        reveal: outcome === null ? Option.none() : Option.some(quiz.reveal()),
+        correct: quiz.options[option]?.correct === true,
+        attemptsLeft: quiz.attemptsLeft(picks),
+        reveal: quiz.outcome(picks) === null ? Option.none() : Option.some(quiz.reveal()),
       },
     });
   }

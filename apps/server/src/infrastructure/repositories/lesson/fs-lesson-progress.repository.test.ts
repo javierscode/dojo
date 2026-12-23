@@ -125,6 +125,28 @@ describe("FsLessonProgressRepository", () => {
     );
   });
 
+  describe("given a progress file that stored how each quiz ended", () => {
+    it.effect("should read only the picks", () =>
+      Effect.gen(function* () {
+        // Given
+        const progress = yield* LessonProgressRepository;
+        const lessons = join((yield* DojoRepository).folder(RUST), ".dojo", "lessons");
+        yield* writeText(
+          join(lessons, "0001-ownership.json"),
+          JSON.stringify({ ...FILE, quizHistory: { w1: { picks: [1, 0], outcome: "got-it" } } }),
+        );
+
+        // When
+        const found = yield* progress.get(RUST, LessonNumber.make(1));
+
+        // Then
+        expect(found).toEqual(
+          Option.some(LessonProgressMother.create({ quizHistory: { w1: { picks: [1, 0] } } })),
+        );
+      }).pipe(Effect.provide(temporaryLayer())),
+    );
+  });
+
   describe("given a progress file of another version", () => {
     it.effect("should fail to read it", () =>
       Effect.gen(function* () {

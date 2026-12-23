@@ -507,7 +507,7 @@ describe("mcpRoutes", () => {
           LessonProgressMother.create({
             sessionId: SESSION,
             answers: { f1: { text: "s.len()", revealed: false } },
-            quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+            quizHistory: { w1: { picks: [0] } },
           }),
         ]);
         const client = yield* clientOf(yield* connect(RUST));
@@ -522,7 +522,7 @@ describe("mcpRoutes", () => {
         expect(yield* progressOf(RUST)).toEqual([
           LessonProgressMother.create({
             sessionId: SESSION,
-            quizHistory: { w1: { picks: [0], outcome: "got-it" } },
+            quizHistory: { w1: { picks: [0] } },
           }),
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
