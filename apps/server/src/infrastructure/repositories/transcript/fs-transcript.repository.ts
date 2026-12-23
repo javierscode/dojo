@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { type FileHandle, mkdir, open, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema } from "effect";
@@ -47,8 +47,28 @@ function completeLines(text: string): ReadonlyArray<string> {
 const appendLine = (path: string, line: string) =>
   Effect.tryPromise(async () => {
     await mkdir(dirname(path), { recursive: true });
-    await appendFile(path, `${line}\n`, "utf8");
+    const file = await open(path, "a+");
+    try {
+      await dropCutLine(file);
+      await file.appendFile(`${line}\n`, "utf8");
+    } finally {
+      await file.close();
+    }
   });
+
+// A line glued to one a quit cut short would make a whole line that never decodes, and every
+// read after it would fail.
+async function dropCutLine(file: FileHandle): Promise<void> {
+  const { size } = await file.stat();
+  if (size === 0) return;
+  const { buffer } = await file.read(Buffer.alloc(1), 0, 1, size - 1);
+  if (buffer[0] === NEWLINE) return;
+  const content = Buffer.alloc(size);
+  await file.read(content, 0, size, 0);
+  await file.truncate(content.lastIndexOf(NEWLINE) + 1);
+}
+
+const NEWLINE = 0x0a;
 
 const readIfPresent = (path: string) =>
   Effect.tryPromise(async () => {
