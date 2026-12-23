@@ -797,6 +797,62 @@ describe("LessonPage", () => {
       );
       expect(finished()).toBe(false);
     });
+
+    it("should save the new text first when the learner finishes once the file reads again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { saved, finished, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...F1, answer: "fn len" }, COPIES)),
+      );
+      const panel = await findPanel(0);
+      setUnreadable(true);
+      fireEvent.change(answerOf(panel), { target: { value: LEN } });
+      fireEvent.focusOut(answerOf(panel));
+      await waitFor(() =>
+        expect(freeformState(panel).head).toBe("Recall in codeRustNot saved, trying again"),
+      );
+      setUnreadable(false);
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "I'm done" }),
+      );
+
+      // Then
+      await screen.findByText("Your tutor is reviewing your answers");
+      expect({ saved: saved(), finished: finished(), answer: answerOf(panel).value }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "f1", text: LEN }],
+        finished: true,
+        answer: LEN,
+      });
+    });
+
+    it("should bring the new text back and save it when the learner returns to the lesson", async () => {
+      // Given
+      const { saved, setUnreadable, go } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...F1, answer: "fn len" })),
+      );
+      const leaving = await findPanel(0);
+      setUnreadable(true);
+      fireEvent.change(answerOf(leaving), { target: { value: LEN } });
+      await go(`/dojos/${RUST}/`);
+      await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
+      setUnreadable(false);
+
+      // When
+      await go(`/dojos/${RUST}/lessons/1/`);
+
+      // Then
+      const panel = await findPanel(0);
+      await waitFor(() => expect(freeformState(panel).head).toBe("Recall in codeRustSaved"));
+      expect({ saved: saved(), answer: answerOf(panel).value }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "f1", text: LEN }],
+        answer: LEN,
+      });
+    });
   });
 
   describe("given a published freeform block whose solution was revealed", () => {
@@ -1731,6 +1787,7 @@ function renderAt(
   const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore);
   return {
     location: () => router.state.location.pathname,
+    go: (to: string) => act(() => router.history.push(to)),
     setLessons,
     setPublished,
     setPhase,

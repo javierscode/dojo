@@ -15,6 +15,8 @@ export type LessonBlocksProps = {
   /** Saves a freeform block's answer; without it, no freeform block can be written in. */
   onAnswer?: ((blockId: string, text: string) => Promise<unknown>) | undefined;
   onReveal?: ((blockId: string) => void) | undefined;
+  /** A freeform block's text whose save failed when it last left the page, by block id. */
+  unsavedOf?: ((blockId: string) => string | undefined) | undefined;
   /** What each answer-holding block shows across its bottom, by block id. */
   footerOf?: ((blockId: string) => ReactNode) | undefined;
 };
@@ -26,6 +28,7 @@ export function LessonBlocks({
   onPick,
   onAnswer,
   onReveal,
+  unsavedOf,
   footerOf,
 }: LessonBlocksProps) {
   const numbers = practiceNumbers(blocks);
@@ -47,6 +50,7 @@ export function LessonBlocks({
         onPick={onPick}
         onAnswer={onAnswer}
         onReveal={onReveal}
+        unsavedOf={unsavedOf}
         footerOf={footerOf}
       />
     ),
@@ -59,11 +63,12 @@ function Block({
   onPick,
   onAnswer,
   onReveal,
+  unsavedOf,
   footerOf,
 }: {
   block: LessonBlock;
   number: number | null;
-} & Pick<LessonBlocksProps, "onPick" | "onAnswer" | "onReveal" | "footerOf">) {
+} & Pick<LessonBlocksProps, "onPick" | "onAnswer" | "onReveal" | "unsavedOf" | "footerOf">) {
   switch (block._tag) {
     case "Prose":
       return <ProseBlock block={block} />;
@@ -87,6 +92,7 @@ function Block({
           number={number ?? 0}
           onAnswer={onAnswer === undefined ? undefined : (text) => onAnswer(block.id, text)}
           onReveal={onReveal === undefined ? undefined : () => onReveal(block.id)}
+          unsaved={unsavedOf?.(block.id)}
           footer={footerOf?.(block.id)}
         />
       );

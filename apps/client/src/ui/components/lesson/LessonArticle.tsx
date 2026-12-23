@@ -2,6 +2,10 @@ import type { DojoId, Verdict } from "@dojo/api-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { BookOpenIcon, ClockIcon, LockIcon, TargetIcon } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  unsentAnswerKey,
+  useUnsentAnswers,
+} from "../../../application/contexts/lesson/unsent-answers.context";
 import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
 import { useFinishLesson } from "../../../application/mutations/lesson/use-finish-lesson.mutation";
@@ -40,6 +44,9 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const reveal = lesson.finished
     ? undefined
     : (blockId: string) => revealSolution.mutate({ dojoId, number: lesson.number, blockId });
+  const unsent = useUnsentAnswers((unsent) => unsent);
+  const unsavedOf = (blockId: string) =>
+    unsent.get(unsentAnswerKey({ dojoId, number: lesson.number, blockId }))?.text;
   const article = useRef<HTMLElement>(null);
   useQuizKeys(lesson, pick, article);
   const finishLesson = useFinishLesson();
@@ -119,6 +126,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         onPick={pick}
         onAnswer={answer}
         onReveal={reveal}
+        unsavedOf={unsavedOf}
         footerOf={footerOf}
       />
       {feedback !== null ? (

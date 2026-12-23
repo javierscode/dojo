@@ -13,6 +13,8 @@ export type FreeformBlockProps = {
   /** Saves what the learner wrote; without it, as in a draft, nothing can be written. */
   onAnswer?: ((text: string) => Promise<unknown>) | undefined;
   onReveal?: (() => void) | undefined;
+  /** Text whose save failed before the block last left the page; it comes back and goes again. */
+  unsaved?: string | undefined;
   footer?: ReactNode;
 };
 
@@ -23,11 +25,19 @@ const RETRY_AFTER_MS = 3000;
  * A prompt the learner answers in their own words or code, saved once they pause. The solution
  * unlocks once they have written something, and revealing it freezes the answer.
  */
-export function FreeformBlock({ block, number, onAnswer, onReveal, footer }: FreeformBlockProps) {
-  const [text, setText] = useState(block.answer);
+export function FreeformBlock({
+  block,
+  number,
+  onAnswer,
+  onReveal,
+  unsaved,
+  footer,
+}: FreeformBlockProps) {
   const revealed = block.solution !== null;
   const answerable = onAnswer !== undefined && !revealed;
-  const { schedule, flush, failed } = useAutosave(answerable ? onAnswer : undefined);
+  const leftOver = answerable ? unsaved : undefined;
+  const [text, setText] = useState(leftOver ?? block.answer);
+  const { schedule, flush, failed } = useAutosave(answerable ? onAnswer : undefined, leftOver);
   const written = text.trim() !== "";
   const status = revealed
     ? "Answer frozen"
@@ -138,12 +148,17 @@ function freeformMeta(block: FreeformBlockData, status: string | null): ReactNod
 // The save waits for a pause in typing; one still waiting goes at once when the learner reveals
 // the solution, leaves the field or leaves the block. A save that fails, as when a tutor's edit
 // leaves the lesson file unreadable for a moment, is tried again until it lands, unless newer text
-// takes its place or the block stops taking answers. Retries end when the block leaves the page.
-function useAutosave(save: ((text: string) => Promise<unknown>) | undefined) {
+// takes its place or the block stops taking answers. Retries end when the block leaves the page,
+// and text left over from then goes as soon as the block is back.
+function useAutosave(
+  save: ((text: string) => Promise<unknown>) | undefined,
+  leftOver: string | undefined,
+) {
   const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const sent = useRef(0);
   const mounted = useRef(true);
   const [failed, setFailed] = useState(false);
+  const initial = useRef(leftOver);
   const saveRef = useRef(save);
   useLayoutEffect(() => {
     saveRef.current = save;
@@ -173,6 +188,10 @@ function useAutosave(save: ((text: string) => Promise<unknown>) | undefined) {
   };
   useEffect(() => {
     mounted.current = true;
+    if (initial.current !== undefined) {
+      schedule(initial.current);
+      flush();
+    }
     return () => {
       mounted.current = false;
       flush();
