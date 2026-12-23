@@ -62,6 +62,30 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 
+  describe("given a block whose content grows with the frame, as one sized in vh does", () => {
+    it("should post an error naming the cause instead of its height", async () => {
+      // Given
+      const html = `<script>document.body.getBoundingClientRect = () => ({ height: 5001 });</script>`;
+
+      // When
+      const posted = await runBlock(html);
+
+      // Then
+      expect(posted).toEqual([{ dojo: "error", message: TOO_TALL }]);
+    });
+
+    it("should post the height of a block exactly 5000px tall", async () => {
+      // Given
+      const html = `<script>document.body.getBoundingClientRect = () => ({ height: 5000 });</script>`;
+
+      // When
+      const posted = await runBlock(html);
+
+      // Then
+      expect(posted).toEqual([{ dojo: "height", value: 5000 }]);
+    });
+  });
+
   describe("given a block that asks about something", () => {
     it("should post the text dojo.ask is given", async () => {
       // Given
@@ -249,6 +273,9 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 });
+
+const TOO_TALL =
+  "The block grew past 5000px. Content sized in vh, such as min-height: 100vh, grows with the frame, which is as tall as the block; size it in px or rem instead.";
 
 // The block's page as main serves it, scripts and all, in a window that is its own parent, so what
 // the bridge posts to the lesson arrives at the page itself.

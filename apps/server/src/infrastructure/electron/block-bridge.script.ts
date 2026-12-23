@@ -11,8 +11,20 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   // The app follows the system appearance, so the block starts in it rather than flash light
   // until init confirms it.
   setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const reportHeight = () =>
-    post({ dojo: "height", value: Math.ceil(document.body.getBoundingClientRect().height) });
+  // The frame takes the height the body reports, so content sized in vh grows with it forever.
+  const MAX_HEIGHT = 5000;
+  let resizes = null;
+  const reportHeight = () => {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    if (height <= MAX_HEIGHT) return post({ dojo: "height", value: height });
+    resizes?.disconnect();
+    post({
+      dojo: "error",
+      message:
+        "The block grew past 5000px. Content sized in vh, such as min-height: 100vh, grows " +
+        "with the frame, which is as tall as the block; size it in px or rem instead.",
+    });
+  };
   // Main writes what the block starts with ahead of this script, so the block's own scripts read
   // it as they run; init only arrives once the page has loaded.
   const start = JSON.parse(document.getElementById("dojo-start")?.textContent || "{}");
@@ -83,8 +95,9 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
     post({ dojo: "error", message: String(event.reason) }),
   );
   addEventListener("load", () => {
+    resizes = new ResizeObserver(reportHeight);
+    resizes.observe(document.body);
     reportHeight();
-    new ResizeObserver(reportHeight).observe(document.body);
   });
 })();`;
 

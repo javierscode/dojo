@@ -194,14 +194,14 @@ A `custom` block is HTML the app runs in a sandboxed frame. Use one when the lea
 Write the content of a `<body>`, with inline `<style>` and `<script>`. Scripts, styles, fonts, images and requests may load from any `https:` CDN. The block can't reach the lesson, other blocks or the Dojo's files. It can't open windows, submit forms, or use `alert`, `localStorage` or cookies; keep what it needs with `dojo.setState`.
 
 - **Style** it with the app's theme variables: `--background`, `--foreground`, `--card`, `--primary`, `--primary-foreground`, `--muted`, `--muted-foreground`, `--border`, `--accent`, `--radius`, `--font-sans`, `--font-serif` and `--font-mono`. The `dark` class on `<html>` marks dark mode. Keep the body transparent: the lesson's card shows through it.
-- **Height:** the frame grows to the body's height and never scrolls. Don't fix the body's height or use `100vh`.
+- **Height:** the frame grows to the body's height and never scrolls. Don't fix the body's height or use `vh`: content sized in `vh` grows with the frame, and a block taller than 5000px fails.
 - **`window.dojo`** exists before the block's own scripts run:
   - `dojo.answer` is the learner's answer, restored on every load: draw it back.
   - `dojo.setAnswer(value)` records any JSON value up to 64 KiB; `null` clears it. Call it when the learner commits a change, such as on `change` or drop, not on every pointer move. It throws in a block not marked `answer`, and once `readOnly`.
   - `dojo.state` and `dojo.setState(value)` keep UI state up to 64 KiB, such as the open tab, restored on load and never sent to you. They work in every block.
   - `dojo.readOnly` is true once the lesson is finished, in a block marked `answer`: show the answer and disable the controls.
   - `dojo.ask(text)` puts `text` in the learner's composer as a passage from this block.
-- **Failures:** an uncaught error, a CDN script that fails to load, an unhandled promise rejection, 5 seconds without reporting its size after loading, or 30 seconds without loading at all shows the learner the error, with Reload and "Tell your tutor". When they tell you, fix the block in the lesson file and publish it again: the fixed block loads at once.
+- **Failures:** an uncaught error, a CDN script that fails to load, an unhandled promise rejection, a height past 5000px, 5 seconds without reporting its size after loading, or 30 seconds without loading at all shows the learner the error, with Reload and "Tell your tutor". When they tell you, fix the block in the lesson file and publish it again: the fixed block loads at once.
 - **At finish**, a block marked `answer` arrives as `{ "id": "size", "type": "custom", "answer": 24 }`, its `answer` being the value it set, or as `{ "id": "size", "type": "custom", "unanswered": true }` when it set none.
 
 ## Zone of proximal development
