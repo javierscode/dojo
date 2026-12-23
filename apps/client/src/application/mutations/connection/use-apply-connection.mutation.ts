@@ -7,6 +7,7 @@ export function useApplyConnection() {
   const runtime = useRuntime();
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ["connection", "apply"],
     mutationFn: (method: ConnectionMethod) =>
       runtime.runPromise(ConnectionRepository.use((connections) => connections.apply(method))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["connection"] }),

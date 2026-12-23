@@ -258,7 +258,7 @@ When the learner finishes, the app reloads every `custom` block marked `answer` 
   - Settings is one panel, docked as a right-hand column. In a Dojo it takes the chat's place while open, so the lesson stays in view. Its only section in the MVP is "Claude".
   - On first launch the app opens on the launcher, locked ("Connect Claude first", no model yet), with the panel beside it and no way to close it. It offers "Claude Code login" and "API key", neither preselected. Continue unlocks the launcher.
   - <kbd>⌘,</kbd>, "Settings" in the switcher's menu, and Dojo › Settings… in the app menu open and close the panel. <kbd>Esc</kbd> closes it.
-  - The connection in use is marked "In use". Choosing the other one applies it as soon as its check passes ("Found on this Mac", or "The key works. Saved encrypted on this Mac."). A failed check changes nothing. There is no Save button.
+  - The connection in use is marked "In use". Choosing the other one applies it as soon as its check passes ("Found on this Mac", or "The key works. Saved encrypted on this Mac."). A failed check changes nothing. While a check runs, the choice is locked, so the method that ends up in use is the one on screen. There is no Save button.
   - When a session fails to authenticate, the chat says so in plain words, keeps every answer, disables the composer and offers "Reconnect". Reconnect opens the panel with the problem on top, and the panel closes itself once a check passes.
 - **Creating a Dojo** ([prototype](prototypes/create-dojo.html)):
   - With no Dojo yet, the switcher's place holds a "New Dojo" card.

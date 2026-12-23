@@ -328,6 +328,73 @@ describe("LauncherPage", () => {
         continue: { disabled: false },
       });
     });
+
+    it("should keep the Claude Code login out of reach while a key is checked", async () => {
+      // Given
+      const { user, holdAnswers, releaseAnswers, storedConnection } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        workingApiKeys: ["sk-ant-good"],
+        claudeCodeLogin: true,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
+      holdAnswers();
+      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      releaseAnswers();
+
+      // Then
+      await within(panel).findByText("The key works. Saved encrypted on this Mac.");
+      expect({
+        messages: panelMessages(panel),
+        radios: panelState(panel).radios,
+        continue: panelState(panel).continue,
+        inUse: storedConnection().inUse,
+      }).toEqual({
+        messages: ["The key works. Saved encrypted on this Mac."],
+        radios: [
+          { name: "Claude Code login", checked: false },
+          { name: "API key", checked: true },
+        ],
+        continue: { disabled: false },
+        inUse: "api-key",
+      });
+    });
+
+    it("should keep the API key out of reach while looking for the Claude Code login", async () => {
+      // Given
+      const { user, holdAnswers, releaseAnswers, storedConnection } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: true,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      holdAnswers();
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      releaseAnswers();
+
+      // Then
+      await within(panel).findByText(FOUND_LOGIN);
+      expect({
+        messages: panelMessages(panel),
+        radios: panelState(panel).radios,
+        continue: panelState(panel).continue,
+        inUse: storedConnection().inUse,
+      }).toEqual({
+        messages: [FOUND_LOGIN],
+        radios: [
+          { name: "Claude Code login", checked: true },
+          { name: "API key", checked: false },
+        ],
+        continue: { disabled: false },
+        inUse: "claude-code",
+      });
+    });
   });
 
   describe("given a stored connection Dojo cannot read", () => {
@@ -614,6 +681,22 @@ async function renderAt(
       runtime.runSync(
         InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
           Ref.set(store.claudeCodeLogin, found),
+        ),
+      ),
+    holdAnswers: () =>
+      runtime.runSync(
+        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) => store.answers.close),
+      ),
+    releaseAnswers: () =>
+      act(() => {
+        runtime.runSync(
+          InMemoryConnectionRepository.InMemoryConnectionStore.use((store) => store.answers.open),
+        );
+      }),
+    storedConnection: () =>
+      runtime.runSync(
+        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+          Ref.get(store.connection),
         ),
       ),
   };

@@ -9,6 +9,7 @@ export function useSaveApiKey() {
   const runtime = useRuntime();
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ["connection", "save-api-key"],
     mutationFn: (input: SaveApiKeyInput) =>
       runtime.runPromise(ConnectionRepository.use((connections) => connections.saveApiKey(input))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["connection"] }),

@@ -2,7 +2,7 @@ import type * as Api from "@dojo/api-schema";
 import { Button } from "@dojo/ui/components/button";
 import { RadioGroup } from "@dojo/ui/components/radio-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
-import type { DefaultError } from "@tanstack/react-query";
+import { useIsMutating, type DefaultError } from "@tanstack/react-query";
 import { CircleCheckIcon, KeyRoundIcon, TerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
@@ -40,6 +40,9 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
   const [check, setCheck] = useState(initialConnectionCheck);
   const applyConnection = useApplyConnection();
   const checkClaudeCodeLogin = useCheckClaudeCodeLogin();
+  // Each check puts its method in use when it answers, so while one is in flight the method stays
+  // fixed: otherwise the last check to answer would win, not the last method chosen.
+  const checking = useIsMutating({ mutationKey: ["connection"] }) > 0;
   const copy = COPY[mode];
   useCloseOnEscape();
 
@@ -112,6 +115,7 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
           aria-label="How your tutor connects to Claude"
           value={selected}
           onValueChange={(method: Api.ConnectionMethod) => select(method)}
+          disabled={checking}
           className="gap-2.5"
         >
           <ConnectionCard
