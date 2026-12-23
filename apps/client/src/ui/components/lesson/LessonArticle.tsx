@@ -137,6 +137,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
           number={lesson.number}
           answered={answered}
           total={answerHolding.length}
+          notFinished={finishLesson.isError}
           onFinish={askToFinish}
         />
       )}

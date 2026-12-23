@@ -770,6 +770,33 @@ describe("LessonPage", () => {
         head: "Recall in codeRustSaved",
       });
     });
+
+    it("should say the lesson couldn't be finished when the learner confirms", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { finished, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...F1, answer: LEN }, COPIES)),
+      );
+      await findClosing();
+      setUnreadable(true);
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "I'm done" }),
+      );
+
+      // Then
+      await waitFor(async () =>
+        expect(closingText(await findClosing())).toEqual([
+          "End of lesson 1",
+          "1 of 2 answered. Finishing freezes your answers and sends them to your tutor.",
+          "The lesson couldn't be finished. Try again.",
+        ]),
+      );
+      expect(finished()).toBe(false);
+    });
   });
 
   describe("given a published freeform block whose solution was revealed", () => {

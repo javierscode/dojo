@@ -19,6 +19,7 @@ Tested through the `finishLesson` controller with fakes (`in-memory-provider`, `
 - [ ] Finishing during the tutor's turn queues the message. Example: with the tutor working, finishing gives 200 and the Finish message is queued, as plan 04 queues any message.
 - [ ] The closing section counts the answers. Example: the page of lesson 1 with 2 of 3 answer-holding blocks answered ends with "End of lesson 1", "2 of 3 answered. Finishing freezes your answers and sends them to your tutor." and "I'm done", whose tooltip is "Finish the lesson (⌘↵)".
 - [ ] Finishing asks first. Example: pressing ⌘↵ opens the alert dialog "Finish lesson 1?" with "Your answers freeze and your tutor reviews them. 1 block is blank; it goes as unanswered.", and the buttons "Keep studying" and "I'm done". With 2 blank, the text reads "2 blocks are blank; they go as unanswered.". With none, the sentence about blanks is left out. Esc closes it without finishing.
+- [ ] A finish that fails says so. Example: with the lesson file unreadable, confirming "I'm done" leaves the lesson in progress, and the closing section adds "The lesson couldn't be finished. Try again."
 - [ ] Reviewing shows on every block. Example: after confirming:
   - each answer-holding block's footer shows "Waiting for your tutor's feedback";
   - the closing section shows "Your tutor is reviewing your answers" and "Feedback appears under each block.";

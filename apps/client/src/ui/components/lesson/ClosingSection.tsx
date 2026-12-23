@@ -12,6 +12,8 @@ export type ClosingSectionProps =
       answered: number;
       /** How many blocks hold an answer. */
       total: number;
+      /** The last finish failed, so the lesson is still open. */
+      notFinished?: boolean | undefined;
       onFinish(): void;
     }
   | { stage: "reviewing" }
@@ -70,6 +72,11 @@ export function ClosingSection(props: ClosingSectionProps) {
               {props.answered} of {props.total} answered. Finishing freezes your answers and sends
               them to your tutor.
             </p>
+            {props.notFinished === true ? (
+              <p role="alert" className="mt-1 text-sm font-medium text-(--destructive-ink)">
+                The lesson couldn't be finished. Try again.
+              </p>
+            ) : null}
           </div>
           <Tooltip>
             <TooltipTrigger render={<Button onClick={props.onFinish} />}>
