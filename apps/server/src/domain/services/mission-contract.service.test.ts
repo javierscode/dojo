@@ -202,6 +202,27 @@ describe("missionContract", () => {
       });
     });
   });
+
+  describe("given a mission whose name holds a generic type", () => {
+    it("should keep the type in the name", () => {
+      // Given
+      const text = lines(
+        "# Rust: Vec<T> without fear",
+        WHY,
+        ...SUCCESS,
+        ...CONSTRAINTS,
+        ...OUT_OF_SCOPE,
+      );
+
+      // When
+      const result = missionContract(text);
+
+      // Then
+      expect(result._tag === "Valid" ? result.value.name : result).toEqual(
+        "Rust: Vec<T> without fear",
+      );
+    });
+  });
 });
 
 function lines(...all: ReadonlyArray<string>): string {

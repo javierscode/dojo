@@ -231,6 +231,29 @@ describe("resourcesContract", () => {
       });
     });
   });
+
+  describe("given a resource whose title holds a generic type", () => {
+    it("should keep the type in the title", () => {
+      // Given
+      const text = lines(
+        "# Resources",
+        "## To learn from",
+        "- [Vec<T> in std](https://doc.rust-lang.org/std/vec/struct.Vec.html) (primary): the API.",
+        "## People to ask",
+        MATRIX,
+        "## Still missing",
+        "Nada.",
+      );
+
+      // When
+      const result = resourcesContract(text);
+
+      // Then
+      expect(
+        result._tag === "Valid" ? result.value.toLearnFrom.map(({ title }) => title) : result,
+      ).toEqual(["Vec<T> in std"]);
+    });
+  });
 });
 
 function lines(...all: ReadonlyArray<string>): string {

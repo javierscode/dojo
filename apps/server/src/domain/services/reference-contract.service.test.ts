@@ -33,4 +33,20 @@ describe("referenceContract", () => {
       });
     });
   });
+
+  describe("given a reference whose title holds a generic type", () => {
+    it("should keep the type in the title", () => {
+      // Given
+      const text = "# Box<T> and Rc<T>\n\nWhen to use each.\n";
+
+      // When
+      const result = referenceContract(text);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Valid",
+        value: { title: "Box<T> and Rc<T>", body: "When to use each." },
+      });
+    });
+  });
 });

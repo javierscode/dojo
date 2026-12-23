@@ -192,4 +192,22 @@ describe("learningRecordContract", () => {
       });
     });
   });
+
+  describe("given a record whose title holds a generic type", () => {
+    it("should keep the type in the title", () => {
+      // Given
+      const text = RECORD.replace(
+        "# Asignar un String no lo copia",
+        "# Knows when to return Option<T>",
+      );
+
+      // When
+      const result = learningRecordContract({ text, fileName: FILE_NAME, existing: EXISTING });
+
+      // Then
+      expect(result._tag === "Valid" ? result.value.title : result).toEqual(
+        "Knows when to return Option<T>",
+      );
+    });
+  });
 });

@@ -25,7 +25,12 @@ export const sourceOf = (text: string, nodes: ReadonlyArray<Nodes>): string => {
 
 /** A node's text without its Markdown, as a heading's or a link's title reads. */
 export const plainTextOf = (node: Nodes): string => {
-  if ("value" in node && (node.type === "text" || node.type === "inlineCode")) return node.value;
+  // A title like `Vec<T>` parses `<T>` as inline HTML, which is still part of what it reads.
+  if (
+    "value" in node &&
+    (node.type === "text" || node.type === "inlineCode" || node.type === "html")
+  )
+    return node.value;
   if ("children" in node) return node.children.map((child) => plainTextOf(child)).join("");
   return "";
 };
