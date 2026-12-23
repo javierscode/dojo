@@ -96,6 +96,7 @@ export const layer = Layer.effect(
       );
     const customOf = ({ dojoId, number, blockId }: RevealSolutionInput) =>
       Effect.gen(function* () {
+        yield* readable;
         const lesson = (yield* Ref.get(store.published))
           .get(dojoId)
           ?.find((candidate) => candidate.number === number);

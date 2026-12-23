@@ -18,6 +18,8 @@ import { BlockHeightsContext } from "../application/contexts/lesson/block-height
 import {
   type UnsentAnswers,
   UnsentAnswersContext,
+  type UnsentBlockAnswers,
+  UnsentBlockAnswersContext,
 } from "../application/contexts/lesson/unsent-answers.context";
 import {
   SettingsPanelContext,
@@ -47,6 +49,7 @@ function RootLayout() {
   const { runtime, queryClient, nativeMenu = false } = Route.useRouteContext();
   const [unsent] = useState<UnsentMessages>(() => new Map());
   const [unsentAnswers] = useState<UnsentAnswers>(() => new Map());
+  const [unsentBlockAnswers] = useState<UnsentBlockAnswers>(() => new Map());
   useSystemAppearance();
   return (
     <RuntimeProvider value={runtime}>
@@ -57,12 +60,17 @@ function RootLayout() {
               <SelectiveProvider context={UnsentMessagesContext} initialState={unsent}>
                 <SelectiveProvider context={UnsentAnswersContext} initialState={unsentAnswers}>
                   <SelectiveProvider
-                    context={BlockHeightsContext}
-                    initialState={initialBlockHeights}
+                    context={UnsentBlockAnswersContext}
+                    initialState={unsentBlockAnswers}
                   >
-                    <TooltipProvider delay={450}>
-                      <AppFrame nativeMenu={nativeMenu} />
-                    </TooltipProvider>
+                    <SelectiveProvider
+                      context={BlockHeightsContext}
+                      initialState={initialBlockHeights}
+                    >
+                      <TooltipProvider delay={450}>
+                        <AppFrame nativeMenu={nativeMenu} />
+                      </TooltipProvider>
+                    </SelectiveProvider>
                   </SelectiveProvider>
                 </SelectiveProvider>
               </SelectiveProvider>

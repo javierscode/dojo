@@ -16,7 +16,9 @@ export type CustomBlockShellProps = {
   /** The lesson is finished, which freezes a block marked `answer`. */
   finished?: boolean | undefined;
   /** Saves the answer the block records; without it, as in a draft, nothing is saved. */
-  onAnswer?: ((value: CustomBlock["value"]) => void) | undefined;
+  onAnswer?: ((value: CustomBlock["value"]) => Promise<unknown>) | undefined;
+  /** An answer whose save failed before the block last left the page; it comes back and goes again. */
+  unsaved?: { readonly value: CustomBlock["value"] } | undefined;
   /** Saves the block's UI state; without it, as in a draft, nothing is saved. */
   onState?: ((value: CustomBlock["state"]) => void) | undefined;
   footer?: ReactNode;
@@ -34,6 +36,7 @@ export function CustomBlockShell({
   label,
   finished,
   onAnswer,
+  unsaved,
   onState,
   footer,
 }: CustomBlockShellProps) {
@@ -53,6 +56,7 @@ export function CustomBlockShell({
         source={source}
         finished={finished}
         onAnswer={onAnswer}
+        unsaved={unsaved}
         onState={onState}
         footer={footer}
       />

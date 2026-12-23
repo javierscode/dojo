@@ -1173,6 +1173,104 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 published, its answer block answered, whose lesson file turns unreadable", () => {
+    it("should say the new answer isn't saved and save it once the file reads again", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedAnswers, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3] }, STACK)),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      vi.useFakeTimers();
+      setUnreadable(true);
+
+      // When
+      frames.post(order, { dojo: "answer", value: [3, 1, 0, 2] });
+      await act(() => vi.advanceTimersByTimeAsync(50));
+      const failed = customHead(order).text;
+      setUnreadable(false);
+      await act(() => vi.advanceTimersByTimeAsync(3050));
+
+      // Then
+      expect({ failed, saved: savedAnswers(), head: customHead(order).text }).toEqual({
+        failed: "InteractiveNot saved, trying again",
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        head: "InteractiveAnswered",
+      });
+    });
+
+    it("should save the new answer first when the learner finishes once the file reads again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      const { savedAnswers, finished, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3] }, STACK)),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      setUnreadable(true);
+      frames.post(order, { dojo: "answer", value: [3, 1, 0, 2] });
+      await waitFor(() =>
+        expect(customHead(order).text).toEqual("InteractiveNot saved, trying again"),
+      );
+      setUnreadable(false);
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "I'm done" }),
+      );
+
+      // Then
+      await screen.findByText("Your tutor is reviewing your answers");
+      const reloaded = screen.getByTitle("Interactive: order");
+      frames.load(reloaded);
+      expect({
+        saved: savedAnswers(),
+        finished: finished(),
+        init: frames.received(reloaded),
+      }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        finished: true,
+        init: [{ ...INIT, answer: [3, 1, 0, 2], readOnly: true }],
+      });
+    });
+
+    it("should bring the new answer back and save it when the learner returns to the lesson", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedAnswers, setUnreadable, go } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3] }, STACK)),
+      );
+      const leaving = await screen.findByTitle("Interactive: order");
+      frames.load(leaving);
+      setUnreadable(true);
+      frames.post(leaving, { dojo: "answer", value: [3, 1, 0, 2] });
+      await waitFor(() =>
+        expect(customHead(leaving).text).toEqual("InteractiveNot saved, trying again"),
+      );
+      await go(`/dojos/${RUST}/`);
+      await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
+      setUnreadable(false);
+
+      // When
+      await go(`/dojos/${RUST}/lessons/1/`);
+
+      // Then
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      await waitFor(() => expect(customHead(order).text).toEqual("InteractiveAnswered"));
+      expect({ saved: savedAnswers(), init: frames.received(order) }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        init: [{ ...INIT, answer: [3, 1, 0, 2] }],
+      });
+    });
+  });
+
   describe("given lesson 1 finished, with an answer block and a figure", () => {
     it("should start the answer block read-only and the figure live", async () => {
       // Given

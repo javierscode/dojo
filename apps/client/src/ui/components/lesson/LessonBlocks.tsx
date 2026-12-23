@@ -24,7 +24,11 @@ export type LessonBlocksProps = {
   /** A freeform block's text whose save failed when it last left the page, by block id. */
   unsavedOf?: ((blockId: string) => string | undefined) | undefined;
   /** Saves the answer a custom block records; without it, none is saved. */
-  onBlockAnswer?: ((blockId: string, value: CustomBlock["value"]) => void) | undefined;
+  onBlockAnswer?: ((blockId: string, value: CustomBlock["value"]) => Promise<unknown>) | undefined;
+  /** A custom block's answer whose save failed when it last left the page, by block id. */
+  unsavedBlockAnswerOf?:
+    | ((blockId: string) => { readonly value: CustomBlock["value"] } | undefined)
+    | undefined;
   /** Saves a custom block's UI state; without it, none is saved. */
   onBlockState?: ((blockId: string, value: CustomBlock["state"]) => void) | undefined;
   /** What each answer-holding block shows across its bottom, by block id. */
@@ -43,6 +47,7 @@ export function LessonBlocks({
   onReveal,
   unsavedOf,
   onBlockAnswer,
+  unsavedBlockAnswerOf,
   onBlockState,
   footerOf,
 }: LessonBlocksProps) {
@@ -70,6 +75,7 @@ export function LessonBlocks({
         onReveal={onReveal}
         unsavedOf={unsavedOf}
         onBlockAnswer={onBlockAnswer}
+        unsavedBlockAnswerOf={unsavedBlockAnswerOf}
         onBlockState={onBlockState}
         footerOf={footerOf}
       />
@@ -88,6 +94,7 @@ function Block({
   onReveal,
   unsavedOf,
   onBlockAnswer,
+  unsavedBlockAnswerOf,
   onBlockState,
   footerOf,
 }: {
@@ -103,6 +110,7 @@ function Block({
   | "onReveal"
   | "unsavedOf"
   | "onBlockAnswer"
+  | "unsavedBlockAnswerOf"
   | "onBlockState"
   | "footerOf"
 >) {
@@ -145,6 +153,7 @@ function Block({
           onAnswer={
             onBlockAnswer === undefined ? undefined : (value) => onBlockAnswer(block.id, value)
           }
+          unsaved={unsavedBlockAnswerOf?.(block.id)}
           onState={
             onBlockState === undefined ? undefined : (value) => onBlockState(block.id, value)
           }

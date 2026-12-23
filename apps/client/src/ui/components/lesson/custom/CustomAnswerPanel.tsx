@@ -1,5 +1,6 @@
 import { CircleCheckIcon, LockIcon, PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useAutosave } from "../../../../application/hooks/lesson/use-autosave.hook";
 import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
 import type { PassageSource } from "../../../../domain/value-objects/message.vo";
 import { PracticePanel } from "../PracticePanel";
@@ -15,7 +16,9 @@ export type CustomAnswerPanelProps = {
   /** The lesson is finished, which freezes the answer: the block reloads read-only. */
   finished?: boolean | undefined;
   /** Saves the answer the block records; without it, as in a draft, nothing is saved. */
-  onAnswer?: ((value: CustomBlock["value"]) => void) | undefined;
+  onAnswer?: ((value: CustomBlock["value"]) => Promise<unknown>) | undefined;
+  /** An answer whose save failed before the block last left the page; it comes back and goes again. */
+  unsaved?: { readonly value: CustomBlock["value"] } | undefined;
   /** Saves the block's UI state, which a finished lesson still keeps. */
   onState?: ((value: CustomBlock["state"]) => void) | undefined;
   footer?: ReactNode;
@@ -29,16 +32,28 @@ export function CustomAnswerPanel({
   source,
   finished = false,
   onAnswer,
+  unsaved,
   onState,
   footer,
 }: CustomAnswerPanelProps) {
+  const answerable = onAnswer !== undefined && !finished;
+  const leftOver = answerable ? unsaved : undefined;
+  // The block records an answer once it's final, so it goes at once.
+  const { schedule, flush, failed } = useAutosave(answerable ? onAnswer : undefined, {
+    pauseMs: 0,
+    leftOver,
+  });
+  const record = (value: CustomBlock["value"]) => {
+    schedule(value);
+    flush();
+  };
   return (
     <PracticePanel
       blockId={block.id}
       number={number}
       icon={<PlayIcon />}
       label="Interactive"
-      meta={status(block, finished)}
+      meta={status(block, finished, answerable && failed)}
       footer={footer}
     >
       <CustomBlockFrame
@@ -47,17 +62,17 @@ export function CustomAnswerPanel({
         src={src}
         title={`Interactive: ${block.id}`}
         source={source}
-        answer={block.value}
+        answer={leftOver === undefined ? block.value : leftOver.value}
         state={block.state}
         readOnly={finished}
-        onAnswer={finished ? undefined : onAnswer}
+        onAnswer={answerable ? record : undefined}
         onState={onState}
       />
     </PracticePanel>
   );
 }
 
-function status(block: CustomBlock, finished: boolean): ReactNode {
+function status(block: CustomBlock, finished: boolean, failed: boolean): ReactNode {
   if (finished)
     return (
       <span className="inline-flex items-center gap-1.5">
@@ -65,6 +80,7 @@ function status(block: CustomBlock, finished: boolean): ReactNode {
         Read-only
       </span>
     );
+  if (failed) return "Not saved, trying again";
   if (block.value === null) return "Not answered";
   return (
     <span className="inline-flex items-center gap-1.5 text-(--success-ink)">

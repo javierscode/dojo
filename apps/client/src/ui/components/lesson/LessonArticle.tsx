@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   unsentAnswerKey,
   useUnsentAnswers,
+  useUnsentBlockAnswers,
 } from "../../../application/contexts/lesson/unsent-answers.context";
 import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
@@ -61,7 +62,12 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const blockAnswer = lesson.finished
     ? undefined
     : (blockId: string, value: CustomBlock["value"]) =>
-        saveBlockAnswer.mutate({ dojoId, number: lesson.number, blockId, value });
+        saveBlockAnswer.mutateAsync({ dojoId, number: lesson.number, blockId, value });
+  const unsentBlocks = useUnsentBlockAnswers((unsent) => unsent);
+  const unsavedBlockAnswerOf = (blockId: string) => {
+    const answer = unsentBlocks.get(unsentAnswerKey({ dojoId, number: lesson.number, blockId }));
+    return answer === undefined ? undefined : { value: answer.value };
+  };
   // A block keeps its UI state once the lesson is finished, as a figure stays live.
   const blockState = (blockId: string, value: CustomBlock["state"]) =>
     saveBlockState.mutate({ dojoId, number: lesson.number, blockId, value });
@@ -153,6 +159,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         unsavedOf={unsavedOf}
         finished={lesson.finished}
         onBlockAnswer={blockAnswer}
+        unsavedBlockAnswerOf={unsavedBlockAnswerOf}
         onBlockState={blockState}
         footerOf={footerOf}
       />
