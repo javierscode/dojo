@@ -2388,6 +2388,7 @@ describe("LessonPage", () => {
       });
       await findLesson4();
       await focusedComposer();
+      await highlightedCode();
       select("def total(xs):\n    s = 0\n    for x in xs:\n        s += x");
 
       // When
@@ -2863,6 +2864,16 @@ function voltage() {
 
 function findLesson4() {
   return screen.findByRole("heading", { level: 1, name: "Préstamos mutables y Vec" });
+}
+
+// Shiki loads a language on first use and then replaces the plain code, which would drop a
+// selection made in it before; a learner selects the code they see highlighted.
+function highlightedCode() {
+  return waitFor(
+    () => expect(screen.getByRole("main").querySelector("article .shiki")).not.toBeNull(),
+    // Loading Shiki and a grammar is the slowest step here when suites run side by side.
+    { timeout: 4000 },
+  );
 }
 
 // Selects `text` in the lesson as a drag would, across the elements it spans, and lets go.
