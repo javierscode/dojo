@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { NotebookPenIcon } from "lucide-react";
 import { TurnMarker } from "../dojo/TurnMarker";
 import { formatDay } from "../shared/format-day";
+import { Markdown } from "../shared/Markdown";
 import { VerdictChips, type VerdictChipsProps } from "./VerdictChips";
 
 export type ClosingSectionProps =
@@ -64,9 +65,7 @@ export function ClosingSection(props: ClosingSectionProps) {
             <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
               Your tutor's summary
             </h3>
-            <p className="font-serif text-base leading-relaxed whitespace-pre-wrap">
-              {props.summary}
-            </p>
+            <Markdown className="font-serif text-base leading-relaxed">{props.summary}</Markdown>
           </div>
         )}
         {props.addedRecords === 0 ? null : (

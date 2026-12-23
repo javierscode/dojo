@@ -1703,6 +1703,38 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 finished and summed up in Markdown", () => {
+    it("should render the summary's Markdown, not its marks", async () => {
+      // When
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        past({
+          ...PAST,
+          summary: "Hoy has entendido **los moves**.\n\n- `String` se mueve\n- `i32` se copia",
+        }),
+      );
+
+      // Then
+      const closing = await findPastClosing();
+      expect({
+        closing: closingText(closing),
+        strong: [...closing.querySelectorAll("strong")].map((node) => node.textContent),
+        items: [...closing.querySelectorAll("li")].map((node) => node.textContent),
+        code: [...closing.querySelectorAll("li code")].map((node) => node.textContent),
+      }).toEqual({
+        closing: [
+          "Finished on 20 December",
+          "Answers are frozen. Later warm-ups bring back what you missed.",
+          "Hoy has entendido los moves.",
+          "Added 2 learning recordsSee them",
+        ],
+        strong: ["los moves"],
+        items: ["String se mueve", "i32 se copia"],
+        code: ["String", "i32"],
+      });
+    });
+  });
+
   describe("given lesson 1 finished with no summary from the tutor", () => {
     it("should leave the summary out of the closing section", async () => {
       // When
