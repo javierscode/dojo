@@ -23,14 +23,18 @@ export function ReferenceReader({ dojoId, reference }: ReferenceReaderProps) {
     case "valid":
       return (
         <ViewPage back={back} title={reference.title} what="your references">
-          <Markdown className={DOCUMENT}>{reference.markdown}</Markdown>
+          <Markdown className={DOCUMENT} inReference>
+            {reference.markdown}
+          </Markdown>
         </ViewPage>
       );
     // With no title of its own, a broken reference goes by its file's name.
     case "raw":
       return (
         <ViewPage back={back} title={reference.slug} what="your references">
-          <Markdown className={DOCUMENT}>{reference.markdown}</Markdown>
+          <Markdown className={DOCUMENT} inReference>
+            {reference.markdown}
+          </Markdown>
         </ViewPage>
       );
     case "missing":

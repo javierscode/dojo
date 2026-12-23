@@ -10,6 +10,8 @@ export type MarkdownProps = {
   children: string;
   /** Renders a single paragraph's content alone, for a list item or a line of a tile. */
   inline?: boolean;
+  /** The Markdown is a reference's, so a link to `<slug>.md` opens the reference beside it. */
+  inReference?: boolean;
   className?: string;
 };
 
@@ -17,11 +19,16 @@ export type MarkdownProps = {
  * GFM the tutor wrote; web links open in the system browser, and a relative link to a reference
  * opens it in the reader.
  */
-export function Markdown({ children, inline = false, className }: MarkdownProps) {
+export function Markdown({
+  children,
+  inline = false,
+  inReference = false,
+  className,
+}: MarkdownProps) {
   const markdown = (
     <ReactMarkdown
       remarkPlugins={REMARK_PLUGINS}
-      components={inline ? INLINE_COMPONENTS : COMPONENTS}
+      components={inline ? INLINE_COMPONENTS : inReference ? REFERENCE_COMPONENTS : COMPONENTS}
     >
       {children}
     </ReactMarkdown>
@@ -35,21 +42,29 @@ const REMARK_PLUGINS = [remarkGfm, remarkFrontmatter];
 
 const LINK = "text-primary underline-offset-2 hover:underline";
 
-const Link: Components["a"] = ({ href, children }) => {
-  if (href === undefined) return <>{children}</>;
-  const slug = REFERENCE_LINK.exec(href)?.[1];
-  return slug === undefined ? (
-    <ExternalLink href={href} className={LINK}>
-      {children}
-    </ExternalLink>
-  ) : (
-    <ReferenceLink slug={slug}>{children}</ReferenceLink>
-  );
-};
+function linkTo(referenceLinks: ReadonlyArray<RegExp>): NonNullable<Components["a"]> {
+  return function Link({ href, children }) {
+    if (href === undefined) return <>{children}</>;
+    // The reader opens a reference at its top, so an anchor into it changes nothing.
+    const path = href.split("#", 1)[0] ?? "";
+    const slug = referenceLinks.map((pattern) => pattern.exec(path)?.[1]).find(Boolean);
+    return slug === undefined ? (
+      <ExternalLink href={href} className={LINK}>
+        {children}
+      </ExternalLink>
+    ) : (
+      <ReferenceLink slug={slug}>{children}</ReferenceLink>
+    );
+  };
+}
 
 // Lessons sit in `lessons/` and link to `../reference/<slug>.md`; a file at the Dojo's root would
 // write `reference/<slug>.md`. The reader decides whether the slug names a reference.
 const REFERENCE_LINK = /^(?:\.{1,2}\/)?reference\/([^/]+)\.md$/;
+
+// References share a folder, so one links to another as `<slug>.md`. Anywhere else that names a
+// file beside the one being read, which isn't a reference. A colon would make it a URL scheme.
+const SIBLING_REFERENCE_LINK = /^(?:\.\/)?([^/:]+)\.md$/;
 
 function ReferenceLink({ slug, children }: { slug: string; children: ReactNode }) {
   const { dojoId } = useParams({ strict: false });
@@ -65,9 +80,14 @@ const Code: Components["code"] = ({ className, children }) => (
   <code className={cn("rounded bg-muted px-1 font-mono text-[0.88em]", className)}>{children}</code>
 );
 
-const COMPONENTS: Components = { a: Link, code: Code };
+const COMPONENTS: Components = { a: linkTo([REFERENCE_LINK]), code: Code };
 
 const INLINE_COMPONENTS: Components = { ...COMPONENTS, p: ({ children }) => <>{children}</> };
+
+const REFERENCE_COMPONENTS: Components = {
+  ...COMPONENTS,
+  a: linkTo([REFERENCE_LINK, SIBLING_REFERENCE_LINK]),
+};
 
 const PROSE = cn(
   "[&_p]:my-3 [&>:first-child]:mt-0 [&>:last-child]:mb-0",

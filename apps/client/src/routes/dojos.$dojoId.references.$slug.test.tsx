@@ -76,6 +76,30 @@ describe("ReferencePage", () => {
     });
   });
 
+  describe.each([
+    ["by its file name", "borrowing.md"],
+    ["from its own folder", "./borrowing.md"],
+    ["with an anchor", "../reference/borrowing.md#moves"],
+  ])("given a link to another reference %s", (_, href) => {
+    it("should open that reference in the reader", async () => {
+      // Given
+      const { user, path } = renderAt(`/dojos/${RUST}/references/ownership/`, {
+        references: [
+          { ...OWNERSHIP, markdown: `Before borrowing, [see](${href}) the rules.` },
+          BORROWING,
+        ],
+      });
+      const link = await screen.findByRole("link", { name: "see" });
+
+      // When
+      await user.click(link);
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Reglas de préstamo" });
+      expect(path()).toEqual(`/dojos/${RUST}/references/borrowing/`);
+    });
+  });
+
   describe("given a reference that breaks its contract", () => {
     it("should show it as Markdown under its slug", async () => {
       // Given

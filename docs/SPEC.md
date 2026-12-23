@@ -209,7 +209,7 @@ Any Markdown.
 - **Mission:** the three sections are required, in that order. The heading is the Dojo's name.
 - **Resources:** the three sections are required, and "Still missing" may say there is nothing missing. Exactly one resource is marked `(primary)`, and it matches the primary source of the lessons. Each resource links to a web page (http or https). "People to ask" may also say something in prose, such as why there is no one to ask, and the view shows it under the heading.
 - **Learning records:** named `NNNN-<slug>.md`, numbered like lessons, and never edited once written and meeting their contract; one the app still reports issues with can be written again to fix them. A record is superseded when a later one names it in `supersedes`. The Past lessons view lists the records whose `lesson` is that lesson.
-- **References:** named `<slug>.md` (lowercase letters, digits and dashes); a title, then any Markdown. A lesson links to one with a relative link (`../reference/ownership.md`), which opens it in the reader. `publish_lesson` rejects a link to a reference that doesn't exist.
+- **References:** named `<slug>.md` (lowercase letters, digits and dashes); a title, then any Markdown. A lesson links to one with a relative link (`../reference/ownership.md`), and another reference with `ownership.md`; either opens it in the reader, whatever anchor follows `#`. `publish_lesson` rejects a link to a reference that doesn't exist.
 
 ## Blocks
 

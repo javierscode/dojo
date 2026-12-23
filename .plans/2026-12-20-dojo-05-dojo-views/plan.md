@@ -26,7 +26,7 @@ This is the fifth of eleven stacked plans. Its branch starts from plan 04's (`se
 - A file that breaks its contract shows in its view as plain Markdown, with the same read-only footer.
 - The app learns about changes only from `FileWritten` events. There is no file watcher (`docs/SPEC.md:173`).
 - View copy comes from `docs/prototypes/dojo-views.html` and `docs/prototypes/create-dojo.html`.
-- Views render Markdown with `react-markdown` and `remark-gfm`. Links to `http`/`https` open in the system browser, and a relative link to `../reference/<slug>.md` opens the reader.
+- Views render Markdown with `react-markdown` and `remark-gfm`. Links to `http`/`https` open in the system browser, and a relative link to `../reference/<slug>.md` opens the reader, as does `<slug>.md` or `./<slug>.md` inside a reference. Anything after `#` is ignored.
 - Routes, as `docs/DESIGN.md:191-203` lists them:
   - `/dojos/$dojoId/` is the Overview;
   - `/dojos/$dojoId/mission`, `/resources` and `/records` are the other views;

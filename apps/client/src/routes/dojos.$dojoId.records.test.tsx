@@ -165,14 +165,17 @@ describe("RecordsPage", () => {
     });
   });
 
-  describe("given a record that links to a reference", () => {
+  describe.each([
+    ["", "../reference/borrowing.md"],
+    [" with an anchor", "../reference/borrowing.md#moves"],
+  ])("given a record that links to a reference%s", (_, href) => {
     it("should open the reference in the reader", async () => {
       // Given
       const { user, path } = renderAt(`/dojos/${RUST}/records/`, {
         records: [
           {
             ...record(8, "understood", 3, "Distingue mover de prestar"),
-            body: "Repasó [la chuleta](../reference/borrowing.md).",
+            body: `Repasó [la chuleta](${href}).`,
           },
         ],
       });
@@ -183,6 +186,31 @@ describe("RecordsPage", () => {
 
       // Then
       await waitFor(() => expect(path()).toEqual(`/dojos/${RUST}/references/borrowing/`));
+    });
+  });
+
+  describe("given a record that links to a file by its name alone", () => {
+    it("should show the link as its text", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/records/`, {
+        records: [
+          {
+            ...record(8, "understood", 3, "Distingue mover de prestar"),
+            body: "Repasó [la chuleta](borrowing.md).",
+          },
+        ],
+      });
+
+      // When
+      const card = (
+        await screen.findByRole("heading", { name: "Distingue mover de prestar" })
+      ).closest("article");
+
+      // Then
+      expect({
+        text: card?.textContent?.includes("Repasó la chuleta.") ?? false,
+        link: card === null ? null : within(card).queryByRole("link", { name: "la chuleta" }),
+      }).toEqual({ text: true, link: null });
     });
   });
 });
