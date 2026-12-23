@@ -32,6 +32,9 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   let answer = start.answer ?? null;
   let state = start.state ?? null;
   let readOnly = start.readOnly === true;
+  // init arrives after the block's own scripts ran, so it must not undo what they set.
+  let answerSet = false;
+  let stateSet = false;
   // Kept as the JSON the lesson stores, so the block reads back what it gets on its next load.
   // Main refuses more than 64 KiB, so the block hears of it here rather than lose it silently.
   const asJson = (value) => {
@@ -56,10 +59,12 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
         if (!answerable) throw new Error("This block isn't marked answer, so it records no answer.");
         if (readOnly) throw new Error("The lesson is finished, so this block's answer is frozen.");
         answer = asJson(value);
+        answerSet = true;
         post({ dojo: "answer", value: answer });
       },
       setState(value) {
         state = asJson(value);
+        stateSet = true;
         post({ dojo: "state", value: state });
       },
       ask(text) {
@@ -69,8 +74,8 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   });
   const fromHost = {
     init: (message) => {
-      answer = message.answer;
-      state = message.state;
+      if (!answerSet) answer = message.answer;
+      if (!stateSet) state = message.state;
       readOnly = message.readOnly;
       setTheme(message.theme);
     },

@@ -178,6 +178,24 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
       }).toEqual({ answer: [1], state: { a: 1 }, readOnly: true, dark: true });
     });
 
+    it("should keep the answer and state the block set as it started over those init brings", () => {
+      // Given
+      const { window, fromHost } = openBlock(
+        ANSWER_BLOCK,
+        "<script>dojo.setAnswer([2]); dojo.setState({ visits: 1 });</script>",
+      );
+
+      // When
+      fromHost({ dojo: "init", answer: null, state: null, readOnly: false, theme: "light" });
+      window.dojo.setState({ ...(window.dojo.state as object), tab: 2 });
+
+      // Then
+      expect({ answer: window.dojo.answer, state: window.dojo.state }).toEqual({
+        answer: [2],
+        state: { visits: 1, tab: 2 },
+      });
+    });
+
     it("should ignore an init from a window other than its parent", () => {
       // Given
       const { window, fromElsewhere } = openBlock(ANSWER_BLOCK);
