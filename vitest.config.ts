@@ -7,7 +7,7 @@ export default defineConfig({
         test: {
           name: "server",
           environment: "node",
-          include: ["apps/server/**/*.test.ts", "packages/api-schema/**/*.test.ts"],
+          include: ["apps/server/**/*.test.ts", "packages/api-schema/**/*.test.ts", "*.test.ts"],
         },
       },
       {

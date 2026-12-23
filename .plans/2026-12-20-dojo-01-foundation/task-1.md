@@ -10,14 +10,14 @@ Tested through the root npm scripts, Playwright's `_electron.launch` on the buil
 - [ ] The built app opens one window on the launcher. Example: `_electron.launch({ args: ["."], env: { ...process.env, DOJO_USER_DATA: tmp } })` gives one window whose title is "Dojo" and whose page has a heading "What do you want to learn?".
 - [ ] The smoke run uses the temporary data folder. Example: in that launch, `electronApp.evaluate(({ app }) => app.getPath("userData"))` returns `tmp`.
 - [ ] `resolveUserDataPath` picks the data folder. Example: `{ env: { DOJO_USER_DATA: "/x" }, isPackaged: true, appData: "/a" }` gives `"/x"`; `{ env: {}, isPackaged: false, appData: "/a" }` gives `"/a/Dojo Dev"`; `{ env: {}, isPackaged: true, appData: "/a" }` gives `undefined`, which keeps Electron's default.
-- [ ] Lint enforces the boundaries. Example: adding `import { query } from "@anthropic-ai/claude-agent-sdk"` to `apps/client/src/main.tsx` makes `npm run lint` exit 1; so does `import * as Effect from "effect"` there, and an import of `../../infrastructure/...` from a file under `domain/`.
+- [ ] Lint enforces the boundaries. Example: adding `import { query } from "@anthropic-ai/claude-agent-sdk"` to `apps/client/src/main.tsx` makes `npm run lint` exit 1; so does `import * as Effect from "effect"` there, an import of `../../infrastructure/...` from a file under `domain/` or `apps/client/src/ui/`, and an import of `electron` or `node:fs` from a file under `apps/server/src/domain/`. `node:path` stays allowed there.
 - [ ] The toolchain is green on the scaffold. Example: `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm test` each exit 0.
 
 ## Verification
 
 - `npm run build && ls out/main/index.js out/preload/index.js out/renderer/index.html` covers the build criterion
 - `npm run smoke` covers the window and the data-folder criteria
-- `npm test` covers `resolveUserDataPath`
+- `npm test` covers `resolveUserDataPath`, and the import boundaries through `oxlintrc.test.ts`
 - `npm run typecheck && npm run lint && npm run format:check` covers the green toolchain
 - Reviewer judgement: add each forbidden import above to a scratch copy of a file, run `npm run lint`, see exit 1, and revert
 - Reviewer judgement: `npm run dev` opens the window, and its `userData` ends in `Dojo Dev`
@@ -30,10 +30,12 @@ Tested through the root npm scripts, Playwright's `_electron.launch` on the buil
 - In dev, main loads `process.env.ELECTRON_RENDERER_URL`; built, it loads `out/renderer/index.html` with `loadFile`.
 - The TanStack Router Vite plugin (`tanstackRouter({ target: "react", autoCodeSplitting: true, routesDirectory, generatedRouteTree })`, with absolute paths) comes before `@vitejs/plugin-react`, and the router uses `createHashHistory()`. Route files under `apps/client/src/routes/` skip `*.test.tsx`.
 - `.oxlintrc.json` has `no-restricted-imports` overrides:
-  - `apps/client/**`: `@anthropic-ai/claude-agent-sdk`, `@anthropic-ai/sdk`, `@modelcontextprotocol/sdk`, `electron`, `node:*` and the bare `effect` barrel are forbidden.
+  - `apps/client/**`: `@anthropic-ai/claude-agent-sdk`, `@anthropic-ai/sdk`, `@modelcontextprotocol/sdk`, `electron`, `node:*` with its subpaths such as `node:fs/promises`, and the bare `effect` barrel are forbidden.
   - `packages/api-schema/**`: the bare `effect` barrel is forbidden.
-  - `**/domain/**`: imports matching `**/application/**` or `**/infrastructure/**` are forbidden.
+  - `**/domain/**`: imports matching `**/application/**` or `**/infrastructure/**` are forbidden, and so are `electron` and `node:*` except `node:path`.
   - `**/application/**`: imports matching `**/infrastructure/**` are forbidden.
+  - `apps/client/**/ui/**`: imports matching `**/infrastructure/**` are forbidden.
+  - oxlint applies only the last matching override of a rule, so the client's `domain/`, `application/` and `ui/` overrides repeat the `apps/client/**` list.
 - `oxfmt` is pinned to exactly `0.83.0`.
 - Vitest runs two projects from one root `vitest.config.ts`: `server` (node environment, `apps/server/**/*.test.ts`, `packages/api-schema/**/*.test.ts`) and `client` (happy-dom, `apps/client/**/*.test.{ts,tsx}`).
 - Smoke tests are Playwright files `smoke/*.smoke.ts` with `playwright.config.ts` at the root, so Vitest never picks them up. Each launch passes `...process.env` (Playwright's `env` replaces the environment) and a fresh temporary `DOJO_USER_DATA`.
@@ -58,7 +60,7 @@ Tested through the root npm scripts, Playwright's `_electron.launch` on the buil
 - `package.json`, `package-lock.json`, `.gitignore`
 - `tsconfig.base.json`, `tsconfig.json`
 - `electron.vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`
-- `.oxlintrc.json`, `.oxfmtrc.json`
+- `.oxlintrc.json`, `oxlintrc.test.ts`, `.oxfmtrc.json`
 - `apps/server/package.json`, `apps/server/tsconfig.json`
 - `apps/server/src/main.ts`, `apps/server/src/preload.ts`
 - `apps/server/src/infrastructure/electron/user-data-path.ts`, `apps/server/src/infrastructure/electron/user-data-path.test.ts`
