@@ -2,7 +2,7 @@
  * The script every `custom` block runs ahead of its own: it speaks the bridge with the lesson
  * over `postMessage`, as `{ dojo: <kind>, … }`, gives the block the `dojo` API, applies the theme,
  * reports the body's height and any uncaught error, unhandled rejection or script that fails to
- * load, and hands the lesson the web links the learner follows.
+ * load, and hands the lesson the web links the learner follows and the app's shortcuts they press.
  * It runs in the block's opaque origin, so it is plain JavaScript and trusts only its parent.
  */
 export const BLOCK_BRIDGE_SCRIPT = `(() => {
@@ -93,6 +93,27 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
     if (event.defaultPrevented || link === null || !/^https?:$/.test(link.protocol)) return;
     event.preventDefault();
     post({ dojo: "open", url: link.href });
+  });
+  // The frame keeps the keyboard, so the lesson never hears its own shortcuts while the focus is
+  // here. These mirror its ⌘B, ⌥⌘B, ⌘L, ⌘↵ and ⌘. listeners.
+  const isKey = (event, letter) =>
+    event.key.toLowerCase() === letter ||
+    (event.altKey && event.code === "Key" + letter.toUpperCase());
+  const isAppShortcut = (event) =>
+    event.metaKey &&
+    !event.ctrlKey &&
+    ((isKey(event, "b") && !event.shiftKey) ||
+      (isKey(event, "l") && !event.altKey) ||
+      (event.key === "Enter" && !event.altKey && !event.shiftKey) ||
+      (event.key === "." && !event.altKey));
+  addEventListener("keydown", (event) => {
+    if (!isAppShortcut(event)) return;
+    // A task later, so a listener the block added after this one has had its say.
+    setTimeout(() => {
+      if (event.defaultPrevented) return;
+      const { key, code, altKey, shiftKey, repeat } = event;
+      post({ dojo: "shortcut", key, code, altKey, shiftKey, repeat });
+    });
   });
   // Captured, because a script that fails to load fires an error that doesn't bubble.
   addEventListener(

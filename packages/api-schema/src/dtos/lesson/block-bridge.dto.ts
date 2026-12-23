@@ -24,5 +24,14 @@ export const BlockBridgeMessage = Schema.Union([
   Schema.Struct({ dojo: Schema.Literal("ask"), text: Schema.String }),
   Schema.Struct({ dojo: Schema.Literal("error"), message: Schema.String }),
   Schema.Struct({ dojo: Schema.Literal("open"), url: WebUrl }),
+  // One of the app's ⌘ shortcuts, pressed while the focus is in the block; ⌘ is implied.
+  Schema.Struct({
+    dojo: Schema.Literal("shortcut"),
+    key: Schema.String,
+    code: Schema.String,
+    altKey: Schema.Boolean,
+    shiftKey: Schema.Boolean,
+    repeat: Schema.Boolean,
+  }),
 ]);
 export type BlockBridgeMessage = typeof BlockBridgeMessage.Type;

@@ -170,6 +170,64 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 
+  describe("given a block with the focus", () => {
+    it("should post the app's shortcuts the learner presses, for the lesson to act on", async () => {
+      // Given
+      const { window, sent } = openBlock(ANSWER_BLOCK);
+
+      // When
+      for (const key of APP_SHORTCUTS) press(window, key);
+      await nextTask(window);
+
+      // Then
+      expect(sent.filter(notHeight)).toEqual(
+        APP_SHORTCUTS.map(({ key, code, altKey = false, shiftKey = false }) => ({
+          dojo: "shortcut",
+          key,
+          code,
+          altKey,
+          shiftKey,
+          repeat: false,
+        })),
+      );
+    });
+
+    it("should ignore a shortcut the block handles itself, even after the bridge hears it", async () => {
+      // Given
+      const { window, sent } = openBlock(
+        ANSWER_BLOCK,
+        `<script>addEventListener("keydown", (event) => event.preventDefault());</script>`,
+      );
+
+      // When
+      press(window, { key: "b", code: "KeyB" });
+      await nextTask(window);
+
+      // Then
+      expect(sent.filter(notHeight)).toEqual([]);
+    });
+
+    it("should ignore keys that aren't the app's shortcuts", async () => {
+      // Given
+      const { window, sent } = openBlock(ANSWER_BLOCK);
+
+      // When
+      for (const key of [
+        { key: "c", code: "KeyC" },
+        { key: "B", code: "KeyB", shiftKey: true },
+        { key: "b", code: "KeyB", ctrlKey: true },
+        { key: "¬", code: "KeyL", altKey: true },
+        { key: "Enter", code: "Enter", shiftKey: true },
+      ])
+        press(window, key);
+      press(window, { key: "b", code: "KeyB", metaKey: false });
+      await nextTask(window);
+
+      // Then
+      expect(sent.filter(notHeight)).toEqual([]);
+    });
+  });
+
   describe("given an answer block that starts with an answer and a UI state", () => {
     it("should hand them to the block's own scripts as dojo.answer and dojo.state", () => {
       // Given
@@ -363,6 +421,36 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
   });
 });
 
+// ⌘B, ⌥⌘B, ⌘L, ⌘↵ and ⌘., the last with the ⇧ AZERTY types a period with.
+const APP_SHORTCUTS: ReadonlyArray<Key> = [
+  { key: "b", code: "KeyB" },
+  { key: "∫", code: "KeyB", altKey: true },
+  { key: "l", code: "KeyL" },
+  { key: "Enter", code: "Enter" },
+  { key: ".", code: "Comma", shiftKey: true },
+];
+
+// The bridge waits a task before it posts a shortcut, so the test waits one too.
+function nextTask(window: Window): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve));
+}
+
+type Key = {
+  readonly key: string;
+  readonly code: string;
+  readonly altKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+};
+
+// A key pressed with ⌘ unless it says otherwise, in the focused body of the block.
+function press(window: Window, key: Key) {
+  window.document.body.dispatchEvent(
+    new window.KeyboardEvent("keydown", { metaKey: true, ...key, bubbles: true, cancelable: true }),
+  );
+}
+
 const TOO_TALL =
   "The block grew past 5000px. Content sized in vh, such as min-height: 100vh, grows with the frame, which is as tall as the block; size it in px or rem instead.";
 
@@ -398,7 +486,7 @@ function notHeight(message: unknown): boolean {
 }
 
 // The block's page as main serves it, in a window whose parent is a fake that keeps what the
-// bridge posts. Its load never runs, so no height report joins them.
+// bridge posts. Its load runs only once a test awaits a task, and only then a height joins them.
 function openBlock(start: Parameters<typeof blockStartScript>[0], html = "") {
   const window = new Window({
     settings: {

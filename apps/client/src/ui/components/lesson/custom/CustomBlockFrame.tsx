@@ -10,7 +10,7 @@ import { useAskAboutSelection } from "../../../../application/hooks/chat/use-ask
 import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
 import { heightOf, reported } from "../../../../domain/states/block-heights.state";
 import { type PassageSource, passageOf } from "../../../../domain/value-objects/message.vo";
-import { type BlockBridge, createBlockBridge } from "./BlockBridge";
+import { type BlockBridge, type BlockMessage, createBlockBridge } from "./BlockBridge";
 import { BrokenBlock } from "./BrokenBlock";
 
 const SILENCE_MS = 5000;
@@ -119,6 +119,16 @@ function Frame({
   const open = useEffectEvent((url: string) => {
     if (navigator.userActivation.isActive) openLink(url);
   });
+  // Pressed again on the frame, it bubbles to the lesson's window listeners as if pressed there.
+  const press = useEffectEvent(
+    ({ key, code, altKey, shiftKey, repeat }: BlockMessage<"shortcut">) => {
+      if (!navigator.userActivation.isActive) return;
+      const pressed = { key, code, altKey, shiftKey, repeat, metaKey: true, ctrlKey: false };
+      iframe.current?.dispatchEvent(
+        new KeyboardEvent("keydown", { ...pressed, bubbles: true, cancelable: true }),
+      );
+    },
+  );
 
   useEffect(() => {
     if (iframe.current === null) return;
@@ -133,6 +143,7 @@ function Frame({
     opened.onMessage("answer", ({ value }) => saveAnswer(value));
     opened.onMessage("state", ({ value }) => scheduleState(value));
     opened.onMessage("open", ({ url }) => open(url));
+    opened.onMessage("shortcut", (message) => press(message));
     return () => {
       opened.dispose();
       bridge.current = null;

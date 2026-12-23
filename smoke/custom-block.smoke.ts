@@ -102,7 +102,41 @@ test.describe("Custom blocks", () => {
       await rm(userData, { recursive: true, force: true });
     }
   });
+
+  test("should answer the app's shortcuts with the focus in a block", async () => {
+    // Given
+    const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
+
+    try {
+      await publishLesson(window);
+      await appendFile(await lessonFile(userData), SLIDER_BLOCK);
+      await window.reload();
+      await openLesson(window);
+      const slider = window
+        .frameLocator('iframe[title="Interactive: rate"]')
+        .getByRole("slider", { name: "Rate" });
+      await slider.click();
+      await expect(slider).toBeFocused();
+
+      // When
+      await slider.press("Meta+Enter");
+
+      // Then
+      await expect(window.getByRole("alertdialog", { name: "Finish lesson 1?" })).toBeVisible();
+    } finally {
+      await app.close();
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
 });
+
+const SLIDER_BLOCK = [
+  "",
+  "```custom id=rate",
+  '<input type="range" aria-label="Rate">',
+  "```",
+  "",
+].join("\n");
 
 const LINKING_BLOCK = [
   "",

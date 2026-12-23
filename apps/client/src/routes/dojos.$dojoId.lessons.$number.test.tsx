@@ -773,6 +773,43 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 open, with the focus in a block where the learner presses ⌘↵", () => {
+    it("should ask first, as ⌘↵ pressed in the lesson does", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(true);
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await findClosing();
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, ENTER_SHORTCUT);
+
+      // Then
+      expect(dialogOf(await screen.findByRole("alertdialog")).title).toEqual("Finish lesson 1?");
+    });
+  });
+
+  describe("given lesson 1 open, with a block that posts a shortcut on its own", () => {
+    it("should ignore it", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(false);
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await findClosing();
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, ENTER_SHORTCUT);
+
+      // Then
+      await settle();
+      expect(screen.queryByRole("alertdialog")).toEqual(null);
+    });
+  });
+
   describe("given lesson 1 open, with a block that never reports its height", () => {
     it("should say the block didn't load 5 seconds after it loaded", async () => {
       // Given
@@ -4087,6 +4124,15 @@ function customHead(frame: HTMLElement) {
 function skeletonOf(block: HTMLElement) {
   return block.querySelector<HTMLElement>('[data-slot="block-skeleton"]')?.style.height ?? null;
 }
+
+const ENTER_SHORTCUT = {
+  dojo: "shortcut",
+  key: "Enter",
+  code: "Enter",
+  altKey: false,
+  shiftKey: false,
+  repeat: false,
+};
 
 const STEPS_ERROR = "ReferenceError: STEPS is not defined";
 
