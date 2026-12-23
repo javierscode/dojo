@@ -8,6 +8,7 @@ Tested through the root npm scripts, Playwright's `_electron.launch` on the buil
 
 - [ ] `npm run build` emits the three entries. Example: after it runs, `out/main/index.js`, `out/preload/index.js` and `out/renderer/index.html` exist, and `out/preload/index.js` contains no `import` statement (CommonJS).
 - [ ] The built app opens one window on the launcher. Example: `_electron.launch({ args: ["."], env: { ...process.env, DOJO_USER_DATA: tmp } })` gives one window whose title is "Dojo" and whose page has a heading "What do you want to learn?".
+- [ ] The window never shrinks below the three columns. Example: in that launch, the window's `getMinimumSize()` returns `[960, 600]`, so the 248px sidebar and the 360px chat leave the lesson room.
 - [ ] The smoke run uses the temporary data folder. Example: in that launch, `electronApp.evaluate(({ app }) => app.getPath("userData"))` returns `tmp`.
 - [ ] `resolveUserDataPath` picks the data folder. Example: `{ env: { DOJO_USER_DATA: "/x" }, isPackaged: true, appData: "/a" }` gives `"/x"`; `{ env: {}, isPackaged: false, appData: "/a" }` gives `"/a/Dojo Dev"`; `{ env: {}, isPackaged: true, appData: "/a" }` gives `undefined`, which keeps Electron's default.
 - [ ] Lint enforces the boundaries. Example: adding `import { query } from "@anthropic-ai/claude-agent-sdk"` to `apps/client/src/main.tsx` makes `npm run lint` exit 1; so does `import * as Effect from "effect"` there, an import of `../../infrastructure/...` from a file under `domain/` or `apps/client/src/ui/`, and an import of `electron` or `node:fs` from a file under `apps/server/src/domain/`. `node:path` stays allowed there.
@@ -16,7 +17,7 @@ Tested through the root npm scripts, Playwright's `_electron.launch` on the buil
 ## Verification
 
 - `npm run build && ls out/main/index.js out/preload/index.js out/renderer/index.html` covers the build criterion
-- `npm run smoke` covers the window and the data-folder criteria
+- `npm run smoke` covers the window, minimum-size and data-folder criteria
 - `npm test` covers `resolveUserDataPath`, and the import boundaries through `oxlintrc.test.ts`
 - `npm run typecheck && npm run lint && npm run format:check` covers the green toolchain
 - Reviewer judgement: add each forbidden import above to a scratch copy of a file, run `npm run lint`, see exit 1, and revert

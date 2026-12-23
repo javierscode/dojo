@@ -8,6 +8,9 @@ export const createMainWindow = (): BrowserWindow => {
     title: "Dojo",
     width: 1280,
     height: 800,
+    // The 248px sidebar and the 360px chat must leave the lesson room to read.
+    minWidth: 960,
+    minHeight: 600,
     titleBarStyle: "hiddenInset",
     show: false,
     webPreferences: {

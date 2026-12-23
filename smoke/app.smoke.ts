@@ -21,6 +21,26 @@ test.describe("Dojo", () => {
     }
   });
 
+  test("should keep the window large enough for the sidebar, the lesson and the chat", async ({
+    executablePath,
+  }) => {
+    // Given
+    const { app, userData } = await launchApp({ executablePath });
+
+    try {
+      // When
+      const minimumSize = await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]?.getMinimumSize(),
+      );
+
+      // Then
+      expect(minimumSize).toEqual([960, 600]);
+    } finally {
+      await app.close();
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
+
   test("should keep its data in the temporary folder", async ({ executablePath }) => {
     // Given
     const { app, userData } = await launchApp({ executablePath });
