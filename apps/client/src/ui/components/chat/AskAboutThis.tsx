@@ -207,32 +207,78 @@ function paragraphAt(container: HTMLElement | null, target: EventTarget | null):
     return null;
   if (target.closest(FIELDS) !== null) return null;
   let element = target;
-  while (element !== container && element.parentElement !== null && isInline(element))
+  while (
+    element !== container &&
+    element.parentElement !== null &&
+    isInline(getComputedStyle(element).display)
+  )
     element = element.parentElement;
   return element;
 }
 
 const FIELDS = "input, textarea, select, button, [contenteditable]:not([contenteditable='false'])";
 
-function isInline(element: Element): boolean {
-  const { display } = getComputedStyle(element);
+function isInline(display: string): boolean {
   return display.startsWith("inline") || display === "contents";
 }
 
-// KaTeX renders each formula twice, as MathML and as HTML, so a formula reads as the TeX the tutor
-// wrote, whole even when the selection starts or ends inside it.
+// The text as the page lays it out: each block on its own line, whitespace collapsed outside
+// preformatted text, and a practice panel's number and head left out. KaTeX renders each formula
+// twice, as MathML and as HTML, so a formula reads as the TeX the tutor wrote, whole even when the
+// selection starts or ends inside it.
 function textOf(range: Range): string {
   const whole = range.cloneRange();
   const startMath = mathAround(whole.startContainer);
   if (startMath !== null) whole.setStartBefore(startMath);
   const endMath = mathAround(whole.endContainer);
   if (endMath !== null) whole.setEndAfter(endMath);
-  const fragment = whole.cloneContents();
-  for (const math of fragment.querySelectorAll(".katex")) {
-    const tex = math.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? "";
-    math.replaceWith(`$${tex}$`);
-  }
-  return fragment.textContent;
+  let text = "";
+  const add = (piece: string, pre: boolean) => {
+    if (pre) text += piece;
+    else {
+      const collapsed = piece.replace(/\s+/g, " ");
+      text += /(^|[\n ])$/.test(text) ? collapsed.trimStart() : collapsed;
+    }
+  };
+  const endLine = () => {
+    text = text.replace(/ +$/, "");
+    if (text !== "" && !text.endsWith("\n")) text += "\n";
+  };
+  const visit = (node: Node, pre: boolean) => {
+    if (!whole.intersectsNode(node)) return;
+    if (node instanceof Text) {
+      const start = node === whole.startContainer ? whole.startOffset : 0;
+      const end = node === whole.endContainer ? whole.endOffset : node.length;
+      add(node.data.slice(start, end), pre);
+      return;
+    }
+    if (!(node instanceof Element) || node.matches(LEFT_OUT)) return;
+    if (node.matches(".katex")) {
+      const tex = node.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
+      add(`$${tex ?? ""}$`, false);
+      return;
+    }
+    if (node.tagName === "BR") {
+      text += "\n";
+      return;
+    }
+    const { display, whiteSpace } = getComputedStyle(node);
+    if (display === "none") return;
+    const block = !isInline(display);
+    if (block) endLine();
+    for (const child of node.childNodes) visit(child, pre || preformatted(node, whiteSpace));
+    if (block) endLine();
+  };
+  const root = whole.commonAncestorContainer;
+  const parent = root instanceof Element ? root : root.parentElement;
+  visit(root, parent !== null && parent.closest("pre") !== null);
+  return text;
+}
+
+const LEFT_OUT = "[data-slot='practice-panel-number'], [data-slot='practice-panel-head']";
+
+function preformatted(element: Element, whiteSpace: string): boolean {
+  return element.tagName === "PRE" || /^(pre|break-spaces)/.test(whiteSpace);
 }
 
 function mathAround(node: Node): Element | null {

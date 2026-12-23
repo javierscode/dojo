@@ -24,7 +24,7 @@ export function PassageToken({ passage }: PassageTokenProps) {
         <span className="truncate">{tokenLabel(passage)}</span>
       </TooltipTrigger>
       <TooltipContent side="top">
-        <div className="max-h-64 overflow-y-auto">{`${sourceLabel(passage.source)}: ${passage.text}`}</div>
+        <div className="max-h-64 overflow-y-auto whitespace-pre-wrap">{`${sourceLabel(passage.source)}: ${passage.text}`}</div>
       </TooltipContent>
     </Tooltip>
   );

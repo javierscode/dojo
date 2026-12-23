@@ -41,18 +41,21 @@ export const Message = Schema.Array(MessageSegment);
 export type Message = typeof Message.Type;
 
 /**
- * The passage a selection gives: its text with whitespace collapsed, capped at 2000 characters,
- * or null when nothing in it shows.
+ * The passage a selection gives: its text with its line breaks and indentation, without trailing
+ * whitespace or runs of blank lines, capped at 2000 characters; or null when nothing in it shows.
  */
 export function passageOf(selection: string, source: PassageSource): PassageSegment | null {
-  const text = selection.replace(/\s+/g, " ").trim();
+  const text = selection
+    .replace(/[^\S\n]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^\n+|\n+$/g, "");
   if (text === "") return null;
   return { _tag: "Passage", text: truncated(text, PASSAGE_CAP), source };
 }
 
-/** What a passage's token shows: the passage's start. */
+/** What a passage's token shows: the passage's start, on one line. */
 export function tokenLabel(passage: PassageSegment): string {
-  return truncated(passage.text, TOKEN_LENGTH);
+  return truncated(passage.text.replace(/\s+/g, " ").trim(), TOKEN_LENGTH);
 }
 
 /** Where a passage comes from, as the learner reads it: "Lesson 4, quiz 01". */

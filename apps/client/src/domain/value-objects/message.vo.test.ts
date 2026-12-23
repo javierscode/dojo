@@ -18,14 +18,17 @@ const QUIZ: PassageSource = {
 
 describe("passageOf", () => {
   describe("given a selection across lines", () => {
-    it("should collapse its whitespace", () => {
+    it("should keep its line breaks and indentation, without trailing whitespace or runs of blank lines", () => {
       // When
-      const passage = passageOf("  mientras exista\n  una referencia\tcompartida \n", PROSE);
+      const passage = passageOf(
+        "\n\ndef total(xs):  \n    s = 0\n\n\n\n    for x in xs:\n\ts += x\t\n",
+        PROSE,
+      );
 
       // Then
       expect(passage).toEqual({
         _tag: "Passage",
-        text: "mientras exista una referencia compartida",
+        text: "def total(xs):\n    s = 0\n\n    for x in xs:\n\ts += x",
         source: PROSE,
       });
     });
@@ -84,6 +87,16 @@ describe("tokenLabel", () => {
 
       // Then
       expect(label).toEqual("Por eso push pide &mut self:…");
+    });
+  });
+
+  describe("given a passage across lines", () => {
+    it("should show it on one line", () => {
+      // When
+      const label = tokenLabel({ _tag: "Passage", text: "  fn main() {\n    a\n}", source: PROSE });
+
+      // Then
+      expect(label).toEqual("fn main() { a }");
     });
   });
 

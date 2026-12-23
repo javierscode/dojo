@@ -2367,6 +2367,82 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 4 open, with lines of its code selected", () => {
+    it("should send them with their line breaks and indentation", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, {
+        lessons: [BORROWS_SUMMARY],
+        published: [
+          {
+            ...BORROWS,
+            blocks: [
+              {
+                _tag: "Code",
+                language: "python",
+                code: "def total(xs):\n    s = 0\n    for x in xs:\n        s += x\n    return s",
+              },
+            ],
+          },
+        ],
+      });
+      await findLesson4();
+      await focusedComposer();
+      select("def total(xs):\n    s = 0\n    for x in xs:\n        s += x");
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "def total(xs):\n    s = 0\n    for x in xs:\n        s += x",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe("given lesson 4 open, with a selection from its prose over its quiz", () => {
+    it("should send each block on its own line, without the quiz's number and head", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      selectAcross("el vector", "v.push(4)");
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "el vector.\n¿Compila let primero = &v[0]; antes de v.push(4)",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
   describe("given lesson 4 open, with a passage in the composer", () => {
     it("should add another token on the next ⌘L, after the first", async () => {
       // Given
