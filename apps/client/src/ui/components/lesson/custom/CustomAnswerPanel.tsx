@@ -1,5 +1,5 @@
 import { CircleCheckIcon, LockIcon, PlayIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useAutosave } from "../../../../application/hooks/lesson/use-autosave.hook";
 import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
 import type { PassageSource } from "../../../../domain/value-objects/message.vo";
@@ -47,6 +47,10 @@ export function CustomAnswerPanel({
     schedule(value);
     flush();
   };
+  // Main writes the saved answer into the block's page, which its scripts read before `init`, so
+  // a block mounted with a left-over answer loads again once main has saved it.
+  const [restoring, setRestoring] = useState(leftOver !== undefined);
+  if (restoring && leftOver === undefined) setRestoring(false);
   return (
     <PracticePanel
       blockId={block.id}
@@ -58,7 +62,7 @@ export function CustomAnswerPanel({
     >
       <CustomBlockFrame
         // The tutor's fix to a block loads at once, broken or not.
-        key={block.version}
+        key={`${block.version}:${restoring}`}
         src={src}
         title={`Interactive: ${block.id}`}
         source={source}

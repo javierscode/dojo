@@ -1239,7 +1239,7 @@ describe("LessonPage", () => {
       });
     });
 
-    it("should bring the new answer back and save it when the learner returns to the lesson", async () => {
+    it("should bring the new answer back and load the block again once it saves", async () => {
       // Given
       const frames = fakeBlockFrames();
       const { savedAnswers, setUnreadable, go } = renderAt(
@@ -1255,18 +1255,35 @@ describe("LessonPage", () => {
       );
       await go(`/dojos/${RUST}/`);
       await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
-      setUnreadable(false);
-
-      // When
+      // The save on mount fails and waits to try again, so the clock is fake from then on.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       await go(`/dojos/${RUST}/lessons/1/`);
-
-      // Then
       const order = await screen.findByTitle("Interactive: order");
       frames.load(order);
-      await waitFor(() => expect(customHead(order).text).toEqual("InteractiveAnswered"));
-      expect({ saved: savedAnswers(), init: frames.received(order) }).toEqual({
-        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+      await waitFor(() =>
+        expect(customHead(order).text).toEqual("InteractiveNot saved, trying again"),
+      );
+
+      // When
+      setUnreadable(false);
+      await act(() => vi.advanceTimersByTimeAsync(3050));
+
+      // Then
+      // Main served the first page with the answer it held then, which the block's scripts read.
+      const reloaded = screen.getByTitle("Interactive: order");
+      frames.load(reloaded);
+      expect({
+        init: frames.received(order),
+        saved: savedAnswers(),
+        reloaded: reloaded !== order,
+        reloadedInit: frames.received(reloaded),
+        head: customHead(reloaded).text,
+      }).toEqual({
         init: [{ ...INIT, answer: [3, 1, 0, 2] }],
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        reloaded: true,
+        reloadedInit: [{ ...INIT, answer: [3, 1, 0, 2] }],
+        head: "InteractiveAnswered",
       });
     });
   });
