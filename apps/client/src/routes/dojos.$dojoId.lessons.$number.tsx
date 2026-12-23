@@ -21,7 +21,7 @@ function LessonPage() {
   const { data: lessons } = useLessons(dojoId);
   const summary = valid ? lessons?.find((candidate) => candidate.number === number) : undefined;
   const published = summary?.status === "published";
-  const { data: lesson } = useLesson(dojoId, valid && published ? number : null);
+  const { data: lesson, isError } = useLesson(dojoId, valid && published ? number : null);
   const { data: draft } = useDraft(dojoId, valid ? number : null);
   if (!valid)
     return (
@@ -32,6 +32,13 @@ function LessonPage() {
   if (lessons === undefined) return null;
   // The draft stays until the published lesson has loaded, so publishing never flashes back.
   if (published && lesson !== undefined) return <LessonArticle lesson={lesson} />;
+  // main parses the file on every read, so an edit after publishing can break it.
+  if (published && isError)
+    return (
+      <p className="grid h-full place-items-center text-sm text-muted-foreground">
+        This lesson's file can't be read. Ask your tutor to fix it and publish it again.
+      </p>
+    );
   if (draft != null) return <DraftLesson draft={draft} />;
   if (published) return null;
   if (summary === undefined)

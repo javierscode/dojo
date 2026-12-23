@@ -91,6 +91,9 @@ const LESSON: Lesson = {
 
 const WRITING = "Your tutor is writing. You can answer once it is published.";
 
+const UNREADABLE =
+  "This lesson's file can't be read. Ask your tutor to fix it and publish it again.";
+
 const DRAFT_PROSE: Api.LessonBlockDto = { _tag: "Prose", markdown: "Each value has one owner." };
 
 const DRAFT_QUIZ: Api.LessonBlockDto = {
@@ -169,6 +172,26 @@ describe("LessonPage", () => {
       expect(within(panels[0] as HTMLElement).getByText(/What does/).textContent).toEqual(
         "What does let b = a; do to a String named a?",
       );
+    });
+  });
+
+  describe("given lesson 1 published, whose file no longer reads", () => {
+    it("should say so, and show the lesson once the tutor publishes it again", async () => {
+      // Given
+      const { emit, setPublished } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        lessons: [PUBLISHED],
+      });
+      expect(await screen.findByText(UNREADABLE)).toBeDefined();
+
+      // When
+      setPublished([LESSON]);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" }),
+      ).toBeDefined();
+      expect(screen.queryByText(UNREADABLE)).toBeNull();
     });
   });
 
