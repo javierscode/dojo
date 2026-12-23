@@ -159,6 +159,7 @@ solution: |
 - `quiz`, `freeform` and `custom` blocks have an `id`, unique within the lesson.
 - `warmup` appears only on `quiz` and `freeform`, and `answer` only on `custom`.
 - Each block's body matches its type's schema.
+- Every fence closes, and a fence whose body holds a fence of the same character is longer than it.
 - A `quiz` has exactly one correct option.
 - Every link to `../reference/` points to an existing reference.
 

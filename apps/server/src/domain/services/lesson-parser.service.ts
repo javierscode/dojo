@@ -212,7 +212,7 @@ function prosePiece(
 function fencePiece(text: string, node: Code): Piece {
   const line = lineOf(node);
   const closed = isClosed(text, node);
-  const issues: Array<ContractIssue> = [];
+  const issues = [...fenceIssues(text, node, closed)];
   const info = checkInfo(node, issues);
   const base = { line, closed, info, warnings: [], referenceLinks: [] };
   if (info === undefined)
@@ -303,11 +303,47 @@ function isFence(text: string, node: Code): boolean {
 // CommonMark runs an unclosed fence to the end of the text, so a fence is closed only when its
 // last line is a fence of the same character, at least as long as the opening one.
 function isClosed(text: string, node: Code): boolean {
-  const lines = text.slice(node.position?.start.offset, node.position?.end.offset).split("\n");
-  const opening = /^ {0,3}(`{3,}|~{3,})/.exec(lines[0] ?? "")?.[1];
+  const { opening, lines } = fenceLinesOf(text, node);
   if (opening === undefined || lines.length < 2) return false;
   const closing = new RegExp(`^ {0,3}\\${opening[0]}{${opening.length},}[ \\t]*$`);
   return closing.test(lines.at(-1) ?? "");
+}
+
+// A fence inside the body that is as long as the outer one ends the block at its own closing line,
+// so the rest of the block turns into Markdown and the Markdown after it into code.
+function fenceIssues(text: string, node: Code, closed: boolean): ReadonlyArray<ContractIssue> {
+  const line = lineOf(node);
+  const { opening = "```", lines } = fenceLinesOf(text, node);
+  const marker = opening.charAt(0);
+  // A backtick fence's info string can't hold a backtick, so such a line opens nothing.
+  const inner = new RegExp(
+    `^ {0,3}\\${marker}{${opening.length},}${marker === "`" ? "[^`]*$" : ""}`,
+  );
+  const issues: Array<ContractIssue> = (closed ? lines.slice(1, -1) : lines.slice(1)).flatMap(
+    (bodyLine, index) =>
+      inner.test(bodyLine)
+        ? [
+            {
+              line: line + 1 + index,
+              message: `The block on line ${line} holds a fence, so the inner fence's closing line ends the block early. Open and close the block with ${marker.repeat(opening.length + 1)}.`,
+            },
+          ]
+        : [],
+  );
+  if (!closed)
+    issues.push({
+      line,
+      message: `This fence never closes. End the block with a line of ${opening}.`,
+    });
+  return issues;
+}
+
+function fenceLinesOf(
+  text: string,
+  node: Code,
+): { readonly opening: string | undefined; readonly lines: ReadonlyArray<string> } {
+  const lines = text.slice(node.position?.start.offset, node.position?.end.offset).split("\n");
+  return { opening: /^ {0,3}(`{3,}|~{3,})/.exec(lines[0] ?? "")?.[1], lines };
 }
 
 // Reads the info string, adding an issue for each word it shouldn't hold. Gives the info of a

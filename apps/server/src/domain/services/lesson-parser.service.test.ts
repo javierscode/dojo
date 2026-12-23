@@ -245,6 +245,44 @@ describe("parse", () => {
     });
   });
 
+  describe("given a fence holding a fence of the other character", () => {
+    it("should give one block with the inner fence in its body", () => {
+      // Given
+      const text = withLines(
+        27,
+        35,
+        "```freeform id=f1",
+        ...LINES.slice(27, 31),
+        "  ~~~rust",
+        LINES[32] ?? "",
+        "  ~~~",
+        "```",
+      );
+
+      // When
+      const result = parse(text, CONTEXT);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Valid",
+        value: {
+          frontmatter: FRONTMATTER,
+          blocks: [
+            PROSE,
+            QUIZ,
+            CODE,
+            new FreeformBlock({
+              ...FREEFORM,
+              solution: "~~~rust\nfn len(s: &str) -> usize { s.len() }\n~~~\n",
+            }),
+            CUSTOM,
+          ],
+          warnings: [],
+        },
+      });
+    });
+  });
+
   describe("given a link to an existing reference", () => {
     it("should give the lesson with the link in its prose", () => {
       // Given
@@ -519,6 +557,34 @@ describe("parse", () => {
           {
             line: 10,
             message: "A custom block goes at the top level, not inside a list or quote.",
+          },
+        ],
+      },
+      {
+        rule: "with a fence no longer than the fence inside it",
+        text: withLines(27, 35, "```freeform id=f1", ...LINES.slice(27, 34), "```"),
+        hasEarlierLessons: true,
+        issues: [
+          {
+            line: 32,
+            message:
+              "The block on line 27 holds a fence, so the inner fence's closing line ends the block early. Open and close the block with ````.",
+          },
+          {
+            line: 37,
+            message:
+              "The block on line 35 holds a fence, so the inner fence's closing line ends the block early. Open and close the block with ````.",
+          },
+        ],
+      },
+      {
+        rule: "with a fence that never closes",
+        text: withLine(40),
+        hasEarlierLessons: true,
+        issues: [
+          {
+            line: 37,
+            message: "This fence never closes. End the block with a line of ```.",
           },
         ],
       },
