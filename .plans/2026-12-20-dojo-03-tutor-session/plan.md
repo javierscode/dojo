@@ -32,7 +32,7 @@ This is the third of eleven stacked plans. Its branch starts from plan 02's (`co
   - `systemPrompt`: the `teach` prompt as a plain string
   - `hooks.PreToolUse`: the path policy
   - `pathToClaudeCodeExecutable`: from `resolveClaudeExecutable`, when packaged
-- The path policy (`path-policy.service.ts`): `Read`, `Glob` and `Grep` are allowed only inside the Dojo folder; `Write` and `Edit` only inside it and outside `.dojo/`; paths are resolved before deciding, so `..` and symlinks can't escape. A deny returns `{ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason } }`.
+- The path policy (`path-policy.service.ts`): `Read`, `Glob` and `Grep` are allowed only inside the Dojo folder; `Write` and `Edit` only inside it and outside `.dojo/`; paths are read as the CLI reads them (trimmed, with a leading `~` expanded) and resolved before deciding, so `~`, `..` and symlinks can't escape. A deny returns `{ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason } }`.
 - The `teach` system prompt is adapted from `https://github.com/mattpocock/skills/blob/main/skills/productivity/teach/SKILL.md` as `docs/SPEC.md:53` says: it drops `assets/` and HTML lessons, and keeps the mission, resources, learning records, references and `NOTES.md`. It lives in `apps/server/src/application/supervisors/session/teach.prompt.md`, imported as a raw string, and credits its source in a first-line comment.
 - The kickoff for a Dojo's first session is exactly:
 

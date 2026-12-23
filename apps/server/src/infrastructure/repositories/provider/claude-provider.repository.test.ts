@@ -411,6 +411,64 @@ describe("ClaudeProviderRepository's session", () => {
     );
   });
 
+  // The CLI trims each path and expands a leading `~` before it runs the tool.
+  describe.each([
+    { tool: "Grep", input: { pattern: "ssh", path: "~" } },
+    { tool: "Glob", input: { pattern: "*", path: "~" } },
+    { tool: "Grep", input: { pattern: "ssh", path: "~/.ssh" } },
+    { tool: "Glob", input: { pattern: "*", path: "~/.ssh" } },
+    { tool: "Read", input: { file_path: "~/.ssh/id_ed25519" } },
+    { tool: "Grep", input: { pattern: "ssh", path: " /etc" } },
+    { tool: "Grep", input: { pattern: "ssh", path: " .." } },
+    { tool: "Glob", input: { pattern: "*", path: "  .." } },
+    { tool: "Glob", input: { pattern: "~/.ssh/*" } },
+    { tool: "Glob", input: { pattern: "~/**/*" } },
+    { tool: "Glob", input: { pattern: " /etc/*" } },
+    { tool: "Glob", input: { pattern: " ../**/*.md" } },
+  ])("given a $tool with $input that the CLI reads outside the Dojo", ({ tool, input }) => {
+    it.effect("should deny it", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, { cwd: "/d", tool, input });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Dojo's tutor can only read inside its Dojo.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Grep whose path inside the Dojo starts with a space", () => {
+    it.effect("should allow it", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: "/d",
+          tool: "Grep",
+          input: { pattern: "x", path: " lessons" },
+        });
+
+        // Then
+        expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+  });
+
   describe("given a Write under .dojo/", () => {
     it.effect("should deny it", () =>
       Effect.gen(function* () {

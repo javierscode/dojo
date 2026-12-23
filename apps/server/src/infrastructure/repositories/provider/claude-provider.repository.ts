@@ -1,4 +1,5 @@
 import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
   type HookCallback,
@@ -253,14 +254,24 @@ function keepInside(cwd: string): HookCallback {
 // Glob's pattern can carry its own folder (`../**/*.md`), so its fixed part counts as a target.
 async function targetsOf(tool: string, toolInput: unknown): Promise<ReadonlyArray<string>> {
   const fields = Schema.decodeUnknownSync(PathFields)(toolInput);
-  const base = fields.path ?? ".";
-  const pattern = tool === "Glob" && fields.pattern !== undefined ? fields.pattern : undefined;
+  const path = asTheCliReads(fields.path);
+  const pattern = tool === "Glob" ? asTheCliReads(fields.pattern) : undefined;
   return [
-    fields.file_path,
-    fields.notebook_path,
-    fields.path,
-    pattern === undefined ? undefined : underBase(base, fixedPrefix(pattern)),
+    asTheCliReads(fields.file_path),
+    asTheCliReads(fields.notebook_path),
+    path,
+    pattern === undefined ? undefined : underBase(path ?? ".", fixedPrefix(pattern)),
   ].filter((target) => target !== undefined);
+}
+
+// The CLI trims each path and expands a leading `~` before the tool runs, so read literally
+// `~` and ` ..` would look like folders inside the Dojo. A pattern gets the same treatment,
+// which can only make the hook stricter.
+function asTheCliReads(field: string | undefined): string | undefined {
+  const trimmed = field?.trim();
+  if (trimmed === "~") return homedir();
+  if (trimmed?.startsWith("~/")) return join(homedir(), trimmed.slice(2));
+  return trimmed;
 }
 
 function underBase(base: string, prefix: string): string {
