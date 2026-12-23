@@ -49,4 +49,20 @@ describe("referenceContract", () => {
       });
     });
   });
+
+  describe("given a reference whose # heading is empty", () => {
+    it("should give an issue on line 1", () => {
+      // Given
+      const text = "#\n\nAny **Markdown**.\n";
+
+      // When
+      const result = referenceContract(text);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Issues",
+        issues: [{ line: 1, message: 'A reference\'s "# " heading holds its title.' }],
+      });
+    });
+  });
 });

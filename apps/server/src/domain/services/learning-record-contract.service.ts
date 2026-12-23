@@ -60,6 +60,12 @@ export const learningRecordContract = (input: {
       line: heading === undefined ? lineAfter(root) : lineOf(heading),
       message: 'A learning record has a "# " heading after its frontmatter: its title.',
     });
+  const titleText = title === undefined ? "" : plainTextOf(title).trim();
+  if (title !== undefined && titleText === "")
+    issues.push({
+      line: lineOf(title),
+      message: 'A learning record\'s "# " heading holds its title.',
+    });
   const bodyText = sourceOf(input.text, body);
   if (title !== undefined && bodyText === "")
     issues.push({
@@ -72,7 +78,7 @@ export const learningRecordContract = (input: {
     kind: fields?.kind ?? "understood",
     lesson: fields?.lesson ?? Option.none(),
     supersedes: fields?.supersedes ?? Option.none(),
-    title: title === undefined ? "" : plainTextOf(title).trim(),
+    title: titleText,
     body: bodyText,
   }));
 };

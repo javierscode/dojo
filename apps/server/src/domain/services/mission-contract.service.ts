@@ -34,8 +34,14 @@ export const missionContract = (text: string): ContractResult<MissionContent> =>
   const issues: Array<ContractIssue> = [];
   const [first, ...rest] = root.children;
   const title = first?.type === "heading" && first.depth === 1 ? first : undefined;
+  const name = title === undefined ? "" : plainTextOf(title).trim();
   if (title === undefined)
     issues.push({ line: 1, message: 'MISSION.md starts with a "# " heading: the Dojo\'s name.' });
+  else if (name === "")
+    issues.push({
+      line: lineOf(title),
+      message: "MISSION.md's \"# \" heading holds the Dojo's name.",
+    });
   const body = title === undefined ? root.children : rest;
   for (const node of body)
     if (node.type === "heading" && node.depth === 1)
@@ -71,7 +77,7 @@ export const missionContract = (text: string): ContractResult<MissionContent> =>
   const constraints = items(CONSTRAINTS);
   const outOfScope = items(OUT_OF_SCOPE);
   return verdict(issues, () => ({
-    name: title === undefined ? "" : plainTextOf(title).trim(),
+    name,
     why,
     successLooksLike,
     constraints,

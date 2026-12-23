@@ -223,6 +223,22 @@ describe("missionContract", () => {
       );
     });
   });
+
+  describe("given a mission whose # heading is empty", () => {
+    it("should give an issue on the heading", () => {
+      // Given
+      const text = lines("# ", WHY, ...SUCCESS, ...CONSTRAINTS, ...OUT_OF_SCOPE);
+
+      // When
+      const result = missionContract(text);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Issues",
+        issues: [{ line: 1, message: "MISSION.md's \"# \" heading holds the Dojo's name." }],
+      });
+    });
+  });
 });
 
 function lines(...all: ReadonlyArray<string>): string {

@@ -79,6 +79,11 @@ export const resourcesContract = (text: string): ContractResult<ResourcesContent
           line: lineOf(item),
           message: 'Each resource starts with its link: "- [Title](https://…): why it is here."',
         });
+      else if (entry.title === "")
+        issues.push({
+          line: lineOf(item),
+          message: 'Each resource\'s link holds its title: "- [Title](https://…)".',
+        });
       else if (!isWebUrl(entry.url))
         issues.push({
           line: lineOf(item),

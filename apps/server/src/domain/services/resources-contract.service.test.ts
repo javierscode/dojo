@@ -254,6 +254,32 @@ describe("resourcesContract", () => {
       ).toEqual(["Vec<T> in std"]);
     });
   });
+
+  describe("given a resource whose link has no title", () => {
+    it("should give an issue on its line", () => {
+      // Given
+      const text = lines(
+        "# Resources",
+        "## To learn from",
+        BOOK,
+        "## People to ask",
+        "- [](https://matrix.to/#/#rust-embedded:matrix.org): …",
+        "## Still missing",
+        "Nada.",
+      );
+
+      // When
+      const result = resourcesContract(text);
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Issues",
+        issues: [
+          { line: 5, message: 'Each resource\'s link holds its title: "- [Title](https://…)".' },
+        ],
+      });
+    });
+  });
 });
 
 function lines(...all: ReadonlyArray<string>): string {

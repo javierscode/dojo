@@ -210,4 +210,20 @@ describe("learningRecordContract", () => {
       );
     });
   });
+
+  describe("given a record whose # heading is empty", () => {
+    it("should give an issue on the heading", () => {
+      // Given
+      const text = RECORD.replace("# Asignar un String no lo copia", "# ");
+
+      // When
+      const result = learningRecordContract({ text, fileName: FILE_NAME, existing: EXISTING });
+
+      // Then
+      expect(result).toEqual({
+        _tag: "Issues",
+        issues: [{ line: 6, message: 'A learning record\'s "# " heading holds its title.' }],
+      });
+    });
+  });
 });

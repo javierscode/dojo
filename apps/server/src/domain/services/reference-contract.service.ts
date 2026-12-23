@@ -1,5 +1,5 @@
 import { type ContractResult, verdict } from "../value-objects/contract-result.vo";
-import { parseMarkdown, plainTextOf, sourceOf } from "./markdown.service";
+import { lineOf, parseMarkdown, plainTextOf, sourceOf } from "./markdown.service";
 
 export interface ReferenceContent {
   readonly title: string;
@@ -9,14 +9,14 @@ export interface ReferenceContent {
 /** Checks a reference against its contract: a title, then any Markdown. */
 export const referenceContract = (text: string): ContractResult<ReferenceContent> => {
   const [first, ...body] = parseMarkdown(text).children;
-  const title = first?.type === "heading" && first.depth === 1 ? first : undefined;
+  const heading = first?.type === "heading" && first.depth === 1 ? first : undefined;
+  const title = heading === undefined ? "" : plainTextOf(heading).trim();
   return verdict(
-    title === undefined
+    heading === undefined
       ? [{ line: 1, message: 'A reference starts with a "# " heading: its title.' }]
-      : [],
-    () => ({
-      title: title === undefined ? "" : plainTextOf(title).trim(),
-      body: sourceOf(text, body),
-    }),
+      : title === ""
+        ? [{ line: lineOf(heading), message: 'A reference\'s "# " heading holds its title.' }]
+        : [],
+    () => ({ title, body: sourceOf(text, body) }),
   );
 };
