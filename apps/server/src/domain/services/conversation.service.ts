@@ -33,20 +33,36 @@ export const datedConversationOf = (entries: ReadonlyArray<TranscriptEntry>): Ap
 };
 
 /**
- * The tutor's summary of a lesson: its last message written after it gave its feedback at
- * `givenAt`. That moment falls inside the give_feedback call, and the tutor's text never runs
- * across a tool call, so no message is cut in two.
+ * The tutor's summary of a lesson: all it says in the first turn it speaks in after it gave its
+ * feedback at `givenAt`, one message per paragraph. That moment falls inside the give_feedback
+ * call, and the tutor's text never runs across a tool call, so no message is cut in two.
  */
 export const summaryOf = (
   entries: ReadonlyArray<TranscriptEntry>,
   givenAt: DateTime.Utc,
 ): Option.Option<string> => {
   const after = entries.filter((entry) => DateTime.isGreaterThan(entry.at, givenAt));
-  const messages = conversationOf(after).items.filter(
-    (item): item is Api.TranscriptMessageDto => item.kind === "message" && item.role === "tutor",
+  const spoke = after.findIndex(({ event }) => event._tag === "TutorTextDelta");
+  if (spoke === -1) return Option.none();
+  const end = after.findIndex(({ event }, index) => index > spoke && endsTurn(event));
+  const messages = conversationOf(end === -1 ? after : after.slice(0, end)).items.flatMap((item) =>
+    item.kind === "message" && item.role === "tutor" ? [item.text] : [],
   );
-  return Option.map(Option.fromUndefinedOr(messages.at(-1)), (message) => message.text);
+  return Option.some(messages.join("\n\n"));
 };
+
+// The tutor's turn ends when it hands over, or when a message from the learner reaches it.
+function endsTurn(event: TranscriptEvent): boolean {
+  switch (event._tag) {
+    case "TurnChanged":
+      return event.turn === "learner";
+    case "LearnerMessage":
+    case "QueuedMessageSent":
+      return true;
+    default:
+      return false;
+  }
+}
 
 // Main stores a tool's activity under the name the client receives it by.
 function toConversationEvent(event: TranscriptEvent): Api.ConversationEvent {

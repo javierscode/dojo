@@ -82,7 +82,7 @@ export const findFreeform = Effect.fn("findFreeform")(function* (request: {
  */
 export type LessonPageReading = LessonReading & {
   readonly closed: boolean;
-  /** The tutor's last message after its feedback. */
+  /** All the tutor says in its first turn after its feedback. */
   readonly summary: Option.Option<string>;
   /** The numbers of the learning records that name this lesson, lowest first. */
   readonly addedRecords: ReadonlyArray<number>;

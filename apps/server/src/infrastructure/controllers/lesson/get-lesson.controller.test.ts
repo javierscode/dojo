@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, Seq, SessionId } from "@dojo/api-schema";
+import { DojoId, QueuedMessageId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
@@ -25,6 +25,8 @@ const LEN = "fn len(s: &str) -> usize { s.len() }";
 const S1 = SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f");
 
 const S2 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
+
+const THANKS = QueuedMessageId.make("7d0b9e3a-4f5c-4d8e-9a0b-3c4d5e6f7a8b");
 
 const REVIEWED = LessonProgressMother.create({
   sessionId: S1,
@@ -388,17 +390,55 @@ describe("getLessonController", () => {
         }).pipe(Effect.provide(fakes())),
     );
 
-    it.effect("should give the tutor's last message after its feedback as the summary", () =>
+    it.effect(
+      "should give all the tutor says in its first turn after its feedback as the summary, sign-off included",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seed([LessonFileMother.create()], [REVIEWED], S2);
+          yield* seedTranscript([
+            ...REVIEW,
+            entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Resumen." }),
+            entry(6, "2026-12-20T10:04:30Z", {
+              _tag: "ToolActivity",
+              id: "t3",
+              label: "Learning record saved",
+              status: "done",
+            }),
+            entry(7, "2026-12-20T10:05:00Z", { _tag: "TutorTextDelta", text: "Todo guardado." }),
+            entry(8, "2026-12-20T10:05:01Z", { _tag: "TurnChanged", turn: "learner" }),
+            entry(9, "2026-12-20T10:06:00Z", { _tag: "LearnerMessage", text: "¡Gracias!" }),
+            entry(10, "2026-12-20T10:06:01Z", { _tag: "TurnChanged", turn: "tutor" }),
+            entry(11, "2026-12-20T10:07:00Z", { _tag: "TutorTextDelta", text: "De nada." }),
+          ]);
+
+          // When
+          const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+          // Then
+          expect(response).toEqual({
+            status: 200,
+            body: expect.objectContaining({ summary: "Resumen.\n\nTodo guardado." }),
+          });
+        }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should end the summary at a message the learner queued while the tutor wrote", () =>
       Effect.gen(function* () {
         // Given
         yield* seed([LessonFileMother.create()], [REVIEWED], S2);
         yield* seedTranscript([
           ...REVIEW,
           entry(5, "2026-12-20T10:04:00Z", { _tag: "TutorTextDelta", text: "Resumen." }),
-          entry(6, "2026-12-20T10:05:00Z", { _tag: "TurnChanged", turn: "learner" }),
-          entry(7, "2026-12-20T10:06:00Z", { _tag: "LearnerMessage", text: "¡Gracias!" }),
-          entry(8, "2026-12-20T10:06:01Z", { _tag: "TurnChanged", turn: "tutor" }),
-          entry(9, "2026-12-20T10:07:00Z", { _tag: "TutorTextDelta", text: "De nada." }),
+          entry(6, "2026-12-20T10:04:30Z", {
+            _tag: "MessageQueued",
+            id: THANKS,
+            text: "¡Gracias!",
+            from: "learner",
+          }),
+          entry(7, "2026-12-20T10:05:00Z", { _tag: "QueuedMessageSent", id: THANKS }),
+          entry(8, "2026-12-20T10:05:01Z", { _tag: "TurnChanged", turn: "tutor" }),
+          entry(9, "2026-12-20T10:06:00Z", { _tag: "TutorTextDelta", text: "De nada." }),
         ]);
 
         // When
@@ -407,9 +447,35 @@ describe("getLessonController", () => {
         // Then
         expect(response).toEqual({
           status: 200,
-          body: expect.objectContaining({ summary: "De nada." }),
+          body: expect.objectContaining({ summary: "Resumen." }),
         });
       }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect(
+      "should take the first turn the tutor speaks in when it gave its feedback without a word",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seed([LessonFileMother.create()], [REVIEWED], S2);
+          yield* seedTranscript([
+            ...REVIEW,
+            entry(5, "2026-12-20T10:04:00Z", { _tag: "TurnChanged", turn: "learner" }),
+            entry(6, "2026-12-20T10:05:00Z", { _tag: "LearnerMessage", text: "¿Y el resumen?" }),
+            entry(7, "2026-12-20T10:05:01Z", { _tag: "TurnChanged", turn: "tutor" }),
+            entry(8, "2026-12-20T10:06:00Z", { _tag: "TutorTextDelta", text: "Resumen." }),
+            entry(9, "2026-12-20T10:06:30Z", { _tag: "TurnChanged", turn: "learner" }),
+          ]);
+
+          // When
+          const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+          // Then
+          expect(response).toEqual({
+            status: 200,
+            body: expect.objectContaining({ summary: "Resumen." }),
+          });
+        }).pipe(Effect.provide(fakes())),
     );
   });
 
