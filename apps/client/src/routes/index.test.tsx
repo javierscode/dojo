@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
+import { createQueryClient } from "../application/contexts/app/query-client.context";
 import { Connection } from "../domain/entities/connection.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
@@ -16,6 +17,7 @@ const systemMatchMedia = window.matchMedia;
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   window.matchMedia = systemMatchMedia;
   document.documentElement.className = "";
 });
@@ -397,6 +399,28 @@ describe("LauncherPage", () => {
     });
   });
 
+  describe("given the system reports no network", () => {
+    it("should still find the Claude Code login, since main answers over local IPC", async () => {
+      // Given
+      onlineManager.setOnline(false);
+      const { user } = await renderAt("/", {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: true,
+      });
+      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+
+      // Then
+      await within(panel).findByText(FOUND_LOGIN);
+      expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
+        messages: [FOUND_LOGIN],
+        continue: { disabled: false },
+      });
+    });
+  });
+
   describe("given a stored connection Dojo cannot read", () => {
     it("should lock the launcher beside the first-run panel", async () => {
       // Given
@@ -667,7 +691,7 @@ async function renderAt(
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
-    context: { runtime, queryClient: new QueryClient() },
+    context: { runtime, queryClient: createQueryClient() },
   });
   render(<RouterProvider router={router} />);
   await screen.findByRole("heading", { name: "What do you want to learn?" });
