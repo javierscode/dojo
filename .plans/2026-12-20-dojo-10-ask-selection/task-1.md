@@ -16,7 +16,7 @@ Tested through `message.vo.test.ts`, the `sendMessage` controller with fakes (th
 - [ ] Long selections are capped. Example: a 300-character selection gives a passage of its first 160 characters plus "…".
 - [ ] Hovering a token shows the whole passage and its source. Example: a token from quiz `w1`, the lesson's first panel, has the tooltip "Lesson 4, quiz 01: let primero = &v[0];". A token from prose has "Lesson 4, text: …".
 - [ ] Backspace removes a token. Example: with the cursor right after a token, Backspace removes the token and nothing else.
-- [ ] The passage stays tinted until sent. Example: after inserting a token, the selected text in the lesson has the class `passage-pending`. After sending, it has none.
+- [ ] The passage stays tinted until sent. Example: after inserting a token, the selected text in the lesson is a range of the `passage-pending` CSS highlight, which leaves the lesson's DOM as React rendered it. After sending, the highlight has none.
 - [ ] The sent message keeps its tokens. Example: after sending, the learner bubble shows "¿Por qué", the token, and "falla?", and the token's tooltip is the same as in the composer.
 
 ## Verification

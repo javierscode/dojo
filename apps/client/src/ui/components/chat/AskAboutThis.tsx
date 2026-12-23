@@ -2,7 +2,7 @@ import { Button } from "@dojo/ui/components/button";
 import { Kbd } from "@dojo/ui/components/kbd";
 import { cn } from "@dojo/ui/lib/utils";
 import { TextQuoteIcon } from "lucide-react";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePendingPassages } from "../../../application/contexts/chat/pending-passages.context";
 import { useAskAboutSelection } from "../../../application/hooks/chat/use-ask-about-selection.hook";
@@ -35,8 +35,10 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
   const askAboutSelection = useAskAboutSelection();
   const [offer, setOffer] = useState<Offer | null>(null);
   const pending = usePendingPassages((passages) => passages.map((passage) => passage.id));
+  const tints = useRef(new Map<string, Range>());
   const ask = ({ passage, range }: Selected) => {
-    tint(range, askAboutSelection(passage));
+    tints.current.set(askAboutSelection(passage), range);
+    pendingHighlight().add(range);
     document.getSelection()?.removeAllRanges();
     setOffer(null);
   };
@@ -116,8 +118,21 @@ export function AskAboutThis({ within, sourceOf }: AskAboutThisProps) {
   });
 
   useEffect(() => {
-    if (within.current !== null) untintAllBut(within.current, new Set(pending));
-  }, [within, pending]);
+    const kept = new Set(pending);
+    for (const [id, range] of tints.current) {
+      if (kept.has(id)) continue;
+      pendingHighlight().delete(range);
+      tints.current.delete(id);
+    }
+  }, [pending]);
+
+  useEffect(() => {
+    const owned = tints.current;
+    return () => {
+      for (const range of owned.values()) pendingHighlight().delete(range);
+      owned.clear();
+    };
+  }, []);
 
   if (offer === null) return null;
   const at = offer.range.getBoundingClientRect();
@@ -225,47 +240,14 @@ function mathAround(node: Node): Element | null {
   return element?.closest(".katex") ?? null;
 }
 
-// Wraps each piece of text in the range, leaving the node the page rendered in place as the
-// piece before, so the page can still update it; untintAllBut joins them back.
-function tint(range: Range, id: string) {
-  for (const node of textNodesIn(range)) {
-    const start = node === range.startContainer ? range.startOffset : 0;
-    const end = node === range.endContainer ? range.endOffset : node.length;
-    if (start >= end) continue;
-    const piece = node.splitText(start);
-    piece.splitText(end - start);
-    const mark = document.createElement("span");
-    mark.className = "passage-pending";
-    mark.dataset.passageId = id;
-    piece.replaceWith(mark);
-    mark.append(piece);
-  }
+// A highlight rather than elements around the text: React keeps updating the text nodes it
+// rendered, and splitting them would leave stale text beside the new.
+function pendingHighlight(): Highlight {
+  const painted = CSS.highlights.get(PENDING);
+  if (painted !== undefined) return painted;
+  const highlight = new Highlight();
+  CSS.highlights.set(PENDING, highlight);
+  return highlight;
 }
 
-function textNodesIn(range: Range): ReadonlyArray<Text> {
-  const root = range.commonAncestorContainer;
-  if (root instanceof Text) return [root];
-  const nodes: Array<Text> = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node instanceof Text && range.intersectsNode(node)) nodes.push(node);
-  }
-  return nodes;
-}
-
-// Each tint has the text it split off on either side, which it joins back into one node, unless a
-// later tint split the text inside it, which then stays as it is.
-function untintAllBut(container: HTMLElement, kept: ReadonlySet<string>) {
-  for (const mark of container.querySelectorAll<HTMLElement>(".passage-pending")) {
-    if (!mark.isConnected || kept.has(mark.dataset.passageId ?? "")) continue;
-    const before = mark.previousSibling;
-    const after = mark.nextSibling;
-    const text = mark.childNodes.length === 1 ? mark.firstChild : null;
-    if (text instanceof Text && before instanceof Text && after instanceof Text) {
-      before.data += text.data + after.data;
-      after.remove();
-      mark.remove();
-    } else mark.replaceWith(...mark.childNodes);
-  }
-}
+const PENDING = "passage-pending";

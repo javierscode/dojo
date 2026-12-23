@@ -17,6 +17,7 @@ export default defineConfig({
           // Its ESM build imports without file extensions, which only a bundler resolves.
           server: { deps: { inline: ["react-selective-context"] } },
           include: ["apps/client/**/*.test.{ts,tsx}"],
+          setupFiles: ["apps/client/vitest.setup.ts"],
         },
       },
     ],

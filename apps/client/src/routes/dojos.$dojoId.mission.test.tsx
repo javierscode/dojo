@@ -213,10 +213,13 @@ function listItems() {
   return [...screen.getByRole("main").querySelectorAll("li")].map((item) => item.textContent);
 }
 
+// The text each tint paints. One whose text the page replaced paints nothing: a browser collapses
+// it, and happy-dom, which keeps no range live, leaves it on the removed nodes.
 function tinted() {
-  return [...screen.getByRole("main").querySelectorAll(".passage-pending")].map(
-    (passage) => passage.textContent,
-  );
+  return [...(CSS.highlights.get("passage-pending") ?? [])]
+    .filter((range) => range.startContainer.isConnected && range.endContainer.isConnected)
+    .map(String)
+    .filter((text) => text !== "");
 }
 
 function renderAt(path: string, main: { mission: Mission }) {

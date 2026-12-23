@@ -2489,6 +2489,28 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 open, with a passage from the prose before a quiz to the prose after it in the composer", () => {
+    it("should count down the quiz's tries on a wrong pick", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf(MOVES, { _tag: "Prose", markdown: "Then the compiler checks it." })),
+      );
+      const quiz = await findQuiz(0);
+      await focusedComposer();
+      selectAcross("Each value", "checks it");
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.click(within(quiz).getByRole("button", { name: /Copies it/ }));
+
+      // Then
+      await waitFor(() => expect(quizState(quiz).head).toEqual("Quiz1 try left"));
+    });
+  });
+
   describe("given finished lesson 1 open, its conversation read-only in the chat, with text selected in it", () => {
     it("should switch the chat to the live session with the token in its composer, keeping lesson 1 in the centre", async () => {
       // Given
@@ -2899,10 +2921,13 @@ function contentOf(element: Element): string {
     .join("");
 }
 
+// The text each tint paints. One whose text the page replaced paints nothing: a browser collapses
+// it, and happy-dom, which keeps no range live, leaves it on the removed nodes.
 function tinted() {
-  return [...screen.getByRole("main").querySelectorAll(".passage-pending")].map(
-    (passage) => passage.textContent,
-  );
+  return [...(CSS.highlights.get("passage-pending") ?? [])]
+    .filter((range) => range.startContainer.isConnected && range.endContainer.isConnected)
+    .map(String)
+    .filter((text) => text !== "");
 }
 
 function findLearnerBubble() {
