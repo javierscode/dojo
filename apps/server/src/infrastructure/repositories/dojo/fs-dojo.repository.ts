@@ -23,12 +23,22 @@ export const layer = (options: { root: string }) => {
       ),
       Effect.mapError(toInfrastructureException),
     );
+  // One dojo.json this version can't read, such as one a newer Dojo wrote, would otherwise hide
+  // every other Dojo from the launcher.
+  const listable = (id: DojoId) =>
+    get(id).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`Skipped Dojo ${id}: its dojo.json can't be read`, error.cause).pipe(
+          Effect.as(Option.none<Dojo>()),
+        ),
+      ),
+    );
   return Layer.succeed(
     DojoRepository,
     DojoRepository.of({
       list: Effect.gen(function* () {
         const ids = yield* listDojoIds(options.root);
-        const dojos = yield* Effect.forEach(ids, get, { concurrency: 8 });
+        const dojos = yield* Effect.forEach(ids, listable, { concurrency: 8 });
         return dojos.flatMap((dojo) => (Option.isSome(dojo) ? [dojo.value] : []));
       }).pipe(Effect.mapError(toInfrastructureException)),
       get,
