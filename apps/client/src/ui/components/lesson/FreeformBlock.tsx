@@ -11,12 +11,13 @@ export type FreeformBlockProps = {
   block: FreeformBlockData;
   number: number;
   /** Saves what the learner wrote; without it, as in a draft, nothing can be written. */
-  onAnswer?: ((text: string) => void) | undefined;
+  onAnswer?: ((text: string) => Promise<unknown>) | undefined;
   onReveal?: (() => void) | undefined;
   footer?: ReactNode;
 };
 
 const SAVE_AFTER_MS = 500;
+const RETRY_AFTER_MS = 3000;
 
 /**
  * A prompt the learner answers in their own words or code, saved once they pause. The solution
@@ -24,10 +25,17 @@ const SAVE_AFTER_MS = 500;
  */
 export function FreeformBlock({ block, number, onAnswer, onReveal, footer }: FreeformBlockProps) {
   const [text, setText] = useState(block.answer);
-  const { schedule, flush } = useDebouncedSave(onAnswer);
   const revealed = block.solution !== null;
   const answerable = onAnswer !== undefined && !revealed;
+  const { schedule, flush, failed } = useAutosave(answerable ? onAnswer : undefined);
   const written = text.trim() !== "";
+  const status = revealed
+    ? "Answer frozen"
+    : answerable && failed
+      ? "Not saved, trying again"
+      : written && text === block.answer
+        ? "Saved"
+        : null;
   const write = (value: string) => {
     setText(value);
     schedule(value);
@@ -38,7 +46,7 @@ export function FreeformBlock({ block, number, onAnswer, onReveal, footer }: Fre
       number={number}
       icon={block.warmup ? <FlameIcon /> : <PencilIcon />}
       label={block.warmup ? "Warm-up" : MODE_LABELS[block.mode]}
-      meta={freeformMeta(block)}
+      meta={freeformMeta(block, status)}
       footer={footer}
     >
       <p className="mb-3.5 text-base leading-[1.45] font-medium">
@@ -111,11 +119,9 @@ export function FreeformBlock({ block, number, onAnswer, onReveal, footer }: Fre
 }
 
 // The language and the status, with a dot between them that the head's text leaves out.
-function freeformMeta(block: FreeformBlockData): ReactNode {
+function freeformMeta(block: FreeformBlockData, status: string | null): ReactNode {
   const language =
     block.mode === "code" && block.language !== null ? languageName(block.language) : null;
-  const status =
-    block.solution !== null ? "Answer frozen" : block.answer.trim() !== "" ? "Saved" : null;
   if (language === null && status === null) return undefined;
   return (
     <span className="inline-flex items-center gap-2">
@@ -130,26 +136,49 @@ function freeformMeta(block: FreeformBlockData): ReactNode {
 }
 
 // The save waits for a pause in typing; one still waiting goes at once when the learner reveals
-// the solution, leaves the field or leaves the block.
-function useDebouncedSave(save: ((text: string) => void) | undefined) {
+// the solution, leaves the field or leaves the block. A save that fails, as when a tutor's edit
+// leaves the lesson file unreadable for a moment, is tried again until it lands, unless newer text
+// takes its place or the block stops taking answers. Retries end when the block leaves the page.
+function useAutosave(save: ((text: string) => Promise<unknown>) | undefined) {
   const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const sent = useRef(0);
+  const mounted = useRef(true);
+  const [failed, setFailed] = useState(false);
   const saveRef = useRef(save);
   useLayoutEffect(() => {
     saveRef.current = save;
   });
+  const schedule = (text: string, after = SAVE_AFTER_MS) => {
+    if (pending.current !== null) clearTimeout(pending.current.timer);
+    pending.current = { text, timer: setTimeout(flush, after) };
+  };
   const flush = () => {
     if (pending.current === null) return;
     clearTimeout(pending.current.timer);
     const { text } = pending.current;
     pending.current = null;
-    saveRef.current?.(text);
+    const save = saveRef.current;
+    if (save === undefined) return;
+    const attempt = ++sent.current;
+    save(text).then(
+      () => {
+        if (attempt === sent.current) setFailed(false);
+      },
+      () => {
+        if (attempt !== sent.current || !mounted.current) return;
+        setFailed(true);
+        if (pending.current === null) schedule(text, RETRY_AFTER_MS);
+      },
+    );
   };
-  const schedule = (text: string) => {
-    if (pending.current !== null) clearTimeout(pending.current.timer);
-    pending.current = { text, timer: setTimeout(flush, SAVE_AFTER_MS) };
-  };
-  useEffect(() => flush, []);
-  return { schedule, flush };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      flush();
+    };
+  }, []);
+  return { schedule, flush, failed };
 }
 
 const MODE_LABELS: Record<FreeformBlockData["mode"], string> = {

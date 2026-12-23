@@ -13,7 +13,7 @@ export type LessonBlocksProps = {
   /** Picks a quiz's option, from 0; without it, no quiz can be answered. */
   onPick?: ((blockId: string, option: number) => void) | undefined;
   /** Saves a freeform block's answer; without it, no freeform block can be written in. */
-  onAnswer?: ((blockId: string, text: string) => void) | undefined;
+  onAnswer?: ((blockId: string, text: string) => Promise<unknown>) | undefined;
   onReveal?: ((blockId: string) => void) | undefined;
   /** What each answer-holding block shows across its bottom, by block id. */
   footerOf?: ((blockId: string) => ReactNode) | undefined;

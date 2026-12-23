@@ -36,7 +36,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const answer = lesson.finished
     ? undefined
     : (blockId: string, text: string) =>
-        answerBlock.mutate({ dojoId, number: lesson.number, blockId, text });
+        answerBlock.mutateAsync({ dojoId, number: lesson.number, blockId, text });
   const reveal = lesson.finished
     ? undefined
     : (blockId: string) => revealSolution.mutate({ dojoId, number: lesson.number, blockId });

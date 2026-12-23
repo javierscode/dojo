@@ -22,7 +22,8 @@ import {
 /**
  * Each Dojo's lessons as main lists them, its published lessons in full, what main reveals of each
  * quiz and each freeform block's solution by block id, and every answer saved, in order; a Dojo
- * absent from a map has none.
+ * absent from a map has none. While `unreadable`, main can't read any lesson's file, as when a
+ * tutor's edit breaks it, so it refuses to give, answer or finish a published lesson.
  */
 export class InMemoryLessonStore extends Context.Service<
   InMemoryLessonStore,
@@ -32,6 +33,7 @@ export class InMemoryLessonStore extends Context.Service<
     readonly quizKeys: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>>;
     readonly solutions: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>;
     readonly saved: Ref.Ref<ReadonlyArray<AnswerBlockInput>>;
+    readonly unreadable: Ref.Ref<boolean>;
   }
 >()("client/infrastructure/repositories/lesson/InMemoryLessonStore") {}
 
@@ -43,6 +45,7 @@ const storeLayer = Layer.effect(
     quizKeys: Ref.make<ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>>(new Map()),
     solutions: Ref.make<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>(new Map()),
     saved: Ref.make<ReadonlyArray<AnswerBlockInput>>([]),
+    unreadable: Ref.make(false),
   }).pipe(Effect.map(InMemoryLessonStore.of)),
 );
 
@@ -50,8 +53,12 @@ export const layer = Layer.effect(
   LessonRepository,
   Effect.gen(function* () {
     const store = yield* InMemoryLessonStore;
+    const readable = Effect.flatMap(Ref.get(store.unreadable), (unreadable) =>
+      unreadable ? refused("The lesson file can't be read") : Effect.void,
+    );
     const freeformOf = ({ dojoId, number, blockId }: RevealSolutionInput) =>
       Effect.gen(function* () {
+        yield* readable;
         const lesson = (yield* Ref.get(store.published))
           .get(dojoId)
           ?.find((candidate) => candidate.number === number);
@@ -82,7 +89,7 @@ export const layer = Layer.effect(
     return LessonRepository.of({
       list: (dojoId) => Effect.map(Ref.get(store.lessons), (lessons) => lessons.get(dojoId) ?? []),
       get: (dojoId, number) =>
-        Effect.flatMap(Ref.get(store.published), (published) => {
+        Effect.flatMap(Effect.andThen(readable, Ref.get(store.published)), (published) => {
           const lesson = published.get(dojoId)?.find((candidate) => candidate.number === number);
           return lesson === undefined
             ? Effect.fail(new LessonNotFoundException())
@@ -141,6 +148,7 @@ export const layer = Layer.effect(
         }),
       finish: ({ dojoId, number }) =>
         Effect.gen(function* () {
+          yield* readable;
           const lessons = (yield* Ref.get(store.published)).get(dojoId) ?? [];
           const lesson = lessons.find((candidate) => candidate.number === number);
           if (lesson === undefined) return yield* refused(`No lesson ${number}`);

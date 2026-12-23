@@ -743,6 +743,35 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given a published code freeform block saved, whose lesson file turns unreadable", () => {
+    it("should say the new text isn't saved and save it once the file is readable again", async () => {
+      // Given
+      const { saved, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...F1, answer: "fn len" })),
+      );
+      const panel = await findPanel(0);
+      vi.useFakeTimers();
+      setUnreadable(true);
+
+      // When
+      fireEvent.change(answerOf(panel), { target: { value: LEN } });
+      const typing = freeformState(panel).head;
+      await act(() => vi.advanceTimersByTimeAsync(550));
+      const failed = freeformState(panel).head;
+      setUnreadable(false);
+      await act(() => vi.advanceTimersByTimeAsync(3050));
+
+      // Then
+      expect({ typing, failed, saved: saved(), head: freeformState(panel).head }).toEqual({
+        typing: "Recall in codeRust",
+        failed: "Recall in codeRustNot saved, trying again",
+        saved: [{ dojoId: RUST, number: 1, blockId: "f1", text: LEN }],
+        head: "Recall in codeRustSaved",
+      });
+    });
+  });
+
   describe("given a published freeform block whose solution was revealed", () => {
     it("should show it as it was left", async () => {
       // Given
@@ -1645,6 +1674,12 @@ function renderAt(
         InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.published)),
       )
       .get(RUST)?.[0]?.finished;
+  const setUnreadable = (unreadable: boolean) =>
+    runtime.runSync(
+      InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
+        Ref.set(store.unreadable, unreadable),
+      ),
+    );
   const saved = () =>
     runtime.runSync(
       InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.saved)),
@@ -1674,6 +1709,7 @@ function renderAt(
     setPhase,
     picks,
     saved,
+    setUnreadable,
     finished,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
   };

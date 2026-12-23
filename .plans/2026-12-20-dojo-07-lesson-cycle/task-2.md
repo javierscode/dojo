@@ -13,6 +13,7 @@ Tested through the `answerBlock` and `revealSolution` controllers with fakes, `l
 
 - [ ] An answer saves. Example: `answerBlockController({ dojoId, number: 1, blockId: "f1", text: "fn len(s: &str) -> usize { s.len() }" })` gives `{ status: 200, body: {} }`, and the progress holds `answers.f1 = { text: "fn len…", revealed: false }`.
 - [ ] Typing saves once the learner pauses. Example: typing "abc" into `f1`'s editor sends no request until 500 ms pass without a key. Then it sends one `lesson.answerBlock` with `text: "abc"`, and the head shows "Saved".
+- [ ] A save that fails is kept and tried again. Example: with `f1` saved as "fn len" and the lesson file unreadable, typing more shows no "Saved" while the text differs from the stored answer; once the save fails the head shows "Not saved, trying again", and the save goes again every 3 s until it lands, when the head shows "Saved".
 - [ ] The solution needs an answer first. Example: with `f1` empty, "Show solution" is disabled with the hint "Write something first", and `revealSolutionController({ dojoId, number: 1, blockId: "f1" })` gives `{ status: 409, body: { _tag: "NothingWrittenYet" } }`.
 - [ ] Revealing shows the solution and freezes the answer. Example:
   - With `f1` answered, `revealSolution` gives `{ status: 200, body: { solution: "```rust\nfn len(s: &str) -> usize { s.len() }\n```" } }`, and the progress holds `revealed: true`.
@@ -34,7 +35,7 @@ Tested through the `answerBlock` and `revealSolution` controllers with fakes, `l
 - The plan's Constraints on the progress file and `LessonProgress`.
 - The code editor is our own: a transparent `textarea` over a `<pre>` highlighted by the same Shiki highlighter and Catppuccin themes as `code` blocks (`docs/DESIGN.md:212`). It is a component in `apps/client/src/ui/components/lesson/CodeEditor.tsx`, with no editor library.
 - The 500 ms debounce lives in the client, before the mutation runs (`docs/DESIGN.md:213`).
-- Block head statuses: "Saved" once an answer is stored, "Answer frozen" once revealed. An empty block shows no status.
+- Block head statuses: "Saved" only while the text on screen is the answer stored, "Not saved, trying again" after a save failed, "Answer frozen" once revealed. An empty block shows no status.
 
 ## Interfaces
 
