@@ -86,6 +86,24 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 
+  describe("given a block whose ResizeObserver loop leaves notifications undelivered", () => {
+    it("should ignore the notice Chromium reports as an error", async () => {
+      // Given
+      // Chromium dispatches this on its own; happy-dom never does, so the block plays its part.
+      const html = `<script>
+        dispatchEvent(new ErrorEvent("error", {
+          message: "ResizeObserver loop completed with undelivered notifications.",
+        }));
+      </script>`;
+
+      // When
+      const posted = await runBlock(html);
+
+      // Then
+      expect(posted.filter(notHeight)).toEqual([]);
+    });
+  });
+
   describe("given a block that asks about something", () => {
     it("should post the text dojo.ask is given", async () => {
       // Given

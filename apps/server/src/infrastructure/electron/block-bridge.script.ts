@@ -84,6 +84,9 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
   addEventListener(
     "error",
     (event) => {
+      // Chromium reports a ResizeObserver that resizes what it observes as an error, though
+      // nothing broke.
+      if (event instanceof ErrorEvent && event.message.startsWith("ResizeObserver loop")) return;
       if (event instanceof ErrorEvent)
         post({ dojo: "error", message: event.error == null ? event.message : String(event.error) });
       else if (event.target instanceof HTMLScriptElement)
