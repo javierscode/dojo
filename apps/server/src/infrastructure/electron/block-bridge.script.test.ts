@@ -117,6 +117,59 @@ describe("BLOCK_BRIDGE_SCRIPT", () => {
     });
   });
 
+  describe("given a block with links", () => {
+    it("should post a click on a web link for the lesson to open, keeping the frame where it is", () => {
+      // Given
+      const { window, sent } = openBlock(
+        ANSWER_BLOCK,
+        '<a href="https://example.com/docs"><b>Docs</b></a>',
+      );
+      const event = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+
+      // When
+      window.document.querySelector("b")?.dispatchEvent(event);
+
+      // Then
+      expect({ sent, prevented: event.defaultPrevented }).toEqual({
+        sent: [{ dojo: "open", url: "https://example.com/docs" }],
+        prevented: true,
+      });
+    });
+
+    it("should ignore a click on a link the block handles itself", () => {
+      // Given
+      const { window, sent } = openBlock(
+        ANSWER_BLOCK,
+        '<a href="https://example.com/docs" onclick="event.preventDefault()">Docs</a>',
+      );
+
+      // When
+      window.document.querySelector("a")?.click();
+
+      // Then
+      expect(sent).toEqual([]);
+    });
+
+    it("should ignore a click on a link to anything but the web", () => {
+      // Given
+      const { window, sent } = openBlock(
+        ANSWER_BLOCK,
+        '<a href="#steps">Steps</a><a href="file:///etc/passwd">File</a>',
+      );
+      const links = [...window.document.querySelectorAll("a")];
+
+      // When
+      const prevented = links.map((link) => {
+        const event = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+        link.dispatchEvent(event);
+        return event.defaultPrevented;
+      });
+
+      // Then
+      expect({ sent, prevented }).toEqual({ sent: [], prevented: [false, false] });
+    });
+  });
+
   describe("given an answer block that starts with an answer and a UI state", () => {
     it("should hand them to the block's own scripts as dojo.answer and dojo.state", () => {
       // Given

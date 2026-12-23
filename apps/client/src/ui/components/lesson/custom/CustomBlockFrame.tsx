@@ -5,6 +5,7 @@ import {
   useSetBlockHeights,
 } from "../../../../application/contexts/lesson/block-heights.context";
 import { useDarkTheme } from "../../../../application/hooks/app/use-dark-theme.hook";
+import { useOpenExternalLink } from "../../../../application/mutations/app/use-open-external-link.mutation";
 import { useAskAboutSelection } from "../../../../application/hooks/chat/use-ask-about-selection.hook";
 import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
 import { heightOf, reported } from "../../../../domain/states/block-heights.state";
@@ -113,6 +114,11 @@ function Frame({
   const ask = useEffectEvent((text: string) => onAsk(text));
   const saveAnswer = useEffectEvent((value: CustomBlock["value"]) => onAnswer?.(value));
   const scheduleState = useDebouncedState(onState);
+  const openLink = useOpenExternalLink().mutate;
+  // A block's script can post anything, so only what follows the learner's own input goes through.
+  const open = useEffectEvent((url: string) => {
+    if (navigator.userActivation.isActive) openLink(url);
+  });
 
   useEffect(() => {
     if (iframe.current === null) return;
@@ -126,6 +132,7 @@ function Frame({
     opened.onMessage("ask", ({ text }) => ask(text));
     opened.onMessage("answer", ({ value }) => saveAnswer(value));
     opened.onMessage("state", ({ value }) => scheduleState(value));
+    opened.onMessage("open", ({ url }) => open(url));
     return () => {
       opened.dispose();
       bridge.current = null;

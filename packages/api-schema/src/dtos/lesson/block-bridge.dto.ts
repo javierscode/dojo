@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { WebUrl } from "../../value-objects/web-url.vo";
 
 /**
  * What the lesson sends a `custom` block's frame: `init` once it loads, with what the block
@@ -22,5 +23,6 @@ export const BlockBridgeMessage = Schema.Union([
   Schema.Struct({ dojo: Schema.Literal("state"), value: Schema.Json }),
   Schema.Struct({ dojo: Schema.Literal("ask"), text: Schema.String }),
   Schema.Struct({ dojo: Schema.Literal("error"), message: Schema.String }),
+  Schema.Struct({ dojo: Schema.Literal("open"), url: WebUrl }),
 ]);
 export type BlockBridgeMessage = typeof BlockBridgeMessage.Type;

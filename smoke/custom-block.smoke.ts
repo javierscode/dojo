@@ -1,6 +1,6 @@
 import { appendFile, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 import { launchApp, test } from "./launch-app";
 
 test.describe("Custom blocks", () => {
@@ -78,7 +78,55 @@ test.describe("Custom blocks", () => {
       await rm(userData, { recursive: true, force: true });
     }
   });
+
+  test("should open a block's web link in the system browser, keeping the block", async () => {
+    // Given
+    const { app, window, userData } = await launchApp({ env: { DOJO_FAKE_PROVIDER: "1" } });
+
+    try {
+      await recordOpenExternal(app);
+      await publishLesson(window);
+      await appendFile(await lessonFile(userData), LINKING_BLOCK);
+      await window.reload();
+      await openLesson(window);
+      const block = window.frameLocator('iframe[title="Interactive: docs"]');
+
+      // When
+      await block.getByRole("link", { name: "Docs" }).click();
+
+      // Then
+      await expect.poll(() => openExternalCalls(app)).toEqual(["https://example.com/docs"]);
+      await expect(block.getByRole("link", { name: "Docs" })).toBeVisible();
+    } finally {
+      await app.close();
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
 });
+
+const LINKING_BLOCK = [
+  "",
+  "```custom id=docs",
+  '<p><a href="https://example.com/docs">Docs</a></p>',
+  "```",
+  "",
+].join("\n");
+
+// Playwright's evaluate runs in a fresh scope, so the recorder lives on main's globalThis, and no
+// browser opens.
+const recordOpenExternal = (electronApp: ElectronApplication): Promise<void> =>
+  electronApp.evaluate(({ shell }) => {
+    const calls: Array<string> = [];
+    Object.assign(globalThis, { openExternalCalls: calls });
+    shell.openExternal = async (url: string) => {
+      calls.push(url);
+    };
+  });
+
+const openExternalCalls = (electronApp: ElectronApplication): Promise<Array<string>> =>
+  electronApp.evaluate(
+    () => (globalThis as unknown as { openExternalCalls: Array<string> }).openExternalCalls,
+  );
 
 // Reads what it starts with as its script runs, as the prototype's blocks do, and records an answer
 // and a state on a click.

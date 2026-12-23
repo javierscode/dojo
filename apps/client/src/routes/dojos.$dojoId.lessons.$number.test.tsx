@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import type {
@@ -717,6 +717,59 @@ describe("LessonPage", () => {
         tooltip: (await tooltip()).textContent,
         focused: document.activeElement === composer,
       }).toEqual({ tooltip: `Lesson 1, interactive 02: ${STEPS_ERROR}`, focused: true });
+    });
+  });
+
+  describe("given lesson 1 open, with a block whose web link the learner clicks", () => {
+    it("should open the link in the system browser", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(true);
+      const { opened } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, { dojo: "open", url: "https://example.com/docs" });
+
+      // Then
+      await waitFor(() => expect(opened()).toEqual(["https://example.com/docs"]));
+    });
+  });
+
+  describe("given lesson 1 open, with a block that posts a link on its own", () => {
+    it("should skip opening it", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(false);
+      const { opened } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, { dojo: "open", url: "https://example.com/docs" });
+
+      // Then
+      await settle();
+      expect(opened()).toEqual([]);
+    });
+  });
+
+  describe("given lesson 1 open, with a block that posts a link to anything but the web", () => {
+    it("should skip opening it", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(true);
+      const { opened } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, { dojo: "open", url: "file:///etc/passwd" });
+
+      // Then
+      await settle();
+      expect(opened()).toEqual([]);
     });
   });
 
@@ -4001,6 +4054,17 @@ function fakeBlockFrames() {
   };
 }
 
+// happy-dom has no user activation, so the test says whether the learner's input is recent.
+function fakeUserActivation(isActive: boolean) {
+  Object.defineProperty(navigator, "userActivation", {
+    configurable: true,
+    get: () => ({ isActive, hasBeenActive: isActive }),
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(navigator, "userActivation");
+  });
+}
+
 type FakeFrameWindow = {
   readonly received: Array<unknown>;
   readonly postMessage: (message: unknown) => unknown;
@@ -4267,6 +4331,12 @@ function renderAt(
   return {
     location: () => router.state.location.pathname,
     go: (to: string) => act(() => router.history.push(to)),
+    opened: () =>
+      runtime.runSync(
+        InMemoryExternalLinkRepository.InMemoryExternalLinkStore.use((store) =>
+          Ref.get(store.opened),
+        ),
+      ),
     sent: () =>
       runtime.runSync(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),

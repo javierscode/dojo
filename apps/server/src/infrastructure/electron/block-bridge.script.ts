@@ -1,8 +1,8 @@
 /**
  * The script every `custom` block runs ahead of its own: it speaks the bridge with the lesson
  * over `postMessage`, as `{ dojo: <kind>, … }`, gives the block the `dojo` API, applies the theme,
- * and reports the body's height and any uncaught error, unhandled rejection or script that fails
- * to load.
+ * reports the body's height and any uncaught error, unhandled rejection or script that fails to
+ * load, and hands the lesson the web links the learner follows.
  * It runs in the block's opaque origin, so it is plain JavaScript and trusts only its parent.
  */
 export const BLOCK_BRIDGE_SCRIPT = `(() => {
@@ -84,6 +84,15 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
     const message = event.data;
     if (event.source !== parent || message === null || typeof message !== "object") return;
     if (Object.hasOwn(fromHost, message.dojo)) fromHost[message.dojo](message);
+  });
+  // Following a link would navigate the frame, which the app's frame-src refuses, so the lesson
+  // opens web links in the system browser instead.
+  addEventListener("click", (event) => {
+    const link =
+      event.target instanceof Element ? event.target.closest("a[href], area[href]") : null;
+    if (event.defaultPrevented || link === null || !/^https?:$/.test(link.protocol)) return;
+    event.preventDefault();
+    post({ dojo: "open", url: link.href });
   });
   // Captured, because a script that fails to load fires an error that doesn't bubble.
   addEventListener(
