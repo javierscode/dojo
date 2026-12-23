@@ -110,7 +110,7 @@ A new role, `application/supervisors/<agg>/<name>.supervisor.ts`. Dojo has one: 
   - A session whose events end mid-turn without a result has crashed: the turn ends as a `crash` failure.
   - `startNextLesson` fails with `TutorStillWorkingException` during the tutor's turn.
   - Archiving closes the Dojo's scope, which stops the turn and the CLI.
-- **Quit.** Main asks the supervisor how many tutors are working and confirms with the learner. It then disposes the runtime, which closes every scope. Each session's finalizer appends "Stopped when Dojo quit" to its transcript when a turn was cut.
+- **Quit.** Main asks the supervisor how many tutors are working and confirms with the learner. It then disposes the runtime, which closes every scope. Each session's finalizer appends "Stopped when Dojo quit" to its transcript when a turn was cut. A queue left over stays in the transcript, and the next launch reads it back with the session: it goes with the next turn the learner starts.
 - **Tests.** It is tested through the use cases, with fakes and `TestClock`.
 
 ### The provider port

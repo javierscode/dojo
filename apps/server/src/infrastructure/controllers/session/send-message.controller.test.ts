@@ -16,6 +16,7 @@ import * as SessionSupervisor from "../../../application/supervisors/session/ses
 import { Connection } from "../../../domain/entities/connection.entity";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
@@ -347,6 +348,52 @@ describe("sendMessageController", () => {
     );
   });
 
+  describe("given a message still queued when the app quit mid-turn", () => {
+    it.effect("should send it with the learner's first message after the relaunch", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const { dojoId, queued } = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script(OPEN_TURN);
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(2);
+          const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+          return { dojoId, queued };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { response, sessions, transcript } = yield* Effect.gen(function* () {
+          yield* connect();
+          const response = yield* sendMessageController({ dojoId, text: "b" });
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          return {
+            response,
+            sessions: yield* provider.sessions,
+            transcript: yield* transcriptOf(dojoId),
+          };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          response,
+          sessions: sessions.map(({ spec, sends }) => ({ resume: spec.resume, sends })),
+          transcript: transcript.map(({ seq, event }) => ({ seq, event })).slice(2),
+        }).toEqual({
+          response: { status: 200, body: { seq: 7 } },
+          sessions: [{ resume: Option.some("n1"), sends: [[{ text: "a" }, { text: "b" }]] }],
+          transcript: [
+            { seq: 3, event: { _tag: "MessageQueued", id: queued, text: "a" } },
+            { seq: 4, event: { _tag: "TurnEnded", reason: "stopped-on-quit" } },
+            { seq: 5, event: { _tag: "QueuedMessageSent", id: queued } },
+            { seq: 6, event: { _tag: "LearnerMessage", text: "b" } },
+            { seq: 7, event: { _tag: "TurnChanged", turn: "tutor" } },
+          ],
+        });
+      }),
+    );
+  });
+
   describe("given a session to resume that Claude no longer has", () => {
     it.effect("should start a fresh one with the topic and history, then the message", () =>
       Effect.gen(function* () {
@@ -600,3 +647,10 @@ function entry(seq: number, event: TranscriptEntry["event"]) {
 const REJOIN = {
   text: "Today is 2026-12-20. Your earlier session with this learner was lost; the conversation so far follows.\nThe learner wants to learn: Rust para firmware",
 };
+
+// The Dojo's live transcript, read back from its folder.
+const transcriptOf = Effect.fn(function* (dojoId: DojoId) {
+  const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
+  const { id } = Option.getOrThrow(dojo.liveSession);
+  return yield* (yield* TranscriptRepository).read(dojoId, id);
+});

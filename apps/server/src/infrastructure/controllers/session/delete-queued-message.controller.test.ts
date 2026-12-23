@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type DojoDto,
   DojoId,
@@ -11,12 +14,16 @@ import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
+import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { deleteQueuedMessageController } from "./delete-queued-message.controller";
@@ -100,6 +107,38 @@ describe("deleteQueuedMessageController", () => {
     );
   });
 
+  describe("given a message still queued when the app quit", () => {
+    it.effect("should delete it after the relaunch", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const { dojoId, id } = yield* Effect.gen(function* () {
+          const dojoId = yield* workingDojo();
+          return { dojoId, id: yield* queue(dojoId, "a") };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { response, transcript } = yield* Effect.gen(function* () {
+          const response = yield* deleteQueuedMessageController({ dojoId, id });
+          return { response, transcript: yield* transcriptOf(dojoId) };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          response,
+          transcript: transcript.map(({ seq, event }) => ({ seq, event })).slice(2),
+        }).toEqual({
+          response: { status: 200, body: {} },
+          transcript: [
+            { seq: 3, event: { _tag: "MessageQueued", id, text: "a" } },
+            { seq: 4, event: { _tag: "TurnEnded", reason: "stopped-on-quit" } },
+            { seq: 5, event: { _tag: "QueuedMessageDeleted", id } },
+          ],
+        });
+      }),
+    );
+  });
+
   describe("given a queued message that already went", () => {
     it.effect("should fail to delete it", () =>
       Effect.gen(function* () {
@@ -177,6 +216,28 @@ function fakes() {
   );
 }
 
+function fsFakes(folder: string) {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+function temporaryFolder() {
+  return Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-delete-queued-"))),
+    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+  );
+}
+
 // A Dojo whose tutor is still writing its first reply.
 const workingDojo = Effect.fn(function* () {
   yield* TestClock.setTime(AT.epochMilliseconds);
@@ -209,6 +270,13 @@ const endTurn = Effect.fn(function* (reason: "completed" | "interrupted", publis
 const received = Effect.fn(function* () {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   return (yield* provider.sessions).map((session) => session.received);
+});
+
+// The Dojo's live transcript, read back from its folder.
+const transcriptOf = Effect.fn(function* (dojoId: DojoId) {
+  const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
+  const { id } = Option.getOrThrow(dojo.liveSession);
+  return yield* (yield* TranscriptRepository).read(dojoId, id);
 });
 
 const transcript = Effect.fn(function* () {

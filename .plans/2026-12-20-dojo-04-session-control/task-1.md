@@ -23,7 +23,7 @@ Tested through the `sendMessage`, `deleteQueuedMessage` and `stopTurn` controlle
 ## Constraints
 
 - The plan's Constraints on channels and the provider port's `interrupt`.
-- The queue lives in the supervisor's per-Dojo state, and the transcript records it (`MessageQueued`, `QueuedMessageSent`, `QueuedMessageDeleted`), so a restart shows what was queued and what went. A message still queued when the app quits is dropped on the next launch, with a `QueuedMessageDeleted` written then.
+- The queue lives in the supervisor's per-Dojo state, and the transcript records it (`MessageQueued`, `QueuedMessageSent`, `QueuedMessageDeleted`), so a restart shows what was queued and what went. A message still queued when the app quits stays queued: the next launch reads the queue back from the transcript with the session, and it goes with the next turn the learner starts, by writing or with "Try again". (This reverses the first decision, which dropped it on the next launch: a failed turn holds the queue with no tutor working, so a quit then asks nothing and the learner's text would be lost.)
 - Each queued message keeps its own segments when it goes. The session receives the queue as one `SDKUserMessage` holding each message's segments in order, so it is one turn: the CLI runs consecutive `SDKUserMessage`s as separate turns.
 - Plan 03's `TutorStillWorking` 409 on `session.send` goes away.
 

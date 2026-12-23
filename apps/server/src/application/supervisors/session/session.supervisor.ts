@@ -178,7 +178,8 @@ export const layer = Layer.effect(
       );
 
     // A Dojo whose session the app has not opened since it launched is read back from its
-    // transcript, on the learner's turn: its queue was dropped at launch.
+    // transcript, on the learner's turn. What was still queued when the app quit waits again, and
+    // goes with the next turn the learner starts, by writing or by Try again.
     const loadLive = Effect.fn("SessionSupervisor.loadLive")(function* (id: DojoId) {
       const existing = (yield* Ref.get(lives)).get(id);
       if (existing !== undefined) return existing;
@@ -194,7 +195,7 @@ export const layer = Layer.effect(
         lock: yield* Semaphore.make(1),
         turn: "learner",
         seq: entries.at(-1)?.seq ?? Seq.make(0),
-        queue: [],
+        queue: stillQueued(entries).map(({ id, text }) => ({ id, message: { text } })),
         open: Option.none(),
         outdated: false,
         resuming: Option.none(),
@@ -656,41 +657,6 @@ export const layer = Layer.effect(
       yield* live.open.value.session.interrupt;
     });
 
-    // A message still queued when the app quit never went, and the restarted app cannot send it,
-    // so its transcript says it was dropped.
-    const dropLeftOverQueue = Effect.fn("SessionSupervisor.dropLeftOverQueue")(function* (
-      dojo: Dojo,
-    ) {
-      if (Option.isNone(dojo.liveSession)) return;
-      const sessionId = dojo.liveSession.value.id;
-      const entries = yield* transcripts.read(dojo.id, sessionId);
-      let seq = entries.at(-1)?.seq ?? Seq.make(0);
-      for (const queuedId of stillQueued(entries)) {
-        seq = Seq.make(seq + 1);
-        yield* transcripts.append(
-          dojo.id,
-          sessionId,
-          new TranscriptEntry({
-            seq,
-            at: yield* DateTime.now,
-            event: { _tag: "QueuedMessageDeleted", id: queuedId },
-          }),
-        );
-      }
-    });
-
-    // A Dojo that cannot be read must keep neither the app from starting nor the others' queues.
-    const dropFailed = (cause: Cause.Cause<unknown>) =>
-      Effect.logError("Dropping a queue left over failed", cause);
-    yield* dojos.list.pipe(
-      Effect.flatMap((all) =>
-        Effect.forEach(all, (dojo) => dropLeftOverQueue(dojo).pipe(Effect.catchCause(dropFailed)), {
-          discard: true,
-        }),
-      ),
-      Effect.catchCause(dropFailed),
-    );
-
     return SessionSupervisor.of({
       start,
       send,
@@ -735,14 +701,16 @@ function rejoin(now: DateTime.Utc, topic: DojoTopic): string {
   ].join("\n");
 }
 
-function stillQueued(entries: ReadonlyArray<TranscriptEntry>): ReadonlyArray<QueuedMessageId> {
-  const queued = new Set<QueuedMessageId>();
+type MessageQueued = Extract<TranscriptEvent, { readonly _tag: "MessageQueued" }>;
+
+function stillQueued(entries: ReadonlyArray<TranscriptEntry>): ReadonlyArray<MessageQueued> {
+  const queued = new Map<QueuedMessageId, MessageQueued>();
   for (const { event } of entries) {
-    if (event._tag === "MessageQueued") queued.add(event.id);
+    if (event._tag === "MessageQueued") queued.set(event.id, event);
     else if (event._tag === "QueuedMessageSent" || event._tag === "QueuedMessageDeleted")
       queued.delete(event.id);
   }
-  return [...queued];
+  return [...queued.values()];
 }
 
 // Whether the conversation's last item is a failed turn; events that add no item are skipped.

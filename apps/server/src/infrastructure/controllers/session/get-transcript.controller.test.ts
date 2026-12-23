@@ -9,9 +9,7 @@ import * as SessionSupervisor from "../../../application/supervisors/session/ses
 import { Connection } from "../../../domain/entities/connection.entity";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
-import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
@@ -214,7 +212,7 @@ describe("getTranscriptController", () => {
   });
 
   describe("given the app quit with a message still queued", () => {
-    it.effect("should drop it on the next launch, and say so in the transcript", () =>
+    it.effect("should still show it queued on the next launch", () =>
       Effect.gen(function* () {
         // Given
         const folder = yield* temporaryFolder();
@@ -228,31 +226,19 @@ describe("getTranscriptController", () => {
         }).pipe(Effect.provide(fsFakes(folder)));
 
         // When
-        const { response, last } = yield* Effect.gen(function* () {
-          const response = yield* getTranscriptController({ dojoId });
-          const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
-          const entries = yield* (yield* TranscriptRepository).read(
-            dojoId,
-            liveSessionId(dojo.liveSession),
-          );
-          return { response, last: entries.at(-1) };
-        }).pipe(Effect.provide(fsFakes(folder)));
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
 
         // Then
-        expect({ response, last: { seq: last?.seq, event: last?.event } }).toEqual({
-          response: {
-            status: 200,
-            body: {
-              seq: 5,
-              turn: "learner",
-              items: [
-                { kind: "message", role: "tutor", text: "Hola" },
-                { kind: "stopped-on-quit" },
-              ],
-              queued: [],
-            },
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
+            queued: [{ id, text: "Y en no_std?" }],
           },
-          last: { seq: 5, event: { _tag: "QueuedMessageDeleted", id } },
         });
       }),
     );

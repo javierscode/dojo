@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type DojoDto,
   DojoId,
@@ -5,6 +8,7 @@ import {
   QueuedMessageId,
   type SendMessageQueuedResponseDto,
   Seq,
+  type TurnFailure,
 } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
@@ -12,12 +16,16 @@ import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
+import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { retryTurnController } from "./retry-turn.controller";
@@ -97,6 +105,50 @@ describe("retryTurnController", () => {
           ],
         });
       }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message queued during a turn that failed before the app quit", () => {
+    it.effect("should send it after the nudge once the app is relaunched", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const { dojoId, queued } = yield* Effect.gen(function* () {
+          const dojoId = yield* workingDojo();
+          const queued = yield* queue(dojoId, "Y en no_std?");
+          yield* fail(5, "auth");
+          return { dojoId, queued };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { response, sessions, transcript } = yield* Effect.gen(function* () {
+          yield* connect();
+          const response = yield* retryTurnController({ dojoId });
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          return {
+            response,
+            sessions: yield* provider.sessions,
+            transcript: yield* transcriptOf(dojoId),
+          };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          response,
+          sessions: sessions.map(({ spec, sends }) => ({ resume: spec.resume, sends })),
+          transcript: transcript.map(({ seq, event }) => ({ seq, event })).slice(2),
+        }).toEqual({
+          response: { status: 200, body: {} },
+          sessions: [{ resume: Option.some("n1"), sends: [[NUDGE, { text: "Y en no_std?" }]] }],
+          transcript: [
+            { seq: 3, event: { _tag: "MessageQueued", id: queued, text: "Y en no_std?" } },
+            { seq: 4, event: { _tag: "TurnFailed", failure: "auth", retryAt: Option.none() } },
+            { seq: 5, event: { _tag: "TurnChanged", turn: "learner" } },
+            { seq: 6, event: { _tag: "QueuedMessageSent", id: queued } },
+            { seq: 7, event: { _tag: "TurnChanged", turn: "tutor" } },
+          ],
+        });
+      }),
     );
   });
 
@@ -196,14 +248,40 @@ function fakes() {
   );
 }
 
-// A Dojo on Sonnet at high effort whose tutor is still writing its first reply.
-const workingDojo = Effect.fn(function* () {
-  yield* TestClock.setTime(AT.epochMilliseconds);
+function fsFakes(folder: string) {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+function temporaryFolder() {
+  return Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-retry-"))),
+    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+  );
+}
+
+const connect = Effect.fn(function* () {
   const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
   yield* Ref.set(
     connections.connection,
     new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
   );
+});
+
+// A Dojo on Sonnet at high effort whose tutor is still writing its first reply.
+const workingDojo = Effect.fn(function* () {
+  yield* TestClock.setTime(AT.epochMilliseconds);
+  yield* connect();
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   yield* provider.script(OPEN_TURN);
   const response = yield* createDojoController({
@@ -221,15 +299,15 @@ const dojoWhoseTurnFailed = Effect.fn(function* () {
   return dojoId;
 });
 
-// The connection drops mid-reply.
-const fail = Effect.fn(function* (published: number) {
+// The connection drops mid-reply, unless another failure is named.
+const fail = Effect.fn(function* (published: number, kind: TurnFailure = "connection") {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   yield* provider.emit([
     {
       _tag: "TurnEnded",
       reason: "failed",
-      kind: "connection",
-      message: "Connection error.",
+      kind,
+      message: "The turn failed.",
       retryAt: Option.none(),
     },
   ]);
@@ -247,6 +325,13 @@ const queue = Effect.fn(function* (dojoId: DojoId, text: string) {
 const received = Effect.fn(function* () {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   return (yield* provider.sessions).map((session) => session.received);
+});
+
+// The Dojo's live transcript, read back from its folder.
+const transcriptOf = Effect.fn(function* (dojoId: DojoId) {
+  const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
+  const { id } = Option.getOrThrow(dojo.liveSession);
+  return yield* (yield* TranscriptRepository).read(dojoId, id);
 });
 
 const transcript = Effect.fn(function* () {
