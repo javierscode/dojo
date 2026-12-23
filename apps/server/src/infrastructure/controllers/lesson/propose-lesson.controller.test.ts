@@ -1,11 +1,12 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Ref, SubscriptionRef } from "effect";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
+import { type Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
 import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
 import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
+import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
@@ -17,6 +18,13 @@ const SAVED =
   "Proposal saved. Agree it with the learner in the chat, then write the lesson and call publish_lesson.";
 
 const LESSON_1 = LessonProgressMother.create();
+
+const SESSION_1 = new LiveSession({ id: LESSON_1.sessionId, nativeId: Option.none() });
+
+const SESSION_2 = new LiveSession({
+  id: SessionId.make("7d2e9a4b-1c3f-4e5d-8a6b-2c3d4e5f6a7b"),
+  nativeId: Option.none(),
+});
 
 describe("proposeLessonController", () => {
   describe("given a valid request in a Dojo with no lessons", () => {
@@ -78,11 +86,14 @@ describe("proposeLessonController", () => {
     );
   });
 
-  describe("given a Dojo with lesson 1 published", () => {
+  describe("given a Dojo with lesson 1 published in an earlier session", () => {
     it.effect("should save a proposal with its warm-up as lesson 2", () =>
       Effect.gen(function* () {
         // Given
-        yield* seed([DojoMother.create({ id: RUST })], [LESSON_1]);
+        yield* seed(
+          [DojoMother.create({ id: RUST, liveSession: Option.some(SESSION_2) })],
+          [LESSON_1],
+        );
 
         // When
         const result = yield* proposeLessonController(
@@ -101,6 +112,7 @@ describe("proposeLessonController", () => {
           dojos: [
             DojoMother.create({
               id: RUST,
+              liveSession: Option.some(SESSION_2),
               proposal: Option.some(
                 LessonProposalMother.create({
                   number: LessonNumber.make(2),
@@ -142,6 +154,34 @@ describe("proposeLessonController", () => {
         // Then
         expect(result).toEqual({
           text: "warmup is required: say in a sentence what the warm-up covers.",
+          isError: true,
+        });
+        expect(yield* sideEffects()).toEqual({ dojos: [before], published: [] });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo with lesson 1 published in the live session", () => {
+    it.effect("should fail, saying the next lesson is agreed in a new session", () =>
+      Effect.gen(function* () {
+        // Given
+        const before = DojoMother.create({ id: RUST, liveSession: Option.some(SESSION_1) });
+        yield* seed([before], [LESSON_1]);
+
+        // When
+        const result = yield* proposeLessonController(
+          {
+            title: "Borrowing",
+            objective: "Lend without moving",
+            duration: 20,
+            warmup: "Moves, the question missed last time.",
+          },
+          RUST,
+        );
+
+        // Then
+        expect(result).toEqual({
+          text: "This session already published lesson 1, and a session teaches one lesson. The next lesson is proposed and agreed in a new session.",
           isError: true,
         });
         expect(yield* sideEffects()).toEqual({ dojos: [before], published: [] });

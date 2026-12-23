@@ -45,6 +45,11 @@ export const proposeLessonController = (
           text: "warmup is required: say in a sentence what the warm-up covers.",
           isError: true,
         }),
+      SessionLessonPublishedException: (error) =>
+        Effect.succeed({
+          text: `This session already published lesson ${error.number}, and a session teaches one lesson. The next lesson is proposed and agreed in a new session.`,
+          isError: true,
+        }),
       DojoNotFoundException: () =>
         Effect.succeed({ text: "This Dojo no longer exists.", isError: true }),
       InfrastructureException: (error) =>
