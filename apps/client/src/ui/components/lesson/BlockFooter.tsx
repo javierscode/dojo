@@ -1,6 +1,7 @@
 import type { Verdict } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
 import { TurnMarker } from "../dojo/TurnMarker";
+import { Markdown } from "../shared/Markdown";
 import { VERDICT_TONE } from "./verdict-tone";
 
 export type BlockFooterProps =
@@ -46,7 +47,8 @@ export function BlockFooter(props: BlockFooterProps) {
         </span>
       ) : (
         <span>
-          <strong className="font-semibold text-(--ink)">{label}.</strong> {props.comment}
+          <strong className="font-semibold text-(--ink)">{label}.</strong>{" "}
+          <Markdown inline>{props.comment}</Markdown>
         </span>
       )}
     </div>

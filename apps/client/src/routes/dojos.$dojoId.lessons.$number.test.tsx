@@ -1153,6 +1153,37 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 with feedback written in Markdown", () => {
+    it("should render the comment's code and bold, keeping a generic as text", async () => {
+      // When
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable({
+          ...REVIEWED,
+          feedback: {
+            ...REVIEWED.feedback,
+            f1: { verdict: "partial", comment: "Watch `lo <= hi` and **return** a Vec<T>." },
+          },
+        }),
+      );
+
+      // Then
+      await screen.findByText("Feedback is in");
+      const footer = screen
+        .getAllByRole("region")
+        .map((panel) => panel.querySelector('[data-slot="block-footer"]'))[1] as HTMLElement;
+      expect({
+        text: footer.textContent,
+        code: [...footer.querySelectorAll("code")].map((code) => code.textContent),
+        bold: [...footer.querySelectorAll("strong")].map((strong) => strong.textContent),
+      }).toEqual({
+        text: "Partial. Watch lo <= hi and return a Vec<T>.",
+        code: ["lo <= hi"],
+        bold: ["Partial.", "return"],
+      });
+    });
+  });
+
   describe("given lesson 1 with feedback on its answered blocks", () => {
     it("should sum it up with a chip per verdict and Next lesson", async () => {
       // When
