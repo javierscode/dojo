@@ -113,6 +113,44 @@ describe("useConnectionController", () => {
     );
   });
 
+  describe("given the Claude Code login and a stored connection that cannot be read", () => {
+    it.effect("should put the login in use over it", () =>
+      Effect.gen(function* () {
+        // Given
+        // the stored connection fails every read
+
+        // When
+        const response = yield* useConnectionController({ method: "claude-code" });
+
+        // Then
+        expect(response).toEqual({ status: 200, body: { inUse: "claude-code", hasApiKey: false } });
+        expect(yield* sideEffects()).toEqual({
+          connection: { inUse: Option.some("claude-code"), apiKey: Option.none() },
+          checks: [],
+        });
+      }).pipe(Effect.provide(unreadableFakes())),
+    );
+  });
+
+  describe("given the API key and a stored connection that cannot be read", () => {
+    it.effect("should fail to use the API key, changing nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        // the stored connection fails every read
+
+        // When
+        const response = yield* useConnectionController({ method: "api-key" });
+
+        // Then
+        expect(response).toEqual({ status: 500, body: { _tag: "InternalError" } });
+        expect(yield* sideEffects()).toEqual({
+          connection: { inUse: Option.none(), apiKey: Option.none() },
+          checks: [],
+        });
+      }).pipe(Effect.provide(unreadableFakes())),
+    );
+  });
+
   describe("given a method Dojo does not offer", () => {
     it.effect("should fail to use it", () =>
       Effect.gen(function* () {
@@ -164,6 +202,13 @@ describe("useConnectionController", () => {
 
 function fakes() {
   return Layer.mergeAll(InMemoryConnectionRepository.layer, InMemoryProviderRepository.layer);
+}
+
+function unreadableFakes() {
+  return Layer.mergeAll(
+    InMemoryConnectionRepository.layerUnreadable,
+    InMemoryProviderRepository.layer,
+  );
 }
 
 // toEqual sees nothing inside a Redacted, so keys are compared in clear.
