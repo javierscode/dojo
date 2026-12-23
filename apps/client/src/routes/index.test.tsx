@@ -7,7 +7,8 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
-import { DojoId, ModelId } from "@dojo/api-schema";
+import type * as Api from "@dojo/api-schema";
+import { DojoId, LessonNumber, ModelId, Seq } from "@dojo/api-schema";
 import { createQueryClient } from "../application/contexts/app/query-client.context";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
@@ -986,6 +987,52 @@ describe("LauncherSwitcher", () => {
     });
   });
 
+  describe("given a Dojo's tutor ends its turn while the learner is at the launcher", () => {
+    it("should count it on the badge and mark it in the menu", async () => {
+      // Given
+      const { user, emitDojo } = await launcherWith([
+        new Dojo({ ...B, turn: "tutor" }),
+        new Dojo({ ...A, turn: "tutor" }),
+      ]);
+      await user.click(await launcherSwitcher());
+      const before = {
+        badge: within(screen.getByRole("navigation")).queryByRole("status"),
+        a: turnOf(await screen.findByRole("dialog", { name: "Dojos" }), "A"),
+      };
+
+      // When
+      emitDojo({ _tag: "TurnChanged", dojoId: A.id, seq: Seq.make(3), turn: "learner" });
+
+      // Then
+      expect({
+        before,
+        badge: (await within(screen.getByRole("navigation")).findByRole("status")).textContent,
+        a: turnOf(screen.getByRole("dialog", { name: "Dojos" }), "A"),
+      }).toEqual({ before: { badge: null, a: "tutor" }, badge: "1", a: "learner" });
+    });
+  });
+
+  describe("given a Dojo's tutor publishes its lesson while the learner is at the launcher", () => {
+    it("should show its new phase in the menu", async () => {
+      // Given
+      const { user, emitDojo, setDojos } = await launcherWith([B, A]);
+      await user.click(await launcherSwitcher());
+      const before = menuRows(await screen.findByRole("dialog", { name: "Dojos" }))[1]?.text;
+      setDojos([B, new Dojo({ ...A, phase: "studying" })]);
+
+      // When
+      emitDojo({ _tag: "LessonPublished", dojoId: A.id, number: LessonNumber.make(1) });
+
+      // Then
+      await waitFor(() =>
+        expect({
+          before,
+          after: menuRows(screen.getByRole("dialog", { name: "Dojos" }))[1]?.text,
+        }).toEqual({ before: "A · Planning", after: "A · Studying" }),
+      );
+    });
+  });
+
   describe("given only archived Dojos", () => {
     it("should show the switcher, so the learner can restore one", async () => {
       // Given
@@ -1102,6 +1149,12 @@ function mount(path: string, options: RenderOptions = {}) {
         InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.dojos)),
       ),
     emit: (event: unknown) => act(() => events.emit("app", event)),
+    emitDojo: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
+    // Main lists the Dojos as they are now; the page learns of it only from a pushed event.
+    setDojos: (next: ReadonlyArray<Dojo>) =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, next)),
+      ),
     setClaudeCodeLogin: (found: boolean) =>
       runtime.runSync(
         InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
@@ -1154,6 +1207,13 @@ function menuRows(menu: HTMLElement) {
         .join(" · "),
       current: row.getAttribute("aria-current") === "page",
     }));
+}
+
+// The turn the marker on the row of the Dojo with this name shows.
+function turnOf(menu: HTMLElement, name: string) {
+  return (
+    rowOf(menu, name).querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn ?? null
+  );
 }
 
 function rowOf(menu: HTMLElement, name: string) {

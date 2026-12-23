@@ -10,7 +10,10 @@ import type { Transcript, TranscriptEvent } from "../../../domain/entities/trans
 import { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
 import { useRuntime } from "../../contexts/app/runtime.context";
 
-/** Applies the Dojo's pushed events to its queries; mount it above them, so it subscribes first. */
+/**
+ * Applies the open Dojo's pushed events to its queries, and every other Dojo's to the list; mount it
+ * above them, so it subscribes first. With no Dojo open, every Dojo is another one.
+ */
 export function useDojoEvents(dojoId: DojoId | null) {
   const runtime = useRuntime();
   const queryClient = useQueryClient();
@@ -18,8 +21,7 @@ export function useDojoEvents(dojoId: DojoId | null) {
   const pushedTurns = useRef(new Map<DojoId, PushedTurn>());
   // A layout effect runs before any query below starts fetching in its own effects.
   useLayoutEffect(() => {
-    if (dojoId === null) return;
-    const key = ["transcript", dojoId, "live"];
+    const key = dojoId === null ? null : ["transcript", dojoId, "live"];
     let pending: Array<TranscriptEvent> = [];
     let frame: number | null = null;
 
@@ -36,8 +38,8 @@ export function useDojoEvents(dojoId: DojoId | null) {
     // A list read that left before a pushed turn lands after it, so every other Dojo's last pushed
     // turn goes back on each reload of the list.
     const syncTurn = () => {
-      const turn = queryClient.getQueryData<Transcript>(key)?.turn;
-      if (turn !== undefined) setListedTurn(dojoId, turn);
+      const turn = key === null ? undefined : queryClient.getQueryData<Transcript>(key)?.turn;
+      if (dojoId !== null && turn !== undefined) setListedTurn(dojoId, turn);
       for (const [id, pushed] of pushedTurns.current)
         if (id !== dojoId) setListedTurn(id, pushed.turn);
     };
@@ -47,7 +49,7 @@ export function useDojoEvents(dojoId: DojoId | null) {
       pushedTurns.current.set(id, pushed);
     };
 
-    const flush = () => {
+    const flush = (key: ReadonlyArray<string>) => {
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
       const current = queryClient.getQueryData<Transcript>(key);
@@ -70,7 +72,7 @@ export function useDojoEvents(dojoId: DojoId | null) {
             pushTurn(event.value.dojoId, { seq: event.value.seq, turn: event.value.turn });
           // Every other Dojo's tutor keeps working, and its turn, phase and name show in the
           // switcher. Only the open Dojo starts or finishes a lesson, whose mutations reload the list.
-          if (event.value.dojoId !== dojoId) {
+          if (key === null || event.value.dojoId !== dojoId) {
             if (event.value._tag === "TurnChanged") syncTurn();
             else if (movesListing(event.value))
               void queryClient.invalidateQueries({ queryKey: ["dojos"] });
@@ -105,8 +107,8 @@ export function useDojoEvents(dojoId: DojoId | null) {
           }
           pending.push(event.value);
           // Deltas come many per second, so they wait for the next frame.
-          if (event.value._tag !== "TutorTextDelta") flush();
-          else if (frame === null) frame = requestAnimationFrame(flush);
+          if (event.value._tag !== "TutorTextDelta") flush(key);
+          else if (frame === null) frame = requestAnimationFrame(() => flush(key));
         }),
       ),
     );
@@ -115,8 +117,9 @@ export function useDojoEvents(dojoId: DojoId | null) {
       if (cacheEvent.type !== "updated") return;
       const hash = cacheEvent.query.queryHash;
       // Events that came while the snapshot was in flight apply once it lands.
-      if (hash === hashOf(key) && pending.length > 0) flush();
-      if (hash === hashOf(key) || hash === hashOf(["dojos"])) syncTurn();
+      const transcript = key !== null && hash === hashOf(key);
+      if (transcript && pending.length > 0) flush(key);
+      if (transcript || hash === hashOf(["dojos"])) syncTurn();
     });
 
     return () => {

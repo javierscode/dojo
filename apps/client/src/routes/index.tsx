@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useDojos } from "../application/queries/dojo/use-dojos.query";
+import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
 import { DojoRowAction } from "../ui/components/dojo/DojoRowAction";
 import { DojoSwitcherCard } from "../ui/components/dojo/DojoSwitcherCard";
 import { NewDojoCard } from "../ui/components/dojo/NewDojoCard";
@@ -10,7 +11,9 @@ export const Route = createFileRoute("/")({
   component: LauncherPage,
 });
 
+// The switcher shows every Dojo's turn and phase, which their tutors keep moving from here too.
 function LauncherPage() {
+  useDojoEvents(null);
   return (
     <AppShell sidebar={<LauncherSidebar />}>
       <Launcher />
