@@ -1,7 +1,7 @@
 import type { DojoId, Verdict } from "@dojo/api-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { BookOpenIcon, ClockIcon, LockIcon, TargetIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
 import { useFinishLesson } from "../../../application/mutations/lesson/use-finish-lesson.mutation";
@@ -40,7 +40,8 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const reveal = lesson.finished
     ? undefined
     : (blockId: string) => revealSolution.mutate({ dojoId, number: lesson.number, blockId });
-  useQuizKeys(lesson, pick);
+  const article = useRef<HTMLElement>(null);
+  useQuizKeys(lesson, pick, article);
   const finishLesson = useFinishLesson();
   const [confirming, setConfirming] = useState(false);
   // A finish on its way already counts, so it can't be asked for twice.
@@ -50,7 +51,6 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const answerHolding = lesson.blocks.filter(holdsAnswer);
   const answered = answerHolding.filter(isAnswered).length;
   const { data: dojo } = useDojo(dojoId);
-  const article = useRef<HTMLElement>(null);
   const { feedback } = lesson;
   const verdicts = feedback === null ? [] : answerHolding.flatMap(verdictOf(feedback));
   const footerOf = (blockId: string) => {
@@ -77,10 +77,8 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
           },
         );
   const scrollTo = (blockId: string) => {
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-    article.current
-      ?.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`)
-      ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    const block = blockElement(article.current, blockId);
+    if (block !== null) scrollToBlock(block);
   };
   return (
     <article ref={article} className="mx-auto max-w-[calc(68ch+152px)] px-19 pt-4 pb-32">
@@ -182,26 +180,51 @@ function useFinishKey(askToFinish: (() => void) | undefined) {
   }, [askToFinish]);
 }
 
-// 1 to 9 pick that option of the first quiz still open, unless the learner is typing.
+// 1 to 9 pick that option of the first quiz still open, unless the learner is typing or a dialog
+// is open over the lesson. A pick can't be undone, so a quiz off screen is only scrolled into view:
+// the learner picks once they see it.
 function useQuizKeys(
   lesson: Lesson,
   pick: ((blockId: string, option: number) => void) | undefined,
+  article: RefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
     if (pick === undefined) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || !/^[1-9]$/.test(event.key)) return;
-      if (isTextField(event.target)) return;
+      if (isTextField(event.target) || inDialog(event.target)) return;
       const quiz = lesson.blocks.find((block) => block._tag === "Quiz" && block.reveal === null);
       if (quiz?._tag !== "Quiz") return;
       const option = Number(event.key) - 1;
       if (option >= quiz.options.length || quiz.picks.includes(option)) return;
       event.preventDefault();
+      const block = blockElement(article.current, quiz.id);
+      if (block !== null && !onScreen(block)) return scrollToBlock(block);
       pick(quiz.id, option);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lesson, pick]);
+  }, [lesson, pick, article]);
+}
+
+function blockElement(article: HTMLElement | null, blockId: string): Element | null {
+  return article?.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`) ?? null;
+}
+
+function scrollToBlock(block: Element) {
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  block.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+}
+
+function onScreen(block: Element): boolean {
+  const { top, bottom } = block.getBoundingClientRect();
+  return bottom >= 0 && top <= window.innerHeight;
+}
+
+function inDialog(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"]') !== null
+  );
 }
 
 function isTextField(target: EventTarget | null): boolean {

@@ -518,6 +518,60 @@ describe("LessonPage", () => {
       expect(picks()).toEqual({ w1: [0], w2: [] });
     });
 
+    it("should ignore a number key pressed in the dialog asking to finish", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { picks } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      await findQuiz(1);
+      await user.click(screen.getByRole("heading", { level: 1 }));
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await screen.findByRole("alertdialog");
+
+      // When
+      await user.keyboard("1");
+
+      // Then
+      await settle();
+      expect({ picks: picks(), asking: screen.queryByRole("alertdialog") !== null }).toEqual({
+        picks: { w1: [0], w2: [] },
+        asking: true,
+      });
+    });
+
+    it("should scroll to the open quiz when it is off screen, and pick on the next press", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { picks } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      const second = await findQuiz(1);
+      let top = window.innerHeight + 400;
+      second.getBoundingClientRect = () => DOMRect.fromRect({ y: top, width: 600, height: 300 });
+      const scrolled: Array<Element> = [];
+      second.scrollIntoView = () => {
+        scrolled.push(second);
+        top = 80;
+      };
+      await user.click(screen.getByRole("heading", { level: 1 }));
+
+      // When
+      await user.keyboard("1");
+      await settle();
+      const afterFirst = { picks: picks(), scrolled: scrolled.length };
+      await user.keyboard("1");
+
+      // Then
+      await waitFor(() => expect(quizState(second).head).toEqual("QuizGot it"));
+      expect({ afterFirst, scrolled: scrolled.length }).toEqual({
+        afterFirst: { picks: { w1: [0], w2: [] }, scrolled: 1 },
+        scrolled: 1,
+      });
+    });
+
     it("should ignore a number key held with ⌘", async () => {
       // Given
       const user = userEvent.setup();

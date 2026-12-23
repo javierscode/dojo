@@ -25,7 +25,7 @@ Tested through the `answerQuiz` and `getLesson` controllers with fakes (`in-memo
 - [ ] The lesson DTO reveals only finished quizzes. Example: `getLesson` after the right pick gives `w1` with `correctOption`, the explanations and `picks: [1, 0]`. An untouched quiz in the same lesson has neither `correctOption` nor explanations.
 - [ ] The page shows tries and wrong picks. Example: with `attempts: 2`, the head shows "2 tries left". Clicking option 2 (wrong) makes it red with "✕", disabled, and the head shows "1 try left". No explanation appears.
 - [ ] The page shows the end of the quiz. Example: then clicking option 1 (right) makes it green, shows "Why:" with its explanation and "Why not:" under option 2, and the head reads "Got it on try 2".
-- [ ] Number keys answer the next unanswered quiz. Example: with the focus on the page body, pressing "1" picks option 1 of the first quiz still open. With the focus in a text field, or with ⌘ held, "1" does nothing.
+- [ ] Number keys answer the next unanswered quiz. Example: with the focus on the page body, pressing "1" picks option 1 of the first quiz still open. With the focus in a text field or a dialog, such as the one asking to finish, or with ⌘ held, "1" does nothing. A pick can't be undone, so with that quiz off screen "1" scrolls to it, and the next press picks.
 
 ## Verification
 
