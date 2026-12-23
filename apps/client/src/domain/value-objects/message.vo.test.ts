@@ -31,10 +31,10 @@ describe("passageOf", () => {
     });
   });
 
-  describe("given a selection longer than 160 characters", () => {
-    it("should cap it at its first 160 characters, plus an ellipsis", () => {
+  describe("given a selection longer than 2000 characters", () => {
+    it("should cap it at its first 2000 characters, plus an ellipsis", () => {
       // Given
-      const selection = "abcdefghij".repeat(30);
+      const selection = "abcdefghij".repeat(201);
 
       // When
       const passage = passageOf(selection, PROSE);
@@ -42,16 +42,16 @@ describe("passageOf", () => {
       // Then
       expect(passage).toEqual({
         _tag: "Passage",
-        text: `${"abcdefghij".repeat(16)}…`,
+        text: `${"abcdefghij".repeat(200)}…`,
         source: PROSE,
       });
     });
   });
 
-  describe("given a selection of 160 characters", () => {
+  describe("given a selection of 2000 characters", () => {
     it("should keep it whole", () => {
       // Given
-      const selection = "abcdefghij".repeat(16);
+      const selection = "abcdefghij".repeat(200);
 
       // When
       const passage = passageOf(selection, PROSE);

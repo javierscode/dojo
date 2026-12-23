@@ -23,7 +23,9 @@ export function PassageToken({ passage }: PassageTokenProps) {
         <TextQuoteIcon aria-hidden="true" className="size-3 flex-none text-primary" />
         <span className="truncate">{tokenLabel(passage)}</span>
       </TooltipTrigger>
-      <TooltipContent side="top">{`${sourceLabel(passage.source)}: ${passage.text}`}</TooltipContent>
+      <TooltipContent side="top">
+        <div className="max-h-64 overflow-y-auto">{`${sourceLabel(passage.source)}: ${passage.text}`}</div>
+      </TooltipContent>
     </Tooltip>
   );
 }

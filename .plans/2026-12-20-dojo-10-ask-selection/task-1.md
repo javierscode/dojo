@@ -13,7 +13,7 @@ Tested through `message.vo.test.ts`, the `sendMessage` controller with fakes (th
 - [ ] The button inserts a token at the cursor. Example: with the composer holding "¿Por qué |?" (cursor at `|`), clicking "Ask about this" gives "¿Por qué [token]|?", with the cursor after the token.
 - [ ] Each ⌘L adds a token. Example: selecting one passage and pressing ⌘L, then another and pressing ⌘L, leaves two tokens in the order they were added.
 - [ ] The token shows the start of its passage. Example: the passage "Por eso push pide &mut self: mientras exista…" shows as "Por eso push pide &mut self:…" (28 characters and "…").
-- [ ] Long selections are capped. Example: a 300-character selection gives a passage of its first 160 characters plus "…".
+- [ ] Long selections are capped. Example: a 2010-character selection gives a passage of its first 2000 characters plus "…".
 - [ ] Hovering a token shows the whole passage and its source. Example: a token from quiz `w1`, the lesson's first panel, has the tooltip "Lesson 4, quiz 01: let primero = &v[0];". A token from prose has "Lesson 4, text: …".
 - [ ] Backspace removes a token. Example: with the cursor right after a token, Backspace removes the token and nothing else.
 - [ ] The passage stays tinted until sent. Example: after inserting a token, the selected text in the lesson is a range of the `passage-pending` CSS highlight, which leaves the lesson's DOM as React rendered it. After sending, the highlight has none.

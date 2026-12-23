@@ -17,7 +17,7 @@ This is the tenth of eleven stacked plans. Its branch starts from plan 09's (`do
 
 - A message in the domain is `ReadonlyArray<TextSegment | PassageSegment>`, with `TextSegment = { _tag: "Text"; text }` and `PassageSegment = { _tag: "Passage"; text; source: PassageSource }`.
 - `PassageSource` is `{ _tag: "LessonBlock"; lesson; blockId; label }` or `{ _tag: "View"; view: "mission" } | { _tag: "View"; view: "reference"; slug; title }`. `label` is what the lesson shows for the block: "text" for prose, or the block's type and panel number, as in "quiz 01".
-- A passage is the selection's text with whitespace collapsed, capped at 160 characters, plus "…" past the cap.
+- A passage is the selection's text with whitespace collapsed, capped at 2000 characters, plus "…" past the cap. The cap applies to what the tutor receives, so it only stops a runaway selection; the tooltip scrolls to show it whole.
 - A token shows the passage's first 28 characters, plus "…" past them.
 - The session receives one text with each passage inline:
   - from a lesson, `<passage lesson="4" block="w1">let b = a; mueve el String</passage>`, with `block="prose"` for prose;

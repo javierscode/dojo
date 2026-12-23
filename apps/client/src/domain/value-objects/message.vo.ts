@@ -1,7 +1,7 @@
 import { LessonNumber, ReferenceSlug } from "@dojo/api-schema";
 import * as Schema from "effect/Schema";
 
-const PASSAGE_CAP = 160;
+const PASSAGE_CAP = 2000;
 
 const TOKEN_LENGTH = 28;
 
@@ -41,7 +41,7 @@ export const Message = Schema.Array(MessageSegment);
 export type Message = typeof Message.Type;
 
 /**
- * The passage a selection gives: its text with whitespace collapsed, capped at 160 characters,
+ * The passage a selection gives: its text with whitespace collapsed, capped at 2000 characters,
  * or null when nothing in it shows.
  */
 export function passageOf(selection: string, source: PassageSource): PassageSegment | null {
