@@ -28,7 +28,7 @@ test.describe('Finishing a lesson', () => {
 
       // Then
       await expect(main.getByText('Your tutor is reviewing your answers')).toBeVisible()
-      // Quitting while the tutor works asks the learner first, which would hold up the close.
+      // With DOJO_HIDDEN=0, quitting while the tutor works asks first, which would hold up the close.
       const chat = window.getByRole('complementary', { name: 'Chat' })
       const log = chat.getByRole('log', { name: 'Conversation' })
       await expect(log.getByText('Noted.')).toBeVisible()
@@ -79,7 +79,7 @@ test.describe('Finishing a lesson', () => {
       ).toBeVisible()
       const log = chat.getByRole('log', { name: 'Conversation' })
       const proposal = log.getByText(FAKE_NEXT_PROPOSAL, { exact: true })
-      // Quitting while the tutor works asks the learner first, which would hold up the close.
+      // With DOJO_HIDDEN=0, quitting while the tutor works asks first, which would hold up the close.
       await expect(proposal).toBeVisible()
       // Lesson 1's session, summing up included, folds into the row above the next one's.
       await expect(

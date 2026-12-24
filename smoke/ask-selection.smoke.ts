@@ -83,8 +83,8 @@ function paragraph(window: Page) {
   return window.getByRole('main').locator('p', { hasText: 'A starter is ready when its yeast' })
 }
 
-// Hovers the composer's only token until its tooltip shows `text`. The window is a real one, so the
-// OS cursor can send it a pointerleave that closes the tooltip; hovering again reopens it.
+// Hovers the composer's only token until its tooltip shows `text`. With DOJO_HIDDEN=0 the OS cursor
+// can send the window a pointerleave that closes the tooltip; hovering again reopens it.
 async function expectTokenTooltip(window: Page, text: string) {
   const token = window
     .getByRole('complementary', { name: 'Chat' })
