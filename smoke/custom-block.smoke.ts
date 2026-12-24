@@ -164,8 +164,7 @@ const openExternalCalls = (electronApp: ElectronApplication): Promise<Array<stri
     () => (globalThis as unknown as { openExternalCalls: Array<string> }).openExternalCalls,
   )
 
-// Reads what it starts with as its script runs, as the prototype's blocks do, and records an answer
-// and a state on a click.
+// Reads what it starts with as its script runs, and records an answer and a state on a click.
 const RESTORING_BLOCK = [
   '',
   '```custom id=order answer',

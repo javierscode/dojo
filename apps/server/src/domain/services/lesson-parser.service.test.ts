@@ -14,7 +14,7 @@ import { BlockId } from '@/domain/value-objects/block-id.vo'
 
 import { parse, parseDraft } from './lesson-parser.service'
 
-// docs/SPEC.md's example, one array item per line, so line N is LINES[N - 1].
+// One array item per line, so line N is LINES[N - 1].
 const LINES = [
   '---',
   'title: Ownership and borrowing',
