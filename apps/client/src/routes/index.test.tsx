@@ -763,11 +763,11 @@ describe('LauncherPage', () => {
       expect({
         path: router.state.location.pathname,
         chat: screen.queryByRole('complementary') !== null,
-        switcher: switcherTexts('R', 'Rust', 'Planning, tutor is working'),
+        switcher: switcherTexts('R', 'Rust'),
       }).toEqual({
         path: `/dojos/${created?.id}/`,
         chat: false,
-        switcher: ['R', 'Rust', 'Planning, tutor is working'],
+        switcher: ['R', 'Rust'],
       })
     })
 
@@ -881,8 +881,8 @@ describe('LauncherPage', () => {
       // Then
       expect({
         path: router.state.location.pathname,
-        switcher: switcherTexts('B', 'Planning, your turn'),
-      }).toEqual({ path: `/dojos/${B.id}/`, switcher: ['B', 'Planning, your turn'] })
+        switcher: switcherTexts('B'),
+      }).toEqual({ path: `/dojos/${B.id}/`, switcher: ['B'] })
     })
 
     it('should open on the newest active one, passing over an archived one', async () => {
@@ -898,8 +898,8 @@ describe('LauncherPage', () => {
       // Then
       expect({
         path: router.state.location.pathname,
-        switcher: switcherTexts('A', 'Planning, your turn'),
-      }).toEqual({ path: `/dojos/${A.id}/`, switcher: ['A', 'Planning, your turn'] })
+        switcher: switcherTexts('A'),
+      }).toEqual({ path: `/dojos/${A.id}/`, switcher: ['A'] })
     })
 
     it('should show the launcher at / after that', async () => {

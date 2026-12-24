@@ -57,7 +57,7 @@ describe('DojoSwitcher', () => {
       expect((await tooltip()).textContent).toBe('Switch Dojo')
     })
 
-    it('should open a menu of the Dojos, their phases and turns, then the actions', async () => {
+    it('should open a menu of the Dojos, the other ones with their phase and turn, then the actions', async () => {
       // Given
       const { user } = renderAt(RUST, [rust(), go()])
 
@@ -67,7 +67,7 @@ describe('DojoSwitcher', () => {
       // Then
       expect(menuState(await menu())).toEqual({
         dojos: [
-          { text: 'Rust · Studying', turn: 'tutor', current: true },
+          { text: 'Rust', turn: null, current: true },
           { text: 'Go · Planning', turn: 'learner', current: false },
         ],
         archived: { text: 'Archived 0', expanded: false },
@@ -153,6 +153,23 @@ describe('DojoSwitcher', () => {
         badge: '1',
         tooltip: '1 other Dojo is waiting for you',
       })
+    })
+  })
+
+  describe('given the badge clicked', () => {
+    it('should open the menu, as the switcher under it does', async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()])
+      await switcher('Rust')
+
+      // When
+      await user.click(badge())
+
+      // Then
+      expect(menuState(await menu()).dojos.map((dojo) => dojo.text)).toEqual([
+        'Rust',
+        'Go · Planning',
+      ])
     })
   })
 
@@ -349,6 +366,80 @@ describe('DojoSwitcher', () => {
   })
 })
 
+describe('ChatToggle', () => {
+  describe("given the chat hidden on the tutor's turn", () => {
+    it('should say it is their turn once the tutor ends it, until the chat shows again', async () => {
+      // Given
+      const { user, emit } = renderAt(RUST, [rust('tutor')])
+      await user.click(await screen.findByRole('button', { name: 'Hide chat' }))
+      const working = showChatName()
+
+      // When
+      emit({ _tag: 'TurnChanged', dojoId: RUST, seq: Seq.make(3), turn: 'learner' })
+
+      // Then
+      await user.click(await screen.findByRole('button', { name: 'Your turn. Show chat' }))
+      await user.click(screen.getByRole('button', { name: 'Hide chat' }))
+      expect({ working, hiddenAgain: showChatName() }).toEqual({
+        working: 'Show chat',
+        hiddenAgain: 'Show chat',
+      })
+    })
+  })
+
+  describe("given the chat hidden on the learner's turn", () => {
+    it('should not say whose turn it is, which they already know', async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust('learner')])
+
+      // When
+      await user.click(await screen.findByRole('button', { name: 'Hide chat' }))
+
+      // Then
+      expect(showChatName()).toEqual('Show chat')
+    })
+  })
+
+  describe('given Settings open over the hidden chat as the tutor ends its turn', () => {
+    it('should say it is their turn once Settings closes', async () => {
+      // Given
+      const { user, emit } = renderAt(RUST, [rust('tutor')])
+      await user.click(await screen.findByRole('button', { name: 'Hide chat' }))
+      await user.click(await switcher('Rust'))
+      await user.click(within(await menu()).getByRole('button', { name: /Settings/ }))
+      await screen.findByRole('region', { name: 'Claude' })
+      emit({ _tag: 'TurnChanged', dojoId: RUST, seq: Seq.make(3), turn: 'learner' })
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Close' }))
+
+      // Then
+      await waitFor(() => expect(showChatName()).toEqual('Your turn. Show chat'))
+    })
+  })
+
+  describe('given the interview in the centre, the chat hidden from another Dojo', () => {
+    it('should not say it is their turn on another view, after they saw the tutor end it', async () => {
+      // Given
+      const { user, emit, router } = renderAt(RUST, [
+        rust(),
+        new Dojo({ ...go('tutor'), missionSaved: false }),
+      ])
+      await user.click(await screen.findByRole('button', { name: 'Hide chat' }))
+      await act(() => router.navigate({ to: '/dojos/$dojoId/', params: { dojoId: GO } }))
+      await screen.findByText('Tutor is working')
+      emit({ _tag: 'TurnChanged', dojoId: GO, seq: Seq.make(3), turn: 'learner' })
+      await screen.findByText('Your turn')
+
+      // When
+      await act(() => router.navigate({ to: '/dojos/$dojoId/mission/', params: { dojoId: GO } }))
+
+      // Then
+      await waitFor(() => expect(showChatName()).toEqual('Show chat'))
+    })
+  })
+})
+
 describe('DojoArchive', () => {
   describe("given a Dojo's row hovered in the menu", () => {
     it('should show Archive in place of its phase', async () => {
@@ -387,7 +478,7 @@ describe('DojoArchive', () => {
         toast: textParts(shown),
       }).toEqual({
         menu: {
-          dojos: [{ text: 'Rust · Studying', turn: 'tutor', current: true }],
+          dojos: [{ text: 'Rust', turn: null, current: true }],
           archived: { text: 'Archived 1', expanded: false },
           actions: ['New Dojo ⌘N', 'Settings ⌘,'],
         },
@@ -442,7 +533,7 @@ describe('DojoArchive', () => {
       await user.click(await switcher('Rust'))
       await waitFor(async () =>
         expect(menuState(await menu()).dojos.map((dojo) => dojo.text)).toEqual([
-          'Rust · Studying',
+          'Rust',
           'Go · Planning',
         ]),
       )
@@ -466,7 +557,7 @@ describe('DojoArchive', () => {
         expect({
           toast: toast(),
           dojos: menuState(await menu()).dojos.map((dojo) => dojo.text),
-        }).toEqual({ toast: null, dojos: ['Rust · Studying', 'Go · Planning'] }),
+        }).toEqual({ toast: null, dojos: ['Rust', 'Go · Planning'] }),
       )
     })
   })
@@ -672,7 +763,7 @@ describe('DojoArchive', () => {
         ),
         archived: dojosInMain().map((dojo) => [dojo.name, dojo.archived]),
       }).toEqual({
-        dojos: ['Rust · Studying'],
+        dojos: ['Rust'],
         archived: [
           ['Rust', false],
           ['Go', true],
@@ -699,7 +790,7 @@ describe('DojoArchive', () => {
           hovered: { text: 'Go', actions: ['Restore'] },
           menu: {
             dojos: [
-              { text: 'Rust · Studying', turn: 'tutor', current: true },
+              { text: 'Rust', turn: null, current: true },
               { text: 'Go · Planning', turn: 'learner', current: false },
             ],
             archived: { text: 'Archived 0', expanded: true },
@@ -848,6 +939,11 @@ async function focusedComposer() {
 
 function menu() {
   return screen.findByRole('dialog', { name: 'Dojos' })
+}
+
+// Its tooltip and its name are one text, which is all a screen reader gets of its dot.
+function showChatName() {
+  return screen.queryByRole('button', { name: /Show chat$/ })?.getAttribute('aria-label') ?? null
 }
 
 function badge() {

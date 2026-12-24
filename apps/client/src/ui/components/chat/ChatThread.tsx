@@ -12,7 +12,6 @@ import { FailureNotice } from './FailureNotice'
 import { FoldRow } from './FoldRow'
 import { MessageSegments } from './MessageSegments'
 import { QueuedMessage } from './QueuedMessage'
-import { TurnIndicator } from './TurnIndicator'
 
 /** A closed session's thread is read-only: it leaves out every action. */
 export type ChatThreadProps = {
@@ -35,8 +34,8 @@ export type ChatThreadProps = {
  * bubbles, the tutor's as Markdown, its tools as quiet lines, what happened in the Dojo as a line
  * between rules, and its failed turns as notices; only the last one, on the learner's turn, offers
  * "Try again", or "Reconnect" for an auth failure until the learner reconnected. A turn cut by
- * quitting Dojo says so in a quiet line. Messages waiting for the tutor's turn to end follow it,
- * below the spinner; only the learner's can be deleted.
+ * quitting Dojo says so in a quiet line. Messages waiting for the tutor's turn to end follow it;
+ * only the learner's can be deleted. Whose turn it is stays out, for the chat's header to say.
  */
 export function ChatThread({
   transcript,
@@ -115,7 +114,6 @@ export function ChatThread({
           ),
         )}
       </div>
-      <TurnIndicator turn={transcript.turn} />
       {transcript.queued.length > 0 ? (
         <ol aria-label='Queued messages' className='flex flex-col gap-3'>
           {transcript.queued.map((message) => (

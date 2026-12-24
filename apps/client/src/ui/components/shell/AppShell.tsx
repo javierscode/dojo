@@ -18,9 +18,18 @@ export type AppShellProps = {
   chat?: ReactNode
   /** What the chat's bar shows on its left, beside its toggle. */
   chatHeader?: ReactNode
+  /** Marks the button that shows the chat: the tutor ended its turn while it was hidden. */
+  chatUnseen?: boolean
 }
 
-export function AppShell({ sidebar, title, children, chat, chatHeader }: AppShellProps) {
+export function AppShell({
+  sidebar,
+  title,
+  children,
+  chat,
+  chatHeader,
+  chatUnseen = false,
+}: AppShellProps) {
   const sidebarShown = useLayout((layout) => layout.sidebar === 'shown')
   const chatShown = useLayout((layout) => layout.chat === 'shown')
   const settingsMode = useSettingsPanel((panel) => (panel.status === 'open' ? panel.mode : null))
@@ -72,7 +81,8 @@ export function AppShell({ sidebar, title, children, chat, chatHeader }: AppShel
           </div>
           {hasChat && !chatShown && !settingsOpen ? (
             <SideToggle
-              label='Show chat'
+              label={chatUnseen ? 'Your turn. Show chat' : 'Show chat'}
+              marked={chatUnseen}
               shortcut='⌥⌘B'
               icon={<PanelRightIcon />}
               onClick={() => setLayout(toggleChat)}
@@ -119,10 +129,11 @@ type SideToggleProps = {
   label: string
   shortcut: string
   icon: ReactNode
+  marked?: boolean
   onClick: () => void
 }
 
-function SideToggle({ label, shortcut, icon, onClick }: SideToggleProps) {
+function SideToggle({ label, shortcut, icon, marked = false, onClick }: SideToggleProps) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -132,11 +143,17 @@ function SideToggle({ label, shortcut, icon, onClick }: SideToggleProps) {
             size='icon-sm'
             aria-label={label}
             onClick={onClick}
-            className='text-muted-foreground [-webkit-app-region:no-drag]'
+            className='relative text-muted-foreground [-webkit-app-region:no-drag]'
           />
         }
       >
         {icon}
+        {marked ? (
+          <span
+            aria-hidden='true'
+            className='absolute top-0.5 right-0.5 size-2 rounded-full bg-primary ring-2 ring-background'
+          />
+        ) : null}
       </TooltipTrigger>
       <TooltipContent side='bottom'>
         {label}

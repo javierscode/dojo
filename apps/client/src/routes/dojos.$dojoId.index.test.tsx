@@ -83,11 +83,13 @@ describe('InterviewPage', () => {
       expect({
         chat: screen.queryByRole('complementary') !== null,
         placeholder: screen.queryByText('Answer your tutor…') !== null,
-        switcher: switcherTexts('R', 'Rust para firmware', 'Planning, tutor is working'),
+        switcher: switcherTexts('R', 'Rust para firmware'),
+        status: pageState().status,
       }).toEqual({
         chat: false,
         placeholder: true,
-        switcher: ['R', 'Rust para firmware', 'Planning, tutor is working'],
+        switcher: ['R', 'Rust para firmware'],
+        status: 'Tutor is working',
       })
     })
   })
@@ -106,11 +108,7 @@ describe('InterviewPage', () => {
       await screen.findByRole('textbox', { name: 'Message your tutor' })
 
       // Then
-      expect(switcherTexts('P', 'pan de masa madre', 'Planning, your turn')).toEqual([
-        'P',
-        'pan de masa madre',
-        'Planning, your turn',
-      ])
+      expect(pageState().status).toEqual('Your turn')
     })
   })
 
@@ -138,8 +136,6 @@ describe('InterviewPage', () => {
       expect(pageState()).toEqual({
         thread: ['Hola, ¿para qué?'],
         status: 'Your turn',
-        switcher: ['Planning, your turn'],
-        spinner: false,
       })
     })
   })
@@ -298,8 +294,6 @@ describe('InterviewPage', () => {
       }).toEqual({
         thread: [],
         status: 'Your turn',
-        switcher: ['Planning, your turn'],
-        spinner: false,
         send: false,
       })
     })
@@ -484,8 +478,6 @@ describe('InterviewPage', () => {
       }).toEqual({
         thread: ['Hola, ¿para qué?', 'Para un ESP32'],
         status: 'Tutor is working',
-        switcher: ['Planning, tutor is working'],
-        spinner: true,
         stop: true,
       })
     })
@@ -1940,7 +1932,7 @@ describe('OverviewPage', () => {
       )
     })
 
-    it("should list it in the sidebar as being agreed, with the learner's turn", async () => {
+    it('should list it in the sidebar as being agreed', async () => {
       // Given
       renderAt(`/dojos/${RUST}/`, {
         dojos: [PLANNING],
@@ -1955,7 +1947,7 @@ describe('OverviewPage', () => {
       // Then
       await waitFor(() =>
         expect(lessonItems()).toEqual([
-          { text: '1Being agreed', turn: 'learner', href: `/dojos/${RUST}/lessons/1/` },
+          { text: '1Being agreed', href: `/dojos/${RUST}/lessons/1/` },
         ]),
       )
     })
@@ -2010,9 +2002,7 @@ describe('OverviewPage', () => {
       // Then
       expect(overviewState().tiles['Lesson 1']).toEqual('OwnershipPredict moves15 min')
       await waitFor(() =>
-        expect(lessonItems()).toEqual([
-          { text: '1Ownership', turn: null, href: `/dojos/${RUST}/lessons/1/` },
-        ]),
+        expect(lessonItems()).toEqual([{ text: '1Ownership', href: `/dojos/${RUST}/lessons/1/` }]),
       )
     })
   })
@@ -2033,9 +2023,7 @@ describe('OverviewPage', () => {
 
       // Then
       await screen.findByRole('region', { name: 'Lesson 1, proposed' })
-      expect(lessonItems()).toEqual([
-        { text: '1Being agreed', turn: 'learner', href: `/dojos/${RUST}/lessons/1/` },
-      ])
+      expect(lessonItems()).toEqual([{ text: '1Being agreed', href: `/dojos/${RUST}/lessons/1/` }])
     })
   })
 
@@ -2314,14 +2302,13 @@ function sidebarState() {
   }
 }
 
-// Each lesson in the sidebar: its text, the turn its marker shows, and where it leads.
+// Each lesson in the sidebar: its text and where it leads.
 function lessonItems() {
   const list = within(screen.getByRole('navigation')).getByRole('list', { name: 'Lessons' })
   return within(list)
     .getAllByRole('listitem')
     .map((item) => ({
       text: item.textContent,
-      turn: item.querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn ?? null,
       href: item.querySelector('a')?.getAttribute('href') ?? null,
     }))
 }
@@ -2481,14 +2468,13 @@ async function focusedComposer() {
 }
 
 function pageState() {
-  const main = screen.getByRole('main')
   return {
     thread: threadTexts(),
-    status: ['Your turn', 'Tutor is working'].find(
-      (text) => within(main).queryByText(text) !== null,
-    ),
-    switcher: switcherTexts('Planning, your turn', 'Planning, tutor is working'),
-    spinner: screen.queryByRole('progressbar', { name: 'Tutor is working' }) !== null,
+    // Every place on the screen that says whose turn it is, so one named twice shows here.
+    status: screen
+      .queryAllByText(/^(your turn|tutor is working)$/i)
+      .map((element) => element.textContent)
+      .join(', '),
   }
 }
 

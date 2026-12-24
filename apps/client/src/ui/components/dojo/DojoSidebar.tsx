@@ -1,16 +1,14 @@
-import type { DojoId, Turn } from '@dojo/api-schema'
+import type { DojoId } from '@dojo/api-schema'
 import { cn } from '@dojo/ui/lib/utils'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 
 import { useDraft } from '@/application/queries/lesson/use-draft.query'
-import { useTranscript } from '@/application/queries/session/use-transcript.query'
 import type { Dojo } from '@/domain/entities/dojo.entity'
 import type { LessonSummary } from '@/domain/entities/lesson-summary.entity'
 
 import { DojoRowAction } from './DojoRowAction'
-import { DojoSwitcherCard } from './DojoSwitcherCard'
-import { TurnMarker } from './TurnMarker'
+import { DojoSwitcher } from './DojoSwitcher'
 
 /** Which of the Dojo's files exist, so their views can open; records and references are counted. */
 export type DojoViews = {
@@ -26,17 +24,20 @@ export type DojoSidebarProps = {
   lessons: ReadonlyArray<LessonSummary>
 }
 
-/** The open Dojo, its views, dimmed until their file exists, and its lessons. */
+/**
+ * The open Dojo as the title, then its views, dimmed until their file exists, and its lessons, with
+ * the one the session is about in full strength among quieter rows.
+ */
 export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
   const lessonsId = useId()
-  const turn = useTranscript(dojo.id).data?.turn ?? dojo.turn
+  const newest = Math.max(0, ...lessons.map((lesson) => lesson.number))
   return (
     <>
-      <DojoSwitcherCard
+      <DojoSwitcher
         dojo={dojo}
         rowAction={(row) => <DojoRowAction dojo={row} current={dojo.id} />}
       />
-      <div className='space-y-5 px-3 pb-3'>
+      <div className='space-y-6 p-3'>
         <ul aria-label='This Dojo' className='space-y-0.5'>
           <ViewLink to='/dojos/$dojoId/' dojoId={dojo.id} ready label='Overview' />
           <ViewLink
@@ -67,10 +68,7 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
           />
         </ul>
         <div>
-          <div
-            id={lessonsId}
-            className='flex h-7 items-center px-2 text-xs font-medium text-muted-foreground'
-          >
+          <div id={lessonsId} className='flex h-8 items-center px-2 text-[13px] font-semibold'>
             Lessons
           </div>
           <ul aria-labelledby={lessonsId} className='space-y-0.5'>
@@ -78,7 +76,13 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
               <li className='px-2 py-1 text-[13px] text-muted-foreground'>None yet</li>
             ) : (
               lessons.map((lesson) => (
-                <LessonItem key={lesson.number} dojoId={dojo.id} lesson={lesson} turn={turn} />
+                <LessonItem
+                  key={lesson.number}
+                  dojoId={dojo.id}
+                  lesson={lesson}
+                  // A ready Dojo has finished its newest lesson and not started the next.
+                  current={lesson.number === newest && dojo.phase !== 'ready'}
+                />
               ))
             )}
           </ul>
@@ -88,32 +92,28 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
   )
 }
 
-type LessonItemProps = { dojoId: DojoId; lesson: LessonSummary; turn: Turn }
+type LessonItemProps = { dojoId: DojoId; lesson: LessonSummary; current: boolean }
 
-// A lesson the tutor is writing shows its draft's title. The turn is already the tutor's while
-// it writes, and a draft written but never published must not keep the marker spinning.
-function LessonItem({ dojoId, lesson, turn }: LessonItemProps) {
+// A lesson the tutor is writing shows its draft's title.
+function LessonItem({ dojoId, lesson, current }: LessonItemProps) {
   const { data: draft } = useDraft(dojoId, lesson.number)
-  const drafting = lesson.status === 'proposed' && draft != null
+  const title =
+    lesson.status === 'published'
+      ? lesson.title
+      : lesson.status === 'proposed' && draft != null
+        ? draft.title
+        : 'Being agreed'
   return (
     <li>
       <Link
         to='/dojos/$dojoId/lessons/$number/'
         params={{ dojoId, number: String(lesson.number) }}
-        className={cn(ITEM, 'hover:bg-sidebar-accent/60')}
-        activeProps={{ className: 'bg-sidebar-accent font-medium' }}
+        className={ITEM}
+        activeProps={{ className: ACTIVE }}
+        inactiveProps={{ className: current ? CURRENT : QUIET }}
       >
-        <span className='w-4 text-muted-foreground tabular-nums'>{lesson.number}</span>
-        {lesson.status === 'published' ? (
-          <span className='truncate'>{lesson.title}</span>
-        ) : (
-          <>
-            <span className='truncate'>{drafting ? draft.title : 'Being agreed'}</span>
-            <span className='ml-auto flex items-center'>
-              <TurnMarker turn={turn} />
-            </span>
-          </>
-        )}
+        <span className='w-4 flex-none text-muted-foreground tabular-nums'>{lesson.number}</span>
+        <span className='truncate'>{title}</span>
       </Link>
     </li>
   )
@@ -133,6 +133,9 @@ type ViewLinkProps = {
 }
 
 const ITEM = 'flex h-8 w-full items-center gap-2 rounded-md px-2 text-[13px]'
+const ACTIVE = 'bg-sidebar-accent font-medium'
+const CURRENT = 'font-medium hover:bg-sidebar-accent/60'
+const QUIET = 'text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground'
 
 function ViewLink({ to, dojoId, ready, label, count }: ViewLinkProps) {
   const content =
@@ -151,14 +154,15 @@ function ViewLink({ to, dojoId, ready, label, count }: ViewLinkProps) {
           to={to}
           params={{ dojoId }}
           activeOptions={{ exact: true }}
-          className={cn(ITEM, 'hover:bg-sidebar-accent/60')}
-          activeProps={{ className: 'bg-sidebar-accent font-medium' }}
+          className={ITEM}
+          activeProps={{ className: ACTIVE }}
+          inactiveProps={{ className: QUIET }}
         >
           {content}
         </Link>
       ) : (
         // A link with no target yet: still named and listed, but not focusable or followed.
-        <a role='link' aria-disabled='true' className={cn(ITEM, 'text-muted-foreground/60')}>
+        <a role='link' aria-disabled='true' className={cn(ITEM, 'text-sidebar-foreground/35')}>
           {content}
         </a>
       )}

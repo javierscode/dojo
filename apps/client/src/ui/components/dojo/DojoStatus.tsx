@@ -5,11 +5,11 @@ import { TurnMarker } from './TurnMarker'
 
 export type DojoStatusProps = { phase: Phase; turn: Turn }
 
-/** The phase as a chip, then whose turn it is. */
+/** The phase, then whose turn it is, on one line. */
 export function DojoStatus({ phase, turn }: DojoStatusProps) {
   return (
-    <span className='inline-flex items-center gap-2 text-xs'>
-      <span className='rounded-full border px-2 py-0.5 font-medium'>{PHASE_NAMES[phase]}</span>
+    <span className='inline-flex flex-none items-center gap-2.5 text-[13px]'>
+      <span className='text-muted-foreground'>{PHASE_NAMES[phase]}</span>
       <span
         className={cn(
           'inline-flex items-center gap-1.5',
