@@ -69,6 +69,9 @@ export function useDojoEvents(dojoId: DojoId | null) {
         events.subscribe('dojo', (payload) => {
           const event = decodeDojoEvent(payload)
           if (Option.isNone(event)) return
+          // It may have started on an updated Claude CLI, where the same id names a newer model.
+          if (event.value._tag === 'SessionStarted')
+            void queryClient.invalidateQueries({ queryKey: ['models'] })
           if (event.value._tag === 'TurnChanged')
             pushTurn(event.value.dojoId, { seq: event.value.seq, turn: event.value.turn })
           // Every other Dojo's tutor keeps working, and its turn, phase and name show in the

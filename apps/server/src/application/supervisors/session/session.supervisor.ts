@@ -184,7 +184,8 @@ interface Live {
   readonly queue: ReadonlyArray<{ readonly id: QueuedMessageId; readonly message: ChatMessage }>
   // None once the session failed or ended, until a send or a retry opens it again.
   readonly open: Option.Option<Opened>
-  // The connection changed while the tutor worked: the session closes once its turn ends.
+  // The connection changed while the tutor worked, or the learner chose a model on a session whose
+  // provider was updated since: the session closes once its turn ends.
   readonly outdated: boolean
   // Some while the open session resumes one the provider has not confirmed yet: the seq it
   // reopened at, and what it was sent since, which a fresh session gets if the resume fails.
@@ -512,12 +513,13 @@ export const layer = Layer.effect(
         return false
       }
       const { outdated, queue } = yield* liveOf(id)
-      if (!outdated) {
+      if (!outdated && (queue.length === 0 || !(yield* opened.session.outdated))) {
         yield* beginTurn(id, NO_TURN)
         return true
       }
-      // What the learner queued goes at once, on a session with the new connection. If it cannot
-      // go, the turn fails as a lost connection, and Try again sends the queue it still holds.
+      // What the learner queued goes at once, on a session with the connection and the provider in
+      // use now. If it cannot go, the turn fails as a lost connection, and Try again sends the
+      // queue it still holds.
       if (queue.length === 0) yield* closeOpened(id, opened)
       else
         yield* Effect.gen(function* () {
@@ -525,7 +527,7 @@ export const layer = Layer.effect(
           yield* beginTurn(id, { lead, learner: Option.none() })
         }).pipe(
           Effect.catchCause((cause) =>
-            failTurn(id, 'connection', cause, 'Moving the queue to the new connection failed'),
+            failTurn(id, 'connection', cause, 'Moving the queue to a new session failed'),
           ),
         )
       return false
@@ -843,9 +845,9 @@ export const layer = Layer.effect(
           }))
           return { _tag: 'Queued', id: queuedId } satisfies SendOutcome
         }
-        const lead = Option.isNone(live.open)
-          ? yield* reopenLocked(id, yield* storedNativeId(id))
-          : []
+        // An outdated session may answer with an older model than the one the learner sees chosen.
+        const usable = Option.isSome(live.open) && !(yield* live.open.value.session.outdated)
+        const lead = usable ? [] : yield* reopenLocked(id, yield* storedNativeId(id))
         const seq = yield* beginTurn(id, { lead, learner: Option.some(message) })
         return { _tag: 'Sent', seq } satisfies SendOutcome
       }).pipe(Semaphore.withPermit(lock))
@@ -883,11 +885,28 @@ export const layer = Layer.effect(
       )
     })
 
+    // Under the lock, so a choice stored while a session opens still reaches it. An outdated session
+    // may not know the model, and the next one starts with the stored choice anyway.
+    const setModelAndEffort = Effect.fn('SessionSupervisor.setModelAndEffort')(function* (
+      id: DojoId,
+      model: ModelId,
+      effort: Option.Option<Effort>,
+    ) {
+      const live = (yield* Ref.get(lives)).get(id)
+      if (live === undefined) return
+      yield* Effect.gen(function* () {
+        const { open } = yield* liveOf(id)
+        if (Option.isNone(open)) return
+        const { session } = open.value
+        if (yield* session.outdated) return yield* replaceOpened(id)
+        yield* session.setModel(model)
+        yield* session.setEffort(effort)
+      }).pipe(Semaphore.withPermit(live.lock))
+    })
+
     // Callers hold the Dojo's lock. A session on the learner's turn closes now; one whose tutor
     // works closes once its turn ends, so the turn is not cut.
-    const moveToNewConnection = Effect.fn('SessionSupervisor.moveToNewConnection')(function* (
-      id: DojoId,
-    ) {
+    const replaceOpened = Effect.fn('SessionSupervisor.replaceOpened')(function* (id: DojoId) {
       const { open, turn } = yield* liveOf(id)
       if (Option.isNone(open)) return
       if (turn === 'tutor') yield* updateLive(id, (live) => ({ ...live, outdated: true }))
@@ -898,7 +917,7 @@ export const layer = Layer.effect(
       Effect.forEach(
         current,
         ([id, live]) =>
-          moveToNewConnection(id).pipe(
+          replaceOpened(id).pipe(
             Semaphore.withPermit(live.lock),
             Effect.catchCause((cause) =>
               Effect.logError('Moving a session to the new connection failed', cause),
@@ -1025,17 +1044,7 @@ export const layer = Layer.effect(
             Option.map((draft) => parseDraft(draft.content, { complete: draft.written }).blocks),
           ),
         ),
-      setModelAndEffort: (id, model, effort) =>
-        Effect.flatMap(Ref.get(lives), (current) =>
-          Option.match(
-            Option.flatMap(Option.fromUndefinedOr(current.get(id)), (live) => live.open),
-            {
-              onNone: () => Effect.void,
-              onSome: ({ session }) =>
-                session.setModel(model).pipe(Effect.andThen(session.setEffort(effort))),
-            },
-          ),
-        ),
+      setModelAndEffort,
     })
   }),
 )

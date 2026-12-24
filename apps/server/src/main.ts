@@ -12,7 +12,11 @@ import { createElectronIpcRegistry } from './infrastructure/electron/electron-ip
 import { createMainWindow } from './infrastructure/electron/main-window'
 import { quitPrompt } from './infrastructure/electron/quit-prompt'
 import { resolveUserDataPath } from './infrastructure/electron/user-data-path'
-import { resolveClaudeExecutable } from './infrastructure/repositories/provider/claude-executable'
+import {
+  claudeFolders,
+  findClaudeExecutable,
+  shippedClaudeExecutable,
+} from './infrastructure/repositories/provider/claude-executable'
 import { registerAppRoutes } from './infrastructure/routes/app.routes'
 import { registerConnectionRoutes } from './infrastructure/routes/connection.routes'
 import { registerDojoRoutes } from './infrastructure/routes/dojo.routes'
@@ -38,10 +42,13 @@ protocol.registerSchemesAsPrivileged([DOJO_BLOCK_SCHEME])
 const runtime = ManagedRuntime.make(
   appLayer({
     userData: app.getPath('userData'),
-    claudeExecutable: resolveClaudeExecutable({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      arch: process.arch,
+    claudeExecutable: findClaudeExecutable({
+      folders: claudeFolders(process.env),
+      shipped: shippedClaudeExecutable({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        arch: process.arch,
+      }),
     }),
     // The fake answers without Claude, for smoke tests; a packaged app never reads it.
     fakeProvider: !app.isPackaged && process.env['DOJO_FAKE_PROVIDER'] === '1',

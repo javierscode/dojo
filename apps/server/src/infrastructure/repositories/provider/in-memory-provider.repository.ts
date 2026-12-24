@@ -58,6 +58,8 @@ export class InMemoryProviderStore extends Context.Service<
     readonly script: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>
     /** Has the session opened `session`-th, by default the last, emit these events now. */
     readonly emit: (events: ReadonlyArray<ProviderEvent>, session?: number) => Effect.Effect<void>
+    /** Leaves every session so far outdated, as when the Claude CLI updates itself. */
+    readonly update: Effect.Effect<void>
     /** Ends the last session's events once those it has are read, as a CLI that exits does. */
     readonly end: Effect.Effect<void>
   }
@@ -68,6 +70,8 @@ interface StoreState {
   readonly sessions: ReadonlyArray<InMemorySession>
   // Each session's pending events, by the session's index.
   readonly outlets: ReadonlyArray<Queue.Queue<ProviderEvent, Cause.Done>>
+  // How many of the first sessions opened before the last update.
+  readonly outdated: number
 }
 
 class InMemoryProviderState extends Context.Service<
@@ -77,7 +81,7 @@ class InMemoryProviderState extends Context.Service<
 
 const stateLayer = Layer.effect(
   InMemoryProviderState,
-  SubscriptionRef.make<StoreState>({ scripts: [], sessions: [], outlets: [] }),
+  SubscriptionRef.make<StoreState>({ scripts: [], sessions: [], outlets: [], outdated: 0 }),
 )
 
 const storeLayer = Layer.effect(
@@ -109,6 +113,10 @@ const storeLayer = Layer.effect(
           const outlet = current.outlets.at(session)
           return outlet === undefined ? Effect.void : Queue.offerAll(outlet, events)
         }),
+      update: SubscriptionRef.update(state, (current) => ({
+        ...current,
+        outdated: current.sessions.length,
+      })),
       end: Effect.flatMap(SubscriptionRef.get(state), (current) => {
         const outlet = current.outlets.at(-1)
         return outlet === undefined ? Effect.void : Queue.end(outlet).pipe(Effect.asVoid)
@@ -135,6 +143,7 @@ const open = (state: SubscriptionRef.SubscriptionRef<StoreState>, spec: SessionS
       return [
         { index, script: next },
         {
+          ...current,
           scripts: rest,
           sessions: [...current.sessions, session],
           outlets: [...current.outlets, outlet],
@@ -164,6 +173,7 @@ const open = (state: SubscriptionRef.SubscriptionRef<StoreState>, spec: SessionS
         })),
       setModel: (model: ModelId) => change({ _tag: 'SetModel', model }),
       setEffort: (effort: Option.Option<Effort>) => change({ _tag: 'SetEffort', effort }),
+      outdated: Effect.map(SubscriptionRef.get(state), (current) => index < current.outdated),
       // What the session had not emitted yet is cut, as an interrupted turn is.
       interrupt: Queue.clear(outlet).pipe(
         Effect.andThen(updateSession((session) => ({ ...session, interrupted: true }))),

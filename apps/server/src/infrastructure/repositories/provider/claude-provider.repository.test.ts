@@ -26,13 +26,16 @@ import { missionContract } from '@/domain/services/mission-contract.service'
 import type { ContractIssue, ContractResult } from '@/domain/value-objects/contract-result.vo'
 import { SessionNativeId } from '@/domain/value-objects/session-native-id.vo'
 
+import type { ClaudeExecutable } from './claude-executable'
 import { layer, type StartQuery } from './claude-provider.repository'
 import { providerRepositoryConformance } from './provider.repository.conformance'
 
 // These call Anthropic and run the Claude CLI, so they run on demand only, with DOJO_LIVE_TESTS=1.
 const live = process.env['DOJO_LIVE_TESTS'] === '1'
 
-const unpackaged = layer({ claudeExecutable: undefined })
+const shipped: ClaudeExecutable = { path: undefined, version: '2.1.100' }
+
+const unpackaged = layer({ claudeExecutable: Effect.succeed(shipped) })
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -1324,6 +1327,36 @@ describe("ClaudeProviderRepository's written files", () => {
   })
 })
 
+describe("ClaudeProviderRepository's CLI", () => {
+  describe('given a CLI that updates itself after a session opens', () => {
+    it.effect('should run the session on the one it found, outdated from the update on', () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf('text-reply')
+        const installed = yield* Ref.make<ClaudeExecutable>({
+          path: '/old/claude',
+          version: '2.1.100',
+        })
+        const provider = yield* ProviderRepository.pipe(
+          Effect.provide(layerWith(replay, Ref.get(installed))),
+        )
+        const session = yield* provider.open(spec({ cwd: '/tmp/dojo' }))
+        const before = yield* session.outdated
+
+        // When
+        yield* Ref.set(installed, { path: '/new/claude', version: '2.1.101' })
+
+        // Then
+        expect({
+          executable: replay.calls.options?.pathToClaudeCodeExecutable,
+          before,
+          after: yield* session.outdated,
+        }).toEqual({ executable: '/old/claude', before: false, after: true })
+      }),
+    )
+  })
+})
+
 describe("ClaudeProviderRepository's models", () => {
   describe('given the models the SDK lists', () => {
     it.effect('should map each, with no levels for a model without effort', () =>
@@ -1398,6 +1431,35 @@ describe("ClaudeProviderRepository's models", () => {
           starts: 2,
           apiKey: 'sk-ant-test-0000',
         })
+      }),
+    )
+  })
+
+  describe('given a CLI that updates itself after a list', () => {
+    it.effect('should ask the new version', () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf('text-reply', [
+          { value: 'haiku', displayName: 'Haiku 5.5', description: 'Fastest' },
+        ])
+        const installed = yield* Ref.make<ClaudeExecutable>({
+          path: '/old/claude',
+          version: '2.1.100',
+        })
+        const provider = yield* ProviderRepository.pipe(
+          Effect.provide(layerWith(replay, Ref.get(installed))),
+        )
+        yield* provider.listModels({ method: 'claude-code' })
+        yield* Ref.set(installed, { path: '/new/claude', version: '2.1.101' })
+
+        // When
+        yield* provider.listModels({ method: 'claude-code' })
+
+        // Then
+        expect({
+          starts: replay.calls.starts,
+          executable: replay.calls.options?.pathToClaudeCodeExecutable,
+        }).toEqual({ starts: 2, executable: '/new/claude' })
       }),
     )
   })
@@ -1579,7 +1641,10 @@ function writeText(path: string, text: string) {
 
 const fixturesFolder = fileURLToPath(new URL('./fixtures/', import.meta.url))
 
-const layerWith = (replay: Replay) => layer({ claudeExecutable: undefined, query: replay.start })
+const layerWith = (
+  replay: Replay,
+  claudeExecutable: Effect.Effect<ClaudeExecutable> = Effect.succeed(shipped),
+) => layer({ claudeExecutable, query: replay.start })
 
 const spec = (overrides: Partial<SessionSpec> & Pick<SessionSpec, 'cwd'>): SessionSpec => ({
   credentials: { method: 'claude-code' },
