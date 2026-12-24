@@ -19,7 +19,8 @@ export const launchApp = async (
       ? { args: ['.'] }
       : { executablePath: options.executablePath }),
     // Playwright replaces the environment instead of extending it.
-    env: { ...inheritedEnv(), ...options.env, DOJO_USER_DATA: userData },
+    // DOJO_HIDDEN comes first, so DOJO_HIDDEN=0 shows the windows of a run to watch.
+    env: { DOJO_HIDDEN: '1', ...inheritedEnv(), ...options.env, DOJO_USER_DATA: userData },
   })
   const window = await app.firstWindow()
   return { app, window, userData }
