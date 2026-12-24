@@ -2531,7 +2531,7 @@ function threadTexts() {
     .map((message) => message.textContent)
 }
 
-// The texts of the switcher card that the sidebar shows, in the order asked.
+// The texts of the switcher that the sidebar shows, in the order asked.
 function switcherTexts(...texts: ReadonlyArray<string>) {
   const sidebar = screen.getByRole('navigation')
   return texts.filter((text) => within(sidebar).queryAllByText(text).length > 0)
