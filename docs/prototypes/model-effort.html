@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model and effort</title>
+<!--
+  Design record: where the learner picks the tutor's model and effort in the composer.
+  Decided 2026-12-19: one menu, with effort as a segmented row under the models (A).
+  The stage buttons step through the flow and ?stage= picks one; the "Decision" button shows the record.
+  The menu is live: click the chip, pick a model or a level, Esc closes.
+  Content is in Spanish on purpose: the agent writes in the learner's language.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-popover: var(--popover);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-success: var(--success); --color-warning: var(--warning); --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--app-sans); --font-serif: var(--app-serif); --font-mono: var(--app-mono);
+}
+/* Iris */
+:root {
+  --app-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --app-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --app-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --background: oklch(0.995 0.002 85); --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0); --popover: oklch(1 0 0);
+  --primary: oklch(0.52 0.19 285); --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.966 0.004 85); --muted-foreground: oklch(0.54 0.006 85);
+  --accent: oklch(0.96 0.006 85); --border: oklch(0.915 0.005 85); --input: oklch(0.915 0.005 85); --ring: oklch(0.52 0.19 285);
+  --success: oklch(0.6 0.14 150); --warning: oklch(0.7 0.15 75); --destructive: oklch(0.577 0.245 27.325);
+  --success-ink: oklch(0.42 0.12 150); --warning-ink: oklch(0.47 0.11 65); --destructive-ink: oklch(0.48 0.19 27);
+  --sidebar: oklch(0.972 0.004 85); --sidebar-accent: oklch(0.93 0.03 285); --sidebar-border: oklch(0.915 0.005 85);
+  --radius: 0.75rem; --desk: oklch(0.86 0.01 250);
+}
+.dark {
+  --background: oklch(0.17 0.006 285); --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.008 285); --popover: oklch(0.21 0.008 285);
+  --primary: oklch(0.78 0.14 285); --primary-foreground: oklch(0.18 0.05 285);
+  --muted: oklch(0.24 0.008 285); --muted-foreground: oklch(0.71 0.01 285);
+  --accent: oklch(0.27 0.01 285); --border: oklch(1 0 0 / 9%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.72 0.15 285);
+  --success: oklch(0.75 0.15 150); --warning: oklch(0.8 0.14 80); --destructive: oklch(0.704 0.191 22.216);
+  --success-ink: oklch(0.86 0.13 150); --warning-ink: oklch(0.88 0.12 85); --destructive-ink: oklch(0.82 0.12 22);
+  --sidebar: oklch(0.19 0.008 285); --sidebar-accent: oklch(0.29 0.05 285); --sidebar-border: oklch(1 0 0 / 10%);
+  --desk: oklch(0.3 0.01 250);
+}
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-[var(--desk)] text-foreground font-sans antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+}
+</style>
+<style>
+.window { position: fixed; inset: 20px; border-radius: 12px; overflow: hidden; background: var(--background); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 24px 70px rgb(0 0 0 / .28); }
+.lights { position: absolute; top: 18px; left: 18px; display: flex; gap: 8px; z-index: 5; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15); }
+.lights i:nth-child(1) { background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+.layout { display: grid; grid-template-columns: 248px minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.layout > * { min-width: 0; min-height: 0; overflow: hidden; }
+.icon { width: 16px; height: 16px; flex: none; }
+.serif { font-family: var(--app-serif); }
+code { font: 0.86em var(--app-mono); background: var(--muted); padding: 0 4px; border-radius: 4px; }
+
+.spin { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.turn-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); }
+.sk { height: 10px; border-radius: 5px; background: var(--muted); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+kbd { font: 500 11px var(--app-sans); min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 -1px 0 var(--border); }
+.btn-kbd { background: rgb(255 255 255 / .2); color: inherit; box-shadow: none; }
+
+/* Chat */
+.msg-you { background: var(--muted); border-radius: 14px 14px 4px 14px; padding: 8px 12px; align-self: flex-end; max-width: 88%; }
+.msg-agent p, .msg-you p { margin: 0 0 6px; } .msg-agent p:last-child, .msg-you p:last-child { margin: 0; }
+.act { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted-foreground); }
+.composer-box { border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); }
+.composer-box textarea { width: 100%; resize: none; background: transparent; padding: 12px 14px 4px; font-size: 14px; outline: none; }
+.prose { font: 18px/1.65 var(--app-serif); margin: 0 0 14px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--muted-foreground); }
+.chip:hover, .chip[aria-expanded="true"] { background: var(--accent); color: var(--foreground); }
+.menu { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 20; border-radius: var(--radius); border: 1px solid var(--border); background: var(--popover); padding: 4px; box-shadow: 0 10px 30px rgb(0 0 0 / .12); }
+.item { width: 100%; display: flex; align-items: flex-start; gap: 8px; border-radius: 6px; padding: 6px 8px; text-align: left; }
+.item:hover { background: var(--accent); }
+.label { padding: 6px 8px 4px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+/* Effort is a segmented row under the models */
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 2px; margin: 0 4px 4px; border-radius: 8px; background: var(--muted); }
+.seg button { height: 26px; border-radius: 6px; font-size: 12px; color: var(--muted-foreground); }
+.seg button[aria-checked="true"] { background: var(--card); color: var(--foreground); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 0 0 1px var(--border); }
+.applies { margin: 4px 4px 2px; padding: 6px 8px; border-radius: 6px; font-size: 12px; color: var(--muted-foreground); background: var(--muted); }
+
+/* Prototype bar (not part of the design) */
+.proto { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 4px; background: #111; color: #fff; border-radius: 99px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 500 13px system-ui, sans-serif; white-space: nowrap; }
+.proto button { background: none; border: 0; color: #fff; border-radius: 99px; padding: 6px 10px; }
+.proto button:hover { background: #333; }
+.proto .divider { width: 1px; height: 18px; background: #444; margin: 0 4px; }
+.proto .on { background: #fff; color: #111; }
+.proto .on:hover { background: #ddd; }
+.note { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 100; width: min(560px, calc(100% - 32px)); background: #111; color: #ddd; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 system-ui, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.note h3 { margin: 0 0 6px; font-size: 14px; color: #fff; }
+.note p { margin: 0; }
+</style>
+</head>
+<body>
+<div class="window"><div class="lights"><i></i><i></i><i></i></div><div id="app" class="h-full"></div></div>
+<div class="note" id="note" hidden>
+  <h3>Decision: one menu for the model and its effort</h3>
+  <p>The composer has one chip naming the model and, when it is set, the effort: "Sonnet 5.5 High". It opens one menu: the models, then "Effort" as a row of segments with a line saying what the chosen level is for, and "Reset to default" to go back to Default, which sends no level so the model uses its own. The levels are the ones the SDK lists for the model (supportedEffortLevels); a model without effort shows no row. Picking a model or a level keeps the menu open, so both can be set in one go; a click outside or Esc closes it. Effort is kept per Dojo with the model, and a new session inherits both. Either can change mid-session: during the tutor's turn the menu says the change applies from its next turn.</p>
+  <p style="margin-top:8px;color:#999">Not taken: B, effort as a second chip with its own menu (readable at a glance, but two chips in a narrow composer for settings that rarely change); C, effort as a submenu of the current model (one short menu, but a hover path that is hard to find and to reach by keyboard).</p>
+</div>
+<div class="proto" role="toolbar" aria-label="Prototype controls">
+  <button id="info">Decision</button>
+  <span class="divider"></span>
+  <span id="stages" class="flex gap-0.5"></span>
+  <span class="divider"></span>
+  <button id="theme" aria-label="Toggle theme">◐</button>
+</div>
+
+<script>
+const STAGES = [
+  { key: 'closed', label: 'Closed' },
+  { key: 'open', label: 'Menu open' },
+  { key: 'working', label: 'While the tutor works' },
+];
+
+const MODELS = [
+  { id: 'opus', name: 'Opus 5.5', note: 'Most capable, for preparing lessons' },
+  { id: 'sonnet', name: 'Sonnet 5.5', note: 'Balanced, the default' },
+  { id: 'haiku', name: 'Haiku 5.5', note: 'Fastest, for quick questions' },
+];
+const LEVELS = [
+  { id: 'default', name: 'Default', note: 'The model decides' },
+  { id: 'low', name: 'Low', short: 'Low', note: 'Quick answers, less thinking' },
+  { id: 'medium', name: 'Medium', short: 'Med', note: 'A good balance for chatting' },
+  { id: 'high', name: 'High', short: 'High', note: 'Careful lessons and feedback' },
+  { id: 'xhigh', name: 'Extra high', short: 'X-High', note: 'Harder topics, slower' },
+  { id: 'max', name: 'Max', short: 'Max', note: 'The most thorough, the slowest' },
+];
+
+const I = {
+  panelR: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  stop: '<rect width="10" height="10" x="7" y="7" rx="1.5"/>',
+};
+const ic = (n, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+
+/* ---------- State ---------- */
+const params = new URLSearchParams(location.search);
+const state = {
+  stage: STAGES.some(s => s.key === params.get('stage')) ? params.get('stage') : 'open',
+  model: 'sonnet', effort: 'high', open: false,
+};
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const at = (...k) => k.includes(state.stage);
+const model = () => MODELS.find(m => m.id === state.model);
+const level = () => LEVELS.find(l => l.id === state.effort);
+function preset() { state.open = !at('closed'); }
+
+/* ---------- Model menu ---------- */
+function menu() {
+  const models = MODELS.map(m => `
+    <button class="item" role="menuitemradio" aria-checked="${m.id === state.model}" data-model="${m.id}">
+      <span class="flex-1"><span class="block text-sm">${m.name}</span><span class="block text-xs text-muted-foreground">${m.note}</span></span>
+      ${m.id === state.model ? ic('check', 'size-4 mt-0.5') : ''}
+    </button>`).join('');
+  const isDefault = state.effort === 'default';
+  const applies = at('working') ? `<div class="applies">Your tutor is working. A change applies from its next turn.</div>` : '';
+  return `<div class="menu w-72" role="menu"><div class="label">Claude</div>${models}
+    <div class="my-1 h-px bg-border"></div>
+    <div class="label flex items-center justify-between">Effort<button class="text-xs font-normal hover:text-foreground ${isDefault ? 'text-foreground' : ''}" data-effort="default">${isDefault ? 'Default, the model decides' : 'Reset to default'}</button></div>
+    <div class="seg" role="radiogroup" aria-label="Effort">${LEVELS.slice(1).map(l => `<button role="radio" aria-checked="${l.id === state.effort}" data-effort="${l.id}" title="${l.name}: ${l.note}">${l.short}</button>`).join('')}</div>
+    <div class="px-2 pb-1 text-xs text-muted-foreground">${level().note}</div>${applies}</div>`;
+}
+function chip() {
+  const lv = state.effort === 'default' ? '' : `<span class="text-muted-foreground/80">${level().name}</span>`;
+  return `<div class="relative"><button class="chip" data-chip aria-haspopup="menu" aria-expanded="${state.open}" title="Change model and effort"><span class="size-2 rounded-full" style="background:#D97757"></span>${model().name}${lv}${ic('chev', 'size-3')}</button>${state.open ? menu() : ''}</div>`;
+}
+
+/* ---------- Frame ---------- */
+function lesson() {
+  return `<div class="h-full grid grid-rows-[52px_minmax(0,1fr)]"><div class="flex items-center pl-[84px] text-sm text-muted-foreground">Lesson 4</div>
+    <main class="overflow-hidden"><div class="max-w-[64ch] mx-auto px-10 pt-2">
+      <h1 class="text-[30px] font-bold tracking-tight leading-tight m-0 mb-5">Préstamos mutables y Vec</h1>
+      <p class="prose">Un <code>Vec&lt;T&gt;</code> guarda sus elementos en un buffer del heap con una capacidad fija. Cuando se llena, reserva uno nuevo, copia los elementos y libera el viejo.</p>
+      <p class="prose">Por eso una referencia a un elemento no puede sobrevivir a un <code>push</code>: podría quedar apuntando al buffer liberado.</p>
+      <p class="prose text-muted-foreground/60">El compilador lo impide con una regla sencilla: mientras exista una referencia compartida, nadie puede pedir una mutable.</p>
+    </div></main></div>`;
+}
+function chat() {
+  const working = at('working');
+  return `<div class="h-full flex flex-col border-l bg-background">
+    <div class="h-[52px] flex items-center justify-between px-4"><span class="font-medium text-sm">Tutor</span><span class="flex items-center gap-2 text-xs"><span class="rounded-full border px-2 py-0.5 font-medium">Studying</span>${working ? '<span class="inline-flex items-center gap-1.5 text-muted-foreground"><span class="spin"></span>Tutor is working</span>' : '<span class="inline-flex items-center gap-1.5 text-primary font-medium"><span class="turn-dot"></span>Your turn</span>'}<button class="p-1.5 rounded-md text-muted-foreground hover:bg-accent" title="Hide chat (⌥⌘B)">${ic('panelR')}</button></span></div>
+    <div class="flex-1 overflow-hidden px-4 py-3 flex flex-col gap-4 text-[14px] leading-relaxed">
+      <div class="msg-agent"><p>Lista. Empieza por el calentamiento cuando quieras.</p></div>
+      <div class="msg-you"><p>¿Por qué <code>push</code> pide <code>&amp;mut self</code> si el vector ya es mío?</p></div>
+      ${working ? '<div class="act"><span class="spin"></span>Reading lesson 4</div>' : '<div class="msg-agent"><p>Porque puede mover el buffer. Si alguien tuviera una referencia a un elemento, quedaría apuntando a memoria liberada.</p></div>'}
+    </div>
+    <div class="p-3 pt-1"><div class="composer-box"><textarea rows="2" placeholder="Ask your tutor…" aria-label="Message"></textarea>
+      <div class="flex items-center justify-between px-2 pb-2">${chip()}
+        ${working ? `<button class="size-7 grid place-items-center rounded-full bg-foreground text-background" title="Stop">${ic('stop', 'size-3.5')}</button>` : `<button class="size-7 grid place-items-center rounded-full bg-primary text-primary-foreground opacity-30">${ic('up', 'size-4')}</button>`}</div></div></div></div>`;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  $('#app').innerHTML = `<div class="h-full grid grid-cols-[minmax(0,1fr)_400px]"><div class="min-w-0 overflow-hidden">${lesson()}</div><div class="min-w-0">${chat()}</div></div>`;
+  $('[data-chip]').onclick = e => { e.stopPropagation(); state.open = !state.open; render(); };
+  $$('[data-model]').forEach(b => b.onclick = () => { state.model = b.dataset.model; render(); });
+  $$('[data-effort]').forEach(b => b.onclick = () => { state.effort = b.dataset.effort; render(); });
+  $$('.menu').forEach(m => m.onclick = e => e.stopPropagation());
+  $('#stages').innerHTML = STAGES.map(s => `<button data-stage="${s.key}" class="${s.key === state.stage ? 'on' : ''}">${s.label}</button>`).join('');
+  $$('[data-stage]').forEach(b => b.onclick = e => { e.stopPropagation(); go(b.dataset.stage); });
+  const p = new URLSearchParams(location.search); p.set('stage', state.stage); history.replaceState(null, '', `?${p}`);
+}
+function go(stage) { state.stage = stage; preset(); render(); }
+$('#info').onclick = e => { e.stopPropagation(); $('#note').hidden = !$('#note').hidden; $('#info').classList.toggle('on', !$('#note').hidden); };
+document.addEventListener('click', () => { if (state.open) { state.open = false; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.open) { state.open = false; render(); } });
+const setDark = d => document.documentElement.classList.toggle('dark', d);
+setDark(matchMedia('(prefers-color-scheme: dark)').matches);
+$('#theme').onclick = e => { e.stopPropagation(); setDark(!document.documentElement.classList.contains('dark')); };
+
+preset();
+render();
+</script>
+</body>
+</html>

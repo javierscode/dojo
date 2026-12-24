@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dojo visual style</title>
+<!--
+  Design record: the visual style. Decided 2026-12-18: Iris, a shadcn theme on Tailwind 4.
+  Round 1 picked a native macOS base over Ink, Workbook and Playful; round 2 picked Iris over Graphite and Lagoon.
+  Tokens use shadcn's variable names so they drop straight into globals.css. The "Decision" button shows the record.
+  Lesson content is in Spanish on purpose: the agent writes in the learner's language; the UI is English.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@theme inline {
+  --font-sans: var(--app-sans);
+  --font-serif: var(--app-serif);
+  --font-mono: var(--app-mono);
+}
+
+/* shadcn neutral base */
+:root {
+  --app-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --app-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --app-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.6 0.14 150);
+  --warning: oklch(0.7 0.15 75);
+  --success-ink: oklch(0.42 0.12 150);
+  --warning-ink: oklch(0.47 0.11 65);
+  --destructive-ink: oklch(0.48 0.19 27);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.975 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.93 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --desk: oklch(0.86 0.01 250);
+}
+.dark {
+  --background: oklch(0.16 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.24 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.75 0.15 150);
+  --warning: oklch(0.8 0.14 80);
+  --success-ink: oklch(0.86 0.13 150);
+  --warning-ink: oklch(0.88 0.12 85);
+  --destructive-ink: oklch(0.82 0.12 22);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.19 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.27 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --desk: oklch(0.3 0.01 250);
+}
+
+/* C · Iris: warm neutrals, violet, medium radius */
+[data-variant="C"] {
+  --primary: oklch(0.52 0.19 285); --primary-foreground: oklch(0.985 0 0); --ring: oklch(0.52 0.19 285);
+  --radius: 0.75rem;
+  --background: oklch(0.995 0.002 85); --sidebar: oklch(0.972 0.004 85); --sidebar-accent: oklch(0.93 0.03 285);
+  --muted: oklch(0.966 0.004 85); --border: oklch(0.915 0.005 85);
+}
+[data-variant="C"].dark {
+  --primary: oklch(0.78 0.14 285); --primary-foreground: oklch(0.18 0.05 285); --ring: oklch(0.72 0.15 285);
+  --background: oklch(0.17 0.006 285); --card: oklch(0.21 0.008 285); --sidebar: oklch(0.19 0.008 285); --sidebar-accent: oklch(0.29 0.05 285);
+  --muted: oklch(0.24 0.008 285); --border: oklch(1 0 0 / 9%);
+}
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-[var(--desk)] text-foreground font-sans antialiased; }
+  button { cursor: pointer; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+}
+</style>
+<style>
+/* Window frame: stands in for the Electron window with hiddenInset title bar */
+.window { position: fixed; inset: 20px; border-radius: 12px; overflow: hidden; background: var(--background); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 24px 70px rgb(0 0 0 / .28); }
+.lights { position: absolute; top: 18px; left: 18px; display: flex; gap: 8px; z-index: 5; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15); }
+.lights i:nth-child(1) { background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+
+.layout { display: grid; grid-template-columns: var(--nav-w, 248px) minmax(0, 1fr) var(--chat-w, 384px); grid-template-rows: minmax(0, 1fr); height: 100%; transition: grid-template-columns .2s ease; }
+.layout.nav-off { --nav-w: 0px; }
+.layout.chat-off { --chat-w: 0px; }
+@media (prefers-reduced-motion: reduce) { .layout { transition: none; } }
+.layout > * { min-width: 0; min-height: 0; overflow: hidden; }
+.layout.nav-off .center-bar { padding-left: 84px; }
+
+.icon { width: 16px; height: 16px; flex: none; }
+
+/* Lesson typography */
+.prose-lesson { font-family: var(--app-serif); font-size: 18px; line-height: 1.65; }
+.prose-lesson p { margin: 0 0 16px; }
+.prose-lesson h2 { font: 600 21px/1.3 var(--app-sans); letter-spacing: -0.01em; margin: 40px 0 10px; }
+.prose-lesson :not(pre) > code { font: 0.84em var(--app-mono); background: var(--muted); border: 1px solid var(--border); padding: 1px 5px; border-radius: calc(var(--radius) - 4px); }
+
+/* Code block with header */
+.codeblock { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin: 0 0 24px; background: var(--card); }
+.codeblock-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; font: 500 12px var(--app-sans); color: var(--muted-foreground); border-bottom: 1px solid var(--border); background: var(--muted); }
+.codeblock pre, .editor pre { margin: 0; padding: 14px 16px; font: 13px/1.65 var(--app-mono); overflow: auto; background: transparent !important; }
+.shiki, .shiki span { color: var(--shiki-light); }
+.dark .shiki, .dark .shiki span { color: var(--shiki-dark); }
+
+/* Editor: highlighted layer under a transparent textarea */
+.editor { position: relative; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--card); min-height: 112px; }
+.editor:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent); }
+.editor .hl { pointer-events: none; min-height: 110px; }
+.editor .hl pre { white-space: pre-wrap; word-break: break-word; overflow: hidden; }
+.editor textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: 0; background: transparent; color: transparent; caret-color: var(--foreground); padding: 14px 16px; font: 13px/1.65 var(--app-mono); white-space: pre-wrap; word-break: break-word; overflow: hidden; }
+.editor textarea::placeholder { color: var(--muted-foreground); }
+.editor.frozen { opacity: .85; }
+.editor:not(.painted) textarea { color: var(--foreground); }
+
+/* Retrieval blocks: shared parts */
+.blk { font-family: var(--app-sans); font-size: 15px; margin: 32px 0; position: relative; }
+.blk-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.blk-head .meta { margin-left: auto; font-weight: 400; color: var(--muted-foreground); font-size: 12px; }
+.blk-q { font-size: 16px; font-weight: 500; line-height: 1.45; margin: 0 0 14px; }
+.opts { display: grid; gap: 8px; }
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--border); background: var(--card); border-radius: calc(var(--radius) - 2px); transition: border-color .12s, background-color .12s; }
+.opt:hover:not(:disabled) { border-color: var(--ring); }
+.opt:disabled { cursor: default; }
+.opt kbd { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: calc(var(--radius) - 5px); border: 1px solid var(--border); background: var(--muted); font: 600 11px var(--app-sans); color: var(--muted-foreground); }
+.opt .mark { margin-left: auto; display: none; }
+.opt.correct { border-color: var(--success); background: color-mix(in srgb, var(--success) 9%, var(--card)); }
+.opt.correct kbd { background: var(--success); border-color: var(--success); color: var(--background); }
+.opt.correct .mark.ok { display: block; color: var(--success); }
+.opt.wrong { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 7%, var(--card)); }
+.opt.wrong kbd { background: var(--destructive); border-color: var(--destructive); color: var(--background); }
+.opt.wrong .mark.no { display: block; color: var(--destructive); }
+.explain { margin-top: 12px; font-size: 14px; color: var(--muted-foreground); }
+.explain strong { color: var(--foreground); font-weight: 600; }
+/* Feedback: the panel's footer, tinted by the verdict */
+.fb { --tone: var(--success); --ink: var(--success-ink); }
+.fb.partial { --tone: var(--warning); --ink: var(--warning-ink); }
+.fb.incorrect { --tone: var(--destructive); --ink: var(--destructive-ink); }
+.fb .ficon { width: 18px; height: 18px; flex: none; color: var(--tone); }
+.fb strong { color: var(--ink); font-weight: 600; }
+.fb code { font: 0.86em var(--app-mono); background: var(--muted); padding: 0 4px; border-radius: 4px; }
+.fb-C { margin: 18px -22px -20px; padding: 12px 22px 14px; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; background: color-mix(in srgb, var(--tone) 11%, transparent); border-radius: 0 0 var(--radius) var(--radius); }
+.fb-C .ficon { margin-top: 1px; }
+
+/* C · Iris: tinted panel with a large ordinal in the margin */
+[data-variant="C"] .lesson { counter-reset: ex; }
+[data-variant="C"] .blk { counter-increment: ex; background: color-mix(in srgb, var(--primary) 6%, var(--background)); border-radius: var(--radius); padding: 20px 22px; }
+[data-variant="C"] .blk::before { content: counter(ex, decimal-leading-zero); position: absolute; left: -60px; top: 14px; font: 600 28px/1 var(--app-sans); color: color-mix(in srgb, var(--primary) 70%, transparent); font-variant-numeric: tabular-nums; }
+[data-variant="C"] .blk-head { color: var(--primary); margin-bottom: 8px; }
+[data-variant="C"] .opts { grid-template-columns: 1fr; }
+[data-variant="C"] .opt { background: var(--background); border-color: transparent; box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 0 0 1px var(--border); }
+[data-variant="C"] .opt:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--primary); }
+[data-variant="C"] .opt.correct { box-shadow: 0 0 0 2px var(--success); background: color-mix(in srgb, var(--success) 10%, var(--background)); }
+[data-variant="C"] .opt.wrong { box-shadow: 0 0 0 2px var(--destructive); background: color-mix(in srgb, var(--destructive) 9%, var(--background)); }
+[data-variant="C"] .lesson { padding-left: 76px; padding-right: 76px; max-width: calc(68ch + 152px); }
+
+/* Interactive (custom) block */
+.custom { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin: 0 0 24px; font-family: var(--app-sans); background: var(--card); }
+.custom-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); border-bottom: 1px dashed var(--border); }
+.custom-body { padding: 18px; }
+.cell { flex: 1; border-radius: calc(var(--radius) - 2px); padding: 12px; background: var(--muted); font: 13px var(--app-mono); transition: opacity .2s; }
+.cell b { display: block; font: 600 12px var(--app-sans); color: var(--muted-foreground); margin-bottom: 4px; }
+.cell.moved { opacity: .35; text-decoration: line-through; }
+
+/* Chat */
+.msg-you { background: var(--muted); border-radius: 14px 14px 4px 14px; padding: 8px 12px; align-self: flex-end; max-width: 88%; }
+.msg-agent { max-width: 100%; }
+.msg-agent p, .msg-you p { margin: 0 0 6px; } .msg-agent p:last-child, .msg-you p:last-child { margin: 0; }
+.msg-agent code, .msg-you code { font: 0.86em var(--app-mono); background: var(--muted); padding: 0 4px; border-radius: 4px; }
+.event { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted-foreground); }
+.event::before, .event::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.quote { border-left: 2px solid var(--primary); padding-left: 8px; color: var(--muted-foreground); font-size: 13px; margin-bottom: 6px; }
+.composer-box { border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / .05); transition: border-color .12s, box-shadow .12s; }
+.composer-box:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent); }
+.composer-box textarea { display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent; padding: 12px 14px 4px; font: 14px/1.5 var(--app-sans); min-height: 44px; max-height: 160px; }
+.ask-pop { position: fixed; z-index: 50; }
+
+/* Tooltip, as shadcn's Tooltip: label plus the shortcut when there is one */
+.tip { position: fixed; z-index: 200; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: calc(var(--radius) - 4px); background: var(--foreground); color: var(--background); font: 500 12px/1.2 var(--app-sans); pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s; white-space: nowrap; }
+.tip.on { opacity: 1; transform: none; }
+.tip kbd { font: 500 11px var(--app-sans); padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--background) 18%, transparent); }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+
+/* Prototype bar (not part of the design) */
+.proto { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 4px; background: #111; color: #fff; border-radius: 99px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 500 13px system-ui, sans-serif; }
+.proto button { background: none; border: 0; color: #fff; border-radius: 99px; padding: 6px 10px; }
+.proto button:hover { background: #333; }
+.proto .divider { width: 1px; height: 18px; background: #444; margin: 0 4px; }
+.proto .on { background: #fff; color: #111; }
+.proto .on:hover { background: #ddd; }
+.note { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 100; width: min(560px, calc(100% - 32px)); background: #111; color: #ddd; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 system-ui, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.note h3 { margin: 0 0 6px; font-size: 14px; color: #fff; }
+.note p { margin: 0; }
+
+/* Sidebar: the open Dojo's switcher (decided in sidebar.html, which also holds its menu and archiving) */
+.mono { display: grid; place-items: center; flex: none; font-weight: 650; letter-spacing: -.01em; background: oklch(0.92 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
+.dark .mono { background: oklch(0.34 0.07 var(--h)); color: oklch(0.9 0.08 var(--h)); }
+.switcher { background: var(--card); box-shadow: 0 0 0 1px var(--sidebar-border), 0 1px 2px rgb(0 0 0 / .04); }
+.switcher:hover { background: color-mix(in srgb, var(--sidebar-accent) 45%, var(--card)); }
+.badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font-size: 11px; font-weight: 650; color: var(--primary-foreground); background: var(--primary); box-shadow: 0 0 0 2px var(--sidebar); }
+.turn-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); }
+</style>
+</head>
+<body>
+<div class="window"><div class="lights"><i></i><i></i><i></i></div><div id="app" class="h-full"></div></div>
+
+<div class="note" id="note" hidden>
+  <h3>Decision: Iris, a shadcn theme on Tailwind 4</h3>
+  <p>Warm neutrals with a violet primary and a 0.75rem radius. Lesson typography: SF Pro for the interface and headings, New York for reading, SF Mono for code. Practice blocks are tinted panels numbered in the margin (01, 02…), with an icon, a label and a status; quiz options are raised cards answered by click or 1/2/3. Feedback is the block's footer: full width, tinted by the verdict, with a circle icon, the verdict in bold and the tutor's comment, no badge and no side rule. Code is highlighted by Shiki with Catppuccin Latte and Mocha, also while writing in a freeform code block. The window uses a hiddenInset title bar with the Dojo switcher under the traffic lights; the composer is one box with the model and effort menu (decided in model-effort.html) and a round send button.</p>
+  <p style="margin-top:8px;color:#999">Not taken, round 2: Graphite (shadcn as it ships, cards with header strips) and Lagoon (teal, timeline gutter). Round 1: Ink, Workbook, Playful.</p>
+</div>
+<div class="proto" role="toolbar" aria-label="Prototype controls">
+  <button id="info">Decision</button>
+  <span class="divider"></span>
+  <button data-phase="planning">planning</button>
+  <button data-phase="studying">studying</button>
+  <button data-phase="ready">ready</button>
+  <span class="divider"></span>
+  <button id="theme" aria-label="Toggle theme">◐</button>
+</div>
+
+<script type="module">
+import { codeToHtml } from 'https://esm.sh/shiki@1.24.0';
+
+const VARIANTS = [
+  { key: 'C', name: 'Iris', themes: { light: 'catppuccin-latte', dark: 'catppuccin-mocha' } },
+];
+
+const MODELS = [
+  { id: 'opus', name: 'Opus 5.5', note: 'Most capable, for preparing lessons' },
+  { id: 'sonnet', name: 'Sonnet 5.5', note: 'Balanced, the default' },
+  { id: 'haiku', name: 'Haiku 5.5', note: 'Fastest, for quick questions' },
+];
+
+const I = {
+  panelL: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  panelR: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  upDown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  okCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  halfCircle: '<circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor"/>',
+  xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  pencil: '<path d="M12 20h9"/><path d="M16.4 3.6a1 1 0 0 1 3 3L7.4 18.6a2 2 0 0 1-.9.5l-2.9.8a.5.5 0 0 1-.6-.6l.8-2.9a2 2 0 0 1 .5-.9z"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  quote: '<path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/>',
+};
+const ic = (name, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[name]}</svg>`;
+
+const LOGO = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="var(--primary)"/><rect x="5" y="5" width="5" height="12" rx="1.2" fill="var(--primary-foreground)"/><rect x="12" y="5" width="5" height="5" rx="1.2" fill="var(--primary-foreground)" opacity=".85"/><rect x="12" y="12" width="5" height="5" rx="1.2" fill="var(--primary-foreground)" opacity=".6"/></svg>`;
+
+const CODE_EXAMPLE = `let a = String::from("hola");
+let b = a;           // a se mueve a b
+println!("{}", a);   // error: borrow of moved value`;
+const SOLUTION = 'fn len(s: &str) -> usize {\n    s.len()\n}';
+const WRONG_ANSWER = 'fn len(s: String) -> usize {\n    s.len()\n}';
+
+const params = new URLSearchParams(location.search);
+const state = {
+  variant: 'C',
+  phase: ['planning', 'studying', 'ready'].includes(params.get('phase')) ? params.get('phase') : 'studying',
+  nav: true, chat: true, model: 'sonnet',
+};
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const v = () => VARIANTS.find(x => x.key === state.variant);
+const hl = (code, lang = 'rust') => codeToHtml(code, { lang, themes: v().themes, defaultColor: false });
+
+const btn = (kind, label, attrs = '', cls = '') => {
+  const base = 'inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium h-8 px-3 transition-colors disabled:opacity-50 disabled:pointer-events-none';
+  const k = {
+    primary: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
+    outline: 'border bg-background shadow-xs hover:bg-accent',
+    ghost: 'hover:bg-accent text-muted-foreground hover:text-foreground',
+  }[kind];
+  return `<button class="${base} ${k} ${cls}" ${attrs}>${label}</button>`;
+};
+
+const statusHTML = () => {
+  const label = { planning: 'Planning', studying: 'Studying', ready: 'Ready' }[state.phase];
+  const turn = state.phase === 'planning'
+    ? '<span class="inline-flex items-center gap-1.5 text-muted-foreground"><span class="size-1.5 rounded-full bg-muted-foreground animate-pulse"></span>Tutor is working</span>'
+    : '<span class="text-primary font-medium">Your turn</span>';
+  return `<span class="inline-flex items-center gap-2 text-xs"><span class="rounded-full border px-2 py-0.5 font-medium">${label}</span>${turn}</span>`;
+};
+
+/* The open Dojo's switcher: monogram, name, phase and turn, and a badge for other Dojos waiting for the learner. */
+function switcher(name, phase, turn, waiting, h = 285) {
+  const marker = turn === 'tutor' ? '<span class="spin"></span>' : '<span class="turn-dot"></span>';
+  return `<div class="px-3 pb-4"><button class="switcher relative w-full flex items-center gap-3 rounded-[var(--radius)] px-2 py-2.5 text-left" title="Switch Dojo">
+    <span class="mono" style="--h:${h};width:36px;height:36px;font-size:18px;border-radius:10px">${name[0]}</span>
+    <span class="flex-1 min-w-0"><span class="block font-semibold text-[14px] leading-[1.3] line-clamp-2">${name}</span>
+      <span class="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">${marker}<span class="truncate">${phase}, ${turn === "tutor" ? "tutor is working" : "your turn"}</span></span></span>
+    ${ic('upDown', 'size-4 text-muted-foreground')}
+    ${waiting ? `<span class="badge" title="${waiting} other ${waiting === 1 ? 'Dojo is' : 'Dojos are'} waiting for you">${waiting}</span>` : ''}
+  </button></div>`;
+}
+
+function sidebar() {
+  const item = (label, { current = false, sub = '', n = '' } = {}) => `
+    <li><button class="w-full flex items-center gap-2 rounded-md px-2 h-8 text-[13px] text-left ${current ? 'bg-sidebar-accent font-medium' : 'hover:bg-sidebar-accent/60'}">
+      ${n ? `<span class="w-4 text-muted-foreground tabular-nums">${n}</span>` : ''}<span class="truncate">${label}</span>${sub ? `<span class="ml-auto text-xs text-muted-foreground">${sub}</span>` : ''}
+    </button></li>`;
+  const group = (title, items, action = '') => `
+    <div><div class="flex items-center justify-between px-2 h-7 text-xs font-medium text-muted-foreground">${title}${action}</div><ul class="space-y-0.5">${items}</ul></div>`;
+  return `
+    <div class="h-full flex flex-col bg-sidebar border-r border-sidebar-border w-[248px]">
+      <div class="h-[52px] flex items-center justify-end px-3" style="-webkit-app-region: drag">
+        <button class="p-1.5 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" id="t-nav" aria-label="Hide sidebar" data-tip="Hide sidebar" data-kbd="⌘B">${ic('panelL')}</button>
+      </div>
+      ${switcher('Rust: ownership y memoria', 'Studying', 'you', 1)}
+      <div class="flex-1 overflow-auto px-3 pb-3 space-y-5">
+        <ul class="space-y-0.5">${item('Overview') + item('Mission') + item('Resources') + item('Learning records', { sub: '7' }) + item('References', { sub: '2' })}</ul>
+        ${group('Lessons', item('Valores y la pila', { n: 1 }) + item('El heap y String', { n: 2 }) + item('Ownership y préstamos', { n: 3, current: true }))}
+      </div>
+    </div>`;
+}
+
+function lessonHTML() {
+  if (state.phase === 'planning') {
+    return `<div class="h-full grid place-items-center p-8 text-center"><div class="max-w-xs"><div class="mx-auto mb-4 w-fit opacity-60">${LOGO}</div><p class="font-serif text-lg text-muted-foreground">No lesson yet. Agree on the next one with your tutor in the chat.</p></div></div>`;
+  }
+  const opt = (i, text, correct = false) => `<button class="opt" ${correct ? 'data-correct' : ''} data-tip="Choose this answer" data-kbd="${i}"><kbd>${i}</kbd><span>${text}</span>${ic('check', 'icon mark ok')}${ic('x', 'icon mark no')}</button>`;
+  return `
+  <article class="lesson prose-lesson max-w-[68ch] mx-auto px-8 pt-4 pb-32">
+    <header class="mb-10">
+      <h1 class="font-sans text-[30px] leading-tight font-bold tracking-tight mb-3">Ownership y préstamos</h1>
+      <p class="flex items-start gap-2 text-muted-foreground !mb-4">${ic('target', 'icon mt-1.5')}<span>Predecir cuándo un valor se mueve y cuándo se presta.</span></p>
+      <div class="flex flex-wrap gap-2 font-sans text-xs">
+        <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-muted-foreground">${ic('clock', 'size-3.5')}15 min</span>
+        <a href="#" class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 hover:bg-accent">${ic('book', 'size-3.5')}The Rust Book, capítulo 4</a>
+      </div>
+    </header>
+
+    <section class="blk quiz" data-block="w1">
+      <div class="blk-head">${ic('flame')}<span>Warm-up</span><span class="meta">1 attempt</span></div>
+      <div class="blk-body">
+        <p class="blk-q">En la lección anterior, ¿dónde vivían los bytes de un <code>String</code>?</p>
+        <div class="opts">${opt(1, 'En la pila, junto al puntero')}${opt(2, 'En el heap, apuntados desde la pila', true)}${opt(3, 'En el binario, como un literal')}</div>
+        <div class="explain" hidden><strong>En el heap.</strong> La pila guarda puntero, longitud y capacidad; los bytes viven en el heap.</div>
+      </div>
+    </section>
+
+    <h2>Un solo dueño</h2>
+    <p data-block="p1">Cada valor en Rust tiene exactamente un dueño. Cuando el dueño sale de su ámbito, el valor se libera. Asignar un <code>String</code> a otra variable no copia los bytes del heap: <em>mueve</em> la propiedad, y la variable original deja de ser válida.</p>
+
+    <div class="codeblock" data-block="c1">
+      <div class="codeblock-head"><span>Rust</span><button class="p-1 rounded hover:bg-accent" aria-label="Copy code" data-tip="Copy code">${ic('copy', 'size-3.5')}</button></div>
+      <div class="code-slot" data-code="example"></div>
+    </div>
+
+    <div class="custom" data-block="sim1">
+      <div class="custom-head">${ic('play', 'size-3.5')}Interactive</div>
+      <div class="custom-body">
+        <p class="text-sm font-medium mb-3">Mueve o presta <code class="font-mono text-[13px]">a</code> y mira qué variable sigue siendo válida.</p>
+        <div class="flex gap-3 mb-4"><div class="cell" id="cell-a"><b>a</b>String "hola"</div><div class="cell" id="cell-b"><b>b</b>–</div></div>
+        <div class="flex gap-2">${btn('outline', '<code class="font-mono">let b = a;</code>', 'id="sim-move"')}${btn('outline', '<code class="font-mono">let b = &amp;a;</code>', 'id="sim-borrow"')}${btn('ghost', 'Reset', 'id="sim-reset"')}</div>
+      </div>
+    </div>
+
+    <h2>Prestar en lugar de mover</h2>
+    <p data-block="p2">Si solo necesitas leer el valor, puedes prestarlo con <code>&amp;</code>. Un préstamo no cambia de dueño: cuando la referencia deja de usarse, el dueño original sigue siendo válido. Puede haber muchos préstamos de lectura a la vez, pero solo uno de escritura.</p>
+
+    <section class="blk quiz" data-block="q1">
+      <div class="blk-head">${ic('help')}<span>Quiz</span><span class="meta">1 attempt</span></div>
+      <div class="blk-body">
+        <p class="blk-q">¿Qué imprime <code>let b = &amp;a; println!("{a} {b}");</code>?</p>
+        <div class="opts">${opt(1, 'Imprime el valor dos veces', true)}${opt(2, 'Falla, porque a se ha movido')}${opt(3, 'Falla, hay dos referencias')}</div>
+        <div class="explain" hidden><strong>Lo imprime dos veces.</strong> <code>&amp;a</code> presta sin mover, así que <code>a</code> sigue siendo válido.</div>
+      </div>
+    </section>
+
+    <section class="blk freeform" data-block="f1">
+      <div class="blk-head">${ic('pencil')}<span>Recall in code</span><span class="meta">Rust</span></div>
+      <div class="blk-body">
+        <p class="blk-q">Escribe una función que reciba un texto prestado y devuelva su longitud, sin tomar su propiedad.</p>
+        <div class="editor"><div class="hl"></div><textarea spellcheck="false" placeholder="fn len(...) -> usize { ... }" aria-label="Your answer"></textarea></div>
+        <div class="flex items-center gap-3 mt-3">${btn('outline', ic('lock', 'size-3.5') + '<span>Show solution</span>', 'disabled', 'reveal')}<span class="hint text-xs text-muted-foreground">Write something first</span></div>
+        <div class="solution mt-3" hidden><div class="codeblock !mb-0"><div class="codeblock-head"><span>Solution</span></div><div class="code-slot" data-code="solution"></div></div></div>
+      </div>
+    </section>
+
+    <div class="finish font-sans mt-12 pt-6 border-t flex items-center justify-between gap-4">
+      <span class="text-xs text-muted-foreground">Answers save as you go. Finishing freezes them and sends them to your tutor.</span>
+      ${btn('primary', 'I’m done', 'id="finish"')}
+    </div>
+  </article>`;
+}
+
+function chatHTML() {
+  const extra = {
+    planning: `<div class="event">Lesson 3 finished</div><div class="msg-agent"><p>Leyendo tus registros… Te propongo seguir con préstamos mutables y <code>Vec</code>.</p></div>`,
+    studying: '',
+    ready: `<div class="event">Lesson 3 finished</div><div class="msg-agent"><p>Feedback listo junto a cada respuesta. Clavaste el calentamiento; en la función te faltó el <code>&amp;</code>.</p></div><div>${btn('primary', 'Next lesson')}</div>`,
+  }[state.phase];
+  return `
+  <div class="h-full flex flex-col border-l bg-background w-[384px]">
+    <div class="h-[52px] flex items-center justify-between gap-2 px-4" style="-webkit-app-region: drag">
+      <span class="font-medium text-sm">Tutor</span>
+      <span class="flex items-center gap-2">${statusHTML()}<button class="p-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" id="t-chat" aria-label="Hide chat" data-tip="Hide chat" data-kbd="⌥⌘B">${ic('panelR')}</button></span>
+    </div>
+    <div class="msgs flex-1 overflow-auto px-4 py-3 flex flex-col gap-4 text-[14px] leading-relaxed">
+      <div class="event">Lesson 2 finished</div>
+      <div class="msg-agent"><p>Buen trabajo con el heap. Fallaste la pregunta sobre <code>clone()</code>, así que la siguiente lección parte de ahí: qué pasa cuando asignas un <code>String</code> a otra variable.</p><p>¿Te parece ownership y préstamos, unos 15 minutos?</p></div>
+      <div class="msg-you"><p>Sí, adelante</p></div>
+      <div class="event">Lesson 3 published</div>
+      <div class="msg-agent"><p>Lista. Empieza por el calentamiento; si algo no encaja, selecciona el fragmento y pregúntame.</p></div>
+      <div class="msg-you"><div class="quote">puede haber muchos préstamos de lectura a la vez, pero solo uno de escritura</div><p>¿Por qué no puede haber uno de lectura y uno de escritura a la vez?</p></div>
+      <div class="msg-agent"><p>Porque quien lee daría por hecho que el valor no cambia mientras lo mira. Si otro pudiera escribir a la vez, leería datos a medio modificar. Lo verás con <code>Vec</code> en la próxima lección.</p></div>
+      ${extra}
+    </div>
+    <div class="p-3 pt-1">
+      <div class="composer-box">
+        <div class="attach hidden mx-2 mt-2 items-start gap-2 rounded-md bg-muted px-2.5 py-2 text-xs">
+          ${ic('quote', 'size-3.5 mt-0.5 text-muted-foreground')}<div class="flex-1 min-w-0"><div class="from font-medium"></div><div class="txt text-muted-foreground line-clamp-2"></div></div>
+          <button class="rm text-muted-foreground hover:text-foreground" aria-label="Remove attachment">${ic('x', 'size-3.5')}</button>
+        </div>
+        <textarea rows="1" placeholder="Ask your tutor…" aria-label="Message"></textarea>
+        <div class="flex items-center justify-between px-2 pb-2">
+          <div class="relative">
+            <button class="model inline-flex items-center gap-1.5 h-7 px-2 rounded-md text-xs text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground" aria-haspopup="menu" aria-expanded="false" data-tip="Change model">
+              <span class="size-2 rounded-full" style="background:#D97757"></span><span class="model-name">${MODELS.find(m => m.id === state.model).name}</span>${ic('chev', 'size-3')}
+            </button>
+            <div class="model-menu hidden absolute bottom-full left-0 mb-2 w-64 rounded-lg border bg-popover p-1 shadow-lg z-20" role="menu">
+              <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Claude</div>
+              ${MODELS.map(m => `
+                <button class="model-item w-full flex items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent" role="menuitemradio" aria-checked="${m.id === state.model}" data-id="${m.id}">
+                  <span class="flex-1"><span class="block text-sm">${m.name}</span><span class="block text-xs text-muted-foreground">${m.note}</span></span>
+                  ${m.id === state.model ? ic('check', 'size-4 mt-0.5') : ''}
+                </button>`).join('')}
+              <div class="my-1 h-px bg-border"></div>
+              <div class="px-2 py-1.5 text-xs text-muted-foreground">More providers later</div>
+            </div>
+          </div>
+          <button class="send size-7 grid place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-30 disabled:cursor-not-allowed" disabled aria-label="Send" data-tip="Send" data-kbd="↵">${ic('up', 'size-4')}</button>
+        </div>
+      </div>
+      <p class="text-[11px] text-muted-foreground mt-1.5 px-1">Enter to send, Shift+Enter for a new line</p>
+    </div>
+  </div>`;
+}
+
+async function render() {
+  document.documentElement.dataset.variant = state.variant;
+  $('#app').innerHTML = `
+    <div class="layout ${state.nav ? '' : 'nav-off'} ${state.chat ? '' : 'chat-off'}">
+      <aside>${sidebar()}</aside>
+      <div class="grid grid-rows-[52px_minmax(0,1fr)] min-h-0">
+        <div class="center-bar flex items-center gap-2 px-3" style="-webkit-app-region: drag">
+          <button class="show-nav p-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground ${state.nav ? 'hidden' : ''}" aria-label="Show sidebar" data-tip="Show sidebar" data-kbd="⌘B">${ic('panelL')}</button>
+          <span class="text-sm text-muted-foreground">${state.phase === 'planning' ? '' : 'Lesson 3'}</span>
+          <span class="flex-1"></span>
+          ${state.chat ? '' : statusHTML()}
+          <button class="show-chat p-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground ${state.chat ? 'hidden' : ''}" aria-label="Show chat" data-tip="Show chat" data-kbd="⌥⌘B">${ic('panelR')}</button>
+        </div>
+        <main class="overflow-auto min-h-0">${lessonHTML()}</main>
+      </div>
+      <div>${chatHTML()}</div>
+    </div>`;
+  bind();
+  updateBar();
+  if (state.phase === 'ready') freeze();
+  highlightAll();
+}
+
+async function highlightAll() {
+  for (const slot of $$('.code-slot')) slot.innerHTML = await hl(slot.dataset.code === 'example' ? CODE_EXAMPLE : SOLUTION);
+  for (const ed of $$('.editor')) await paintEditor(ed);
+}
+async function paintEditor(ed) {
+  const ta = $('textarea', ed);
+  ed.querySelector('.hl').innerHTML = await hl(ta.value + '\n');
+  ed.classList.add('painted');
+}
+
+function bind() {
+  $('#t-nav').onclick = toggleNav;
+  $('#t-chat').onclick = toggleChat;
+  $('.show-nav').onclick = toggleNav;
+  $('.show-chat').onclick = toggleChat;
+
+  $$('.quiz').forEach(q => $$('.opt', q).forEach(o => o.onclick = () => answerQuiz(q, o)));
+  $$('.freeform').forEach(f => {
+    const ed = $('.editor', f), ta = $('textarea', ed), reveal = $('.reveal', f), hint = $('.hint', f);
+    ta.oninput = () => { paintEditor(ed); reveal.disabled = !ta.value.trim(); hint.textContent = ta.value.trim() ? 'Revealing the solution freezes your answer' : 'Write something first'; };
+    ta.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('    ', ta.selectionStart, ta.selectionEnd, 'end'); ta.oninput(); } };
+    reveal.onclick = () => { ta.readOnly = true; ed.classList.add('frozen'); reveal.disabled = true; hint.textContent = 'Answer frozen'; $('.solution', f).hidden = false; };
+  });
+  const a = $('#cell-a'), b = $('#cell-b');
+  if (a) {
+    $('#sim-move').onclick = () => { a.classList.add('moved'); b.innerHTML = '<b>b</b>String "hola"'; };
+    $('#sim-borrow').onclick = () => { a.classList.remove('moved'); b.innerHTML = '<b>b</b>&amp;a → "hola"'; };
+    $('#sim-reset').onclick = () => { a.classList.remove('moved'); b.innerHTML = '<b>b</b>–'; };
+    $('#finish').onclick = () => { state.phase = 'ready'; render(); };
+  }
+  const box = $('.composer-box'), ta = $('textarea', box), send = $('.send', box);
+  ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; send.disabled = !ta.value.trim(); };
+  $('.rm', box).onclick = () => { $('.attach', box).classList.add('hidden'); $('.attach', box).classList.remove('flex'); };
+  const modelBtn = $('.model', box), menu = $('.model-menu', box);
+  const setMenu = open => { menu.classList.toggle('hidden', !open); modelBtn.setAttribute('aria-expanded', open); };
+  modelBtn.onclick = e => { e.stopPropagation(); setMenu(menu.classList.contains('hidden')); };
+  $$('.model-item', menu).forEach(item => item.onclick = e => {
+    e.stopPropagation();
+    state.model = item.dataset.id;
+    $('.model-name', box).textContent = MODELS.find(m => m.id === state.model).name;
+    $$('.model-item', menu).forEach(i => {
+      const on = i.dataset.id === state.model;
+      i.setAttribute('aria-checked', on);
+      i.querySelector('svg')?.remove();
+      if (on) i.insertAdjacentHTML('beforeend', ic('check', 'size-4 mt-0.5'));
+    });
+    setMenu(false);
+  });
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) setMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+  const msgs = $('.msgs'); msgs.scrollTop = msgs.scrollHeight;
+}
+
+function answerQuiz(q, chosen) {
+  $$('.opt', q).forEach(o => { o.disabled = true; if (o.hasAttribute('data-correct')) o.classList.add('correct'); });
+  if (chosen && !chosen.hasAttribute('data-correct')) chosen.classList.add('wrong');
+  $('.explain', q).hidden = false;
+  $('.meta', q).textContent = chosen && !chosen.hasAttribute('data-correct') ? 'Missed' : 'Got it';
+}
+
+function freeze() {
+  const [w1, q1] = $$('.quiz');
+  answerQuiz(w1, $$('.opt', w1)[1]);
+  answerQuiz(q1, $$('.opt', q1)[2]);
+  const f = $('.freeform'), ed = $('.editor', f), ta = $('textarea', ed);
+  ta.value = WRONG_ANSWER; ta.readOnly = true; ed.classList.add('frozen');
+  $('.reveal', f).disabled = true; $('.hint', f).textContent = 'Answer frozen'; $('.solution', f).hidden = false;
+  const fb = (verdict, label, text) => {
+    const icon = ic({ correct: 'okCircle', partial: 'halfCircle', incorrect: 'xCircle' }[verdict], 'ficon');
+    return `<div class="fb fb-C ${verdict}">${icon}<span><strong>${label}.</strong> ${text}</span></div>`;
+  };
+  $('.blk-body', w1).insertAdjacentHTML('beforeend', fb('correct', 'Correct', 'Lo recuerdas bien: puntero en la pila, bytes en el heap.'));
+  $('.blk-body', q1).insertAdjacentHTML('beforeend', fb('incorrect', 'Incorrect', 'Dos referencias de lectura conviven sin problema; el límite es una sola de escritura.'));
+  $('.blk-body', f).insertAdjacentHTML('beforeend', fb('partial', 'Partial', 'La lógica es correcta, pero <code>String</code> toma la propiedad. Con <code>&amp;str</code> la prestas.'));
+  $$('#sim-move, #sim-borrow, #sim-reset').forEach(b => b.disabled = true);
+  $('.finish').innerHTML = '<span class="text-xs text-muted-foreground">Finished. Feedback sits next to each answer.</span>';
+}
+
+function setLayout() {
+  const l = $('.layout');
+  l.classList.toggle('nav-off', !state.nav);
+  l.classList.toggle('chat-off', !state.chat);
+  $('.show-nav').classList.toggle('hidden', state.nav);
+  $('.show-chat').classList.toggle('hidden', state.chat);
+  const bar = $('.center-bar');
+  bar.querySelectorAll(':scope > .inline-flex').forEach(n => n.remove());
+  if (!state.chat) $('.show-chat').insertAdjacentHTML('beforebegin', statusHTML());
+}
+function toggleNav() { state.nav = !state.nav; setLayout(); }
+function toggleChat() { state.chat = !state.chat; setLayout(); }
+
+function updateBar() {
+  $$('.proto [data-phase]').forEach(b => b.classList.toggle('on', b.dataset.phase === state.phase));
+  const p = new URLSearchParams(location.search);
+  p.set('phase', state.phase); p.delete('fb');
+  history.replaceState(null, '', `?${p}`);
+}
+$('#info').onclick = () => { $('#note').hidden = !$('#note').hidden; $('#info').classList.toggle('on', !$('#note').hidden); };
+$$('.proto [data-phase]').forEach(b => b.onclick = () => { state.phase = b.dataset.phase; render(); });
+// Tooltips: any element with data-tip, plus data-kbd for its shortcut. Shown after a short hover or on keyboard focus.
+const tip = document.createElement('div');
+tip.className = 'tip';
+tip.setAttribute('role', 'tooltip');
+document.body.appendChild(tip);
+let tipTimer, tipFor;
+function showTip(el) {
+  tipFor = el;
+  tip.innerHTML = `<span>${el.dataset.tip}</span>${el.dataset.kbd ? `<kbd>${el.dataset.kbd}</kbd>` : ''}`;
+  const r = el.getBoundingClientRect();
+  tip.style.left = '0px'; tip.style.top = '0px'; tip.classList.add('on');
+  const t = tip.getBoundingClientRect();
+  const above = r.top - t.height - 8;
+  tip.style.top = `${above > 8 ? above : r.bottom + 8}px`;
+  tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8)}px`;
+}
+function hideTip() { clearTimeout(tipTimer); tipFor = null; tip.classList.remove('on'); }
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('[data-tip]');
+  if (el === tipFor) return;
+  hideTip();
+  if (el && !el.disabled) tipTimer = setTimeout(() => showTip(el), 450);
+});
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el && el.matches(':focus-visible')) showTip(el); });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('mousedown', hideTip);
+document.addEventListener('scroll', hideTip, true);
+
+const setDark = d => document.documentElement.classList.toggle('dark', d);
+setDark(matchMedia('(prefers-color-scheme: dark)').matches);
+$('#theme').onclick = () => setDark(!document.documentElement.classList.contains('dark'));
+
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyB') { e.preventDefault(); e.altKey ? toggleChat() : toggleNav(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (['1', '2', '3'].includes(e.key)) {
+    const q = $$('.quiz').find(q => !$('.opt', q).disabled);
+    if (q) answerQuiz(q, $$('.opt', q)[Number(e.key) - 1]);
+  }
+});
+
+// Selecting text in a lesson offers to ask the tutor about it, reopening the chat if hidden.
+let pop;
+document.addEventListener('mouseup', e => {
+  if (pop && pop.contains(e.target)) return;
+  pop?.remove(); pop = null;
+  const sel = getSelection();
+  const text = sel.toString().trim();
+  if (!text || !sel.anchorNode) return;
+  const block = sel.anchorNode.parentElement?.closest('[data-block]');
+  if (!block || !block.closest('.lesson')) return;
+  const r = sel.getRangeAt(0).getBoundingClientRect();
+  pop = document.createElement('div');
+  pop.className = 'ask-pop';
+  pop.innerHTML = btn('primary', ic('quote', 'size-3.5') + 'Ask about this<kbd style="background:rgb(255 255 255 / .2);color:inherit;box-shadow:none">⌘L</kbd>');
+  pop.style.left = `${r.left + r.width / 2 - 64}px`;
+  pop.style.top = `${r.top - 44}px`;
+  pop.onclick = () => {
+    if (!state.chat) toggleChat();
+    const att = $('.attach');
+    $('.from', att).textContent = `Lesson 3, ${block.dataset.block}`;
+    $('.txt', att).textContent = text;
+    att.classList.remove('hidden'); att.classList.add('flex');
+    $('.composer-box textarea').focus();
+    pop.remove(); pop = null; sel.removeAllRanges();
+  };
+  document.body.appendChild(pop);
+});
+
+render();
+</script>
+</body>
+</html>

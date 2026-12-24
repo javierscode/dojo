@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidebar</title>
+<!--
+  Design record: the sidebar's hierarchy, each Dojo's identity, and archiving. Decided 2026-12-19: a Dojo switcher (A).
+  The stage buttons step through archiving and ?stage= picks one; the "Decision" button shows the record.
+  Content is in Spanish on purpose: the agent names Dojos in the learner's language.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-popover: var(--popover);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-success: var(--success); --color-warning: var(--warning); --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--app-sans); --font-serif: var(--app-serif); --font-mono: var(--app-mono);
+}
+/* Iris */
+:root {
+  --app-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --app-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --app-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --background: oklch(0.995 0.002 85); --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0); --popover: oklch(1 0 0);
+  --primary: oklch(0.52 0.19 285); --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.966 0.004 85); --muted-foreground: oklch(0.54 0.006 85);
+  --accent: oklch(0.96 0.006 85); --border: oklch(0.915 0.005 85); --input: oklch(0.915 0.005 85); --ring: oklch(0.52 0.19 285);
+  --success: oklch(0.6 0.14 150); --warning: oklch(0.7 0.15 75); --destructive: oklch(0.577 0.245 27.325);
+  --success-ink: oklch(0.42 0.12 150); --warning-ink: oklch(0.47 0.11 65); --destructive-ink: oklch(0.48 0.19 27);
+  --sidebar: oklch(0.972 0.004 85); --sidebar-accent: oklch(0.93 0.03 285); --sidebar-border: oklch(0.915 0.005 85);
+  --radius: 0.75rem; --desk: oklch(0.86 0.01 250);
+}
+.dark {
+  --background: oklch(0.17 0.006 285); --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.008 285); --popover: oklch(0.21 0.008 285);
+  --primary: oklch(0.78 0.14 285); --primary-foreground: oklch(0.18 0.05 285);
+  --muted: oklch(0.24 0.008 285); --muted-foreground: oklch(0.71 0.01 285);
+  --accent: oklch(0.27 0.01 285); --border: oklch(1 0 0 / 9%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.72 0.15 285);
+  --success: oklch(0.75 0.15 150); --warning: oklch(0.8 0.14 80); --destructive: oklch(0.704 0.191 22.216);
+  --success-ink: oklch(0.86 0.13 150); --warning-ink: oklch(0.88 0.12 85); --destructive-ink: oklch(0.82 0.12 22);
+  --sidebar: oklch(0.19 0.008 285); --sidebar-accent: oklch(0.29 0.05 285); --sidebar-border: oklch(1 0 0 / 10%);
+  --desk: oklch(0.3 0.01 250);
+}
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-[var(--desk)] text-foreground font-sans antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+}
+</style>
+<style>
+.window { position: fixed; inset: 20px; border-radius: 12px; overflow: hidden; background: var(--background); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 24px 70px rgb(0 0 0 / .28); }
+.lights { position: absolute; top: 18px; left: 18px; display: flex; gap: 8px; z-index: 5; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15); }
+.lights i:nth-child(1) { background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+.layout { display: grid; grid-template-columns: 248px minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.layout > * { min-width: 0; min-height: 0; overflow: hidden; }
+.icon { width: 16px; height: 16px; flex: none; }
+.serif { font-family: var(--app-serif); }
+code { font: 0.86em var(--app-mono); background: var(--muted); padding: 0 4px; border-radius: 4px; }
+
+.spin { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.turn-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); }
+.sk { height: 10px; border-radius: 5px; background: var(--muted); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+kbd { font: 500 11px var(--app-sans); min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 -1px 0 var(--border); }
+.btn-kbd { background: rgb(255 255 255 / .2); color: inherit; box-shadow: none; }
+
+/* Lesson */
+.lesson { max-width: calc(68ch + 152px); margin: 0 auto; padding: 8px 76px 140px; counter-reset: ex; }
+.prose { font: 18px/1.65 var(--app-serif); margin: 0 0 8px; }
+.blk { position: relative; counter-increment: ex; background: color-mix(in srgb, var(--primary) 6%, var(--background)); border-radius: var(--radius); padding: 20px 22px; margin: 24px 0; }
+.blk::before { content: counter(ex, decimal-leading-zero); position: absolute; left: -60px; top: 14px; font: 600 28px/1 var(--app-sans); color: color-mix(in srgb, var(--primary) 70%, transparent); font-variant-numeric: tabular-nums; }
+.blk-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--primary); margin-bottom: 8px; }
+.blk-head .meta { margin-left: auto; font-weight: 400; color: var(--muted-foreground); font-size: 12px; }
+.blk .q { font: 17px/1.5 var(--app-serif); margin: 0 0 14px; }
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 0 0 1px var(--border); font-size: 15px; }
+.opt + .opt { margin-top: 8px; }
+.opt kbd { width: 22px; height: 22px; }
+.opt .mark { margin-left: auto; }
+.opt.correct { box-shadow: 0 0 0 2px var(--success); background: color-mix(in srgb, var(--success) 10%, var(--background)); }
+.opt.correct kbd { background: var(--success); color: var(--background); }
+.opt.wrong { box-shadow: 0 0 0 2px var(--destructive); background: color-mix(in srgb, var(--destructive) 9%, var(--background)); }
+.opt.wrong kbd { background: var(--destructive); color: var(--background); }
+.opt.reveal { box-shadow: 0 0 0 1px var(--success); }
+.field { width: 100%; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 0 0 1px var(--border); padding: 10px 12px; font-size: 15px; resize: none; outline: none; }
+.field:focus { box-shadow: 0 0 0 2px var(--ring); }
+.field[readonly] { background: color-mix(in srgb, var(--background) 60%, transparent); }
+pre.field { font: 13.5px/1.6 var(--app-mono); margin: 0; white-space: pre; }
+.frozen-note { font-size: 12px; color: var(--muted-foreground); margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+
+/* Feedback: the block's footer, tinted by the verdict */
+.fb { margin: 18px -22px -20px; padding: 12px 22px 14px; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; border-radius: 0 0 var(--radius) var(--radius); --tone: var(--success); --ink: var(--success-ink); background: color-mix(in srgb, var(--tone) 11%, transparent); }
+.fb.partial { --tone: var(--warning); --ink: var(--warning-ink); }
+.fb.incorrect { --tone: var(--destructive); --ink: var(--destructive-ink); }
+.fb.blank, .fb.waiting { --tone: var(--muted-foreground); --ink: var(--muted-foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-foreground); }
+.fb .ficon { width: 18px; height: 18px; flex: none; color: var(--tone); margin-top: 1px; }
+.fb strong { color: var(--ink); font-weight: 600; }
+.fb.waiting { align-items: center; }
+
+/* Verdict chips */
+.vchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--ink); background: color-mix(in srgb, var(--tone) 12%, transparent); --tone: var(--success); --ink: var(--success-ink); }
+.vchip.partial { --tone: var(--warning); --ink: var(--warning-ink); }
+.vchip.incorrect { --tone: var(--destructive); --ink: var(--destructive-ink); }
+.vchip.blank { --tone: var(--muted-foreground); --ink: var(--muted-foreground); }
+.vchip svg { width: 14px; height: 14px; color: var(--tone); }
+
+/* Dojo identity: a monogram tile with the Dojo's own hue */
+.mono { display: grid; place-items: center; flex: none; border-radius: 7px; font-weight: 650; letter-spacing: -.01em; background: oklch(0.92 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
+.dark .mono { background: oklch(0.34 0.07 var(--h)); color: oklch(0.9 0.08 var(--h)); }
+.mono.off { filter: grayscale(1); opacity: .55; }
+.dojo-row .arch { display: none; }
+.dojo-row:hover .arch, .dojo-row.hovered .arch { display: grid; }
+.dojo-row:hover .status, .dojo-row.hovered .status { display: none; }
+.dojo-row.hovered { background: color-mix(in srgb, var(--sidebar-accent) 60%, transparent); }
+/* The switcher, a card for the open Dojo; the badge counts other Dojos waiting for the learner */
+.switcher { background: var(--card); box-shadow: 0 0 0 1px var(--sidebar-border), 0 1px 2px rgb(0 0 0 / .04); }
+.switcher:hover, .switcher[aria-expanded="true"] { background: color-mix(in srgb, var(--sidebar-accent) 45%, var(--card)); }
+.badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font-size: 11px; font-weight: 650; color: var(--primary-foreground); background: var(--primary); box-shadow: 0 0 0 2px var(--sidebar); }
+.popover { position: absolute; z-index: 30; left: 12px; width: 300px; border-radius: 12px; padding: 6px; background: var(--popover); box-shadow: 0 0 0 1px var(--border), 0 16px 40px rgb(0 0 0 / .18); }
+.toast { position: absolute; z-index: 35; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; background: var(--foreground); color: var(--background); box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.toast button { color: color-mix(in srgb, var(--primary) 55%, var(--background)); font-weight: 600; }
+.dark .toast button { color: var(--primary-foreground); }
+
+/* Chat */
+.msg-you { background: var(--muted); border-radius: 14px 14px 4px 14px; padding: 8px 12px; align-self: flex-end; max-width: 88%; }
+.msg-agent p, .msg-you p { margin: 0 0 6px; } .msg-agent p:last-child, .msg-you p:last-child { margin: 0; }
+.act { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted-foreground); }
+.act + .act { margin-top: -10px; }
+.event { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted-foreground); }
+.event::before, .event::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.composer-box { border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); }
+.composer-box textarea:focus-visible { outline: none; }
+
+/* Prototype bar (not part of the design) */
+.proto { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 4px; background: #111; color: #fff; border-radius: 99px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 500 13px system-ui, sans-serif; white-space: nowrap; }
+.proto button { background: none; border: 0; color: #fff; border-radius: 99px; padding: 6px 10px; }
+.proto button:hover { background: #333; }
+.proto .divider { width: 1px; height: 18px; background: #444; margin: 0 4px; }
+.proto .on { background: #fff; color: #111; }
+.proto .on:hover { background: #ddd; }
+.note { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 100; width: min(560px, calc(100% - 32px)); background: #111; color: #ddd; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 system-ui, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.note h3 { margin: 0 0 6px; font-size: 14px; color: #fff; }
+.note p { margin: 0; }
+</style>
+</head>
+<body>
+<div class="window"><div class="lights"><i></i><i></i><i></i></div><div id="app" class="h-full"></div></div>
+<div class="note" id="note" hidden>
+  <h3>Decision: a Dojo switcher</h3>
+  <p>The sidebar belongs to the open Dojo. Its header is a switcher: a card with the Dojo's monogram, its name on up to two lines, and its phase and turn, with a badge on the corner counting the other Dojos waiting for you. Clicking it opens every Dojo with its phase and turn, the archived ones, New Dojo (⌘N) and Settings (⌘,); Esc closes it. Below the switcher come the Dojo's views and its lessons, with no "This Dojo" label: the Dojo is the frame and everything below is inside it. Each Dojo gets a monogram tile in its own hue, so it reads as a place rather than a menu item. Archive replaces Delete: it sits on each Dojo's row, shown on hover, with no menu and no confirmation. The Dojo leaves the list, a toast offers Undo (⌘Z), and "Archived" keeps it, with Restore on hover. Archiving keeps every file.</p>
+  <p style="margin-top:8px;color:#999">Not taken: B, a tree with the open Dojo unfolded under its row (every turn in sight, but a long sidebar where Dojos still read level with their own views); C, drilling in and out of a Dojo through "All Dojos" (each level gets the whole sidebar, but seeing other Dojos means leaving the Dojo's nav).</p>
+</div>
+<div class="proto" role="toolbar" aria-label="Prototype controls">
+  <button id="info">Decision</button>
+  <span class="divider"></span>
+  <span id="stages" class="flex gap-0.5"></span>
+  <span class="divider"></span>
+  <button id="theme" aria-label="Toggle theme">◐</button>
+</div>
+
+<script>
+const STAGES = [
+  { key: 'browse', label: 'Browse' },
+  { key: 'archive', label: 'Archive' },
+  { key: 'archived', label: 'Archived' },
+];
+
+const I = {
+  panelL: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  panelR: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  upDown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  quiz: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  lesson: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  records: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  restore: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+};
+const ic = (n, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+
+/* ---------- Content ---------- */
+const DOJOS = [
+  { id: 'rust', name: 'Rust: ownership y memoria', phase: 'Studying', turn: 'you', h: 285 },
+  { id: 'bayes', name: 'Estadística bayesiana', phase: 'Ready', turn: 'you', h: 205 },
+  { id: 'jp', name: 'Japonés para viajar', phase: 'Reviewing', turn: 'tutor', h: 25 },
+  { id: 'pan', name: 'Pan de masa madre', phase: 'Planning', turn: 'you', h: 75 },
+];
+const OLD_ARCHIVED = [
+  { id: 'sql', name: 'SQL para análisis', h: 150 },
+  { id: 'gtr', name: 'Guitarra: acordes básicos', h: 330 },
+];
+const CURRENT = 'rust';
+const L4 = { n: 4, title: 'Préstamos mutables y Vec', meta: 'About 20 minutes. Primary source: The Rust Book, chapter 8.1.' };
+
+/* ---------- State ---------- */
+const params = new URLSearchParams(location.search);
+const state = {
+  stage: STAGES.some(s => s.key === params.get('stage')) ? params.get('stage') : 'browse',
+};
+// Derived from the stage, then changed by clicking.
+function resetUi() {
+  state.archived = at('archived') ? ['jp'] : [];
+  state.hover = at('archive') ? 'jp' : '';
+  state.archivedOpen = at('archived');
+  state.popOpen = at('archive', 'archived');
+  state.toast = at('archived') ? 'jp' : '';
+}
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const at = (...keys) => keys.includes(state.stage);
+const byId = id => DOJOS.find(d => d.id === id) || OLD_ARCHIVED.find(d => d.id === id);
+const active = () => DOJOS.filter(d => !state.archived.includes(d.id));
+const archivedList = () => [...state.archived.map(byId), ...OLD_ARCHIVED];
+const waitingCount = () => active().filter(d => d.id !== CURRENT && d.turn === 'you').length;
+
+const btn = (label, attrs = '', kind = 'primary') => {
+  const k = kind === 'primary' ? 'bg-primary text-primary-foreground' : 'border bg-background hover:bg-accent';
+  return `<button ${attrs} class="inline-flex items-center gap-2 h-8 px-3 rounded-md text-sm font-medium shrink-0 ${k}">${label}</button>`;
+};
+const mono = (d, size, off = false) => `<span class="mono ${off ? 'off' : ''}" style="--h:${d.h};width:${size}px;height:${size}px;font-size:${Math.round(size * .5)}px;border-radius:${Math.round(size * .28)}px">${d.name[0]}</span>`;
+const marker = t => t === 'tutor' ? '<span class="spin text-muted-foreground"></span>' : '<span class="turn-dot"></span>';
+const turnText = t => t === 'tutor' ? 'tutor is working' : 'your turn';
+
+/* ---------- Sidebar ---------- */
+const navItem = (label, { current = false, n = '', sub = '', cls = 'h-8' } = {}) => `<li><button class="w-full flex items-center gap-2 rounded-md px-2 ${cls} text-[13px] text-left ${current ? 'bg-sidebar-accent font-medium' : 'hover:bg-sidebar-accent/60'}">${n ? `<span class="w-4 text-muted-foreground tabular-nums">${n}</span>` : ''}<span class="truncate">${label}</span>${sub ? `<span class="ml-auto text-xs text-muted-foreground font-normal">${sub}</span>` : ''}</button></li>`;
+const views = (cls) => navItem('Overview', { cls }) + navItem('Mission', { cls }) + navItem('Resources', { cls }) + navItem('Learning records', { sub: '10', cls }) + navItem('References', { sub: '2', cls });
+const lessons = (cls) => navItem('Valores y la pila', { n: 1, cls }) + navItem('El heap y String', { n: 2, cls }) + navItem('Ownership y préstamos', { n: 3, cls }) + navItem(L4.title, { n: 4, current: true, cls });
+const label = (text, extra = '') => `<div class="flex items-center justify-between pl-2 h-7 text-xs font-medium text-muted-foreground">${text}${extra}</div>`;
+/* A Dojo row: monogram, name, then the phase and turn, which give way to Archive on hover. */
+function dojoRow(d, { current = false } = {}) {
+  return `<li><div class="dojo-row relative flex items-center gap-2.5 rounded-md pl-2 pr-1.5 h-9 ${current ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/60'} ${state.hover === d.id ? 'hovered' : ''}" data-open="${d.id}" title="${d.phase}, ${turnText(d.turn)}">
+    ${mono(d, 22)}<span class="truncate flex-1 text-[13.5px] ${current ? 'font-semibold' : 'font-medium'}">${d.name}</span>
+    <span class="status ml-auto flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">${d.phase}${marker(d.turn)}</span>
+    <button class="arch size-7 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground shrink-0" title="Archive" data-archive="${d.id}">${ic('archive', 'size-4')}</button>
+  </div></li>`;
+}
+
+function archivedGroup() {
+  const list = archivedList();
+  const rows = list.map(d => `<li><div class="dojo-row flex items-center gap-2.5 rounded-md pl-2 pr-1.5 h-8 text-muted-foreground hover:bg-sidebar-accent/60">${mono(d, 18, true)}<span class="truncate flex-1 text-[13px]">${d.name}</span>
+    <button class="arch size-6 place-items-center rounded-md hover:bg-background hover:text-foreground shrink-0" title="Restore" data-restore="${d.id}">${ic('restore', 'size-3.5')}</button></div></li>`).join('');
+  return `<div><button class="flex items-center gap-1.5 pl-2 h-7 text-xs font-medium text-muted-foreground hover:text-foreground" data-toggle-archived>${ic(state.archivedOpen ? 'chev' : 'right', 'size-3')}Archived<span class="tabular-nums font-normal">${list.length}</span></button>${state.archivedOpen ? `<ul class="space-y-0.5 mt-0.5">${rows}</ul>` : ''}</div>`;
+}
+
+const toast = () => state.toast ? `<div class="toast" role="status">${ic('archive', 'size-4 opacity-70')}<span class="flex-1 min-w-0"><span class="block truncate font-medium">${byId(state.toast).name}</span><span class="block text-xs opacity-70">Archived</span></span><button data-undo title="Undo (⌘Z)">Undo</button></div>` : '';
+const topBar = (left = '') => `<div class="h-[52px] flex items-center justify-between pl-[84px] pr-3">${left}<span></span><button class="p-1.5 rounded-md text-muted-foreground hover:bg-sidebar-accent" title="Hide sidebar (⌘B)">${ic('panelL')}</button></div>`;
+
+function sidebar() {
+  const d = byId(CURRENT);
+  const n = waitingCount();
+  const pop = state.popOpen ? `<div class="popover" style="top:130px" role="menu">
+      <ul class="space-y-0.5">${active().map(x => dojoRow(x, { current: x.id === CURRENT })).join('')}</ul>
+      <div class="border-t my-1.5"></div>
+      ${archivedGroup()}
+      <div class="border-t my-1.5"></div>
+      <button class="w-full flex items-center gap-2 rounded-md px-2 h-8 text-[13px] hover:bg-sidebar-accent/60">${ic('plus', 'size-4 text-muted-foreground')}New Dojo<kbd class="ml-auto">⌘N</kbd></button>
+      <button class="w-full flex items-center gap-2 rounded-md px-2 h-8 text-[13px] hover:bg-sidebar-accent/60">${ic('settings', 'size-4 text-muted-foreground')}Settings<kbd class="ml-auto">⌘,</kbd></button>
+    </div>` : '';
+  return `<div class="h-full relative flex flex-col bg-sidebar border-r border-sidebar-border">
+    ${topBar()}
+    <div class="px-3 pb-4"><button class="switcher relative w-full flex items-center gap-3 rounded-[var(--radius)] px-2 py-2.5 text-left" data-switch aria-expanded="${state.popOpen}" title="Switch Dojo">
+      ${mono(d, 36)}
+      <span class="flex-1 min-w-0"><span class="block font-semibold text-[14px] leading-[1.3] line-clamp-2">${d.name}</span>
+        <span class="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">${marker(d.turn)}<span class="truncate">${d.phase}, ${turnText(d.turn)}</span></span></span>
+      ${ic('upDown', 'size-4 text-muted-foreground')}
+      ${n ? `<span class="badge" title="${n} other Dojos are waiting for you">${n}</span>` : ''}
+    </button></div>
+    <div class="flex-1 overflow-auto px-3 pb-3 space-y-5">
+      <ul class="space-y-0.5">${views()}</ul>
+      <div>${label('Lessons')}<ul class="space-y-0.5">${lessons()}</ul></div>
+    </div>
+    ${pop}${toast()}
+  </div>`;
+}
+
+/* ---------- Centre and chat (unchanged from the lesson cycle) ---------- */
+function centre() {
+  return `<div class="h-full grid grid-rows-[52px_minmax(0,1fr)]"><div class="flex items-center px-4 text-sm text-muted-foreground">Lesson 4</div><main class="overflow-auto"><div class="lesson">
+    <div class="text-sm text-muted-foreground mb-2">Lesson 4</div>
+    <h1 class="text-[32px] font-bold tracking-tight leading-tight m-0 mb-2">${L4.title}</h1>
+    <p class="text-muted-foreground m-0 mb-8 text-[15px]">${L4.meta}</p>
+    <section class="blk"><div class="blk-head">${ic('quiz', 'size-4')}Quiz<span class="text-muted-foreground font-normal">Warm-up</span><span class="meta">Got it</span></div>
+      <p class="q">Tras <code>let v2 = v;</code>, siendo <code>v</code> un <code>Vec</code>, ¿puedes seguir usando <code>v</code>?</p>
+      <button class="opt" disabled><kbd>1</kbd><span>Sí, los <code>Vec</code> se copian.</span></button>
+      <button class="opt correct" disabled><kbd>2</kbd><span>No, la propiedad pasó a <code>v2</code>.</span>${ic('check', 'icon mark')}</button>
+      <button class="opt" disabled><kbd>3</kbd><span>Solo para leer.</span></button></section>
+    <p class="prose">Un <code>Vec</code> guarda sus elementos en el heap y puede crecer. Si crece, a veces tiene que mudarse entero a otro sitio de memoria. Hoy verás por qué eso obliga a Rust a no permitir otra referencia mientras alguien lo modifica.</p>
+  </div></main></div>`;
+}
+
+function chatColumn() {
+  const you = t => `<div class="msg-you"><p>${t}</p></div>`;
+  const agent = (...ps) => `<div class="msg-agent">${ps.map(p => `<p>${p}</p>`).join('')}</div>`;
+  const act = (icon, text) => `<div class="act">${ic(icon, 'size-3.5')}${text}</div>`;
+  return `<div class="h-full flex flex-col border-l bg-background">
+    <div class="h-[52px] flex items-center justify-between px-4"><span class="font-medium text-sm">Tutor</span><span class="flex items-center gap-2"><span class="inline-flex items-center gap-2 text-xs"><span class="rounded-full border px-2 py-0.5 font-medium">Studying</span><span class="inline-flex items-center gap-1.5 text-primary font-medium"><span class="turn-dot"></span>Your turn</span></span><button class="p-1.5 rounded-md text-muted-foreground hover:bg-accent" title="Hide chat (⌥⌘B)">${ic('panelR')}</button></span></div>
+    <div class="thread flex-1 overflow-auto px-4 py-3 flex flex-col gap-4 text-[14px] leading-relaxed">
+      <button class="flex items-center gap-2 w-full text-left rounded-[10px] px-3 py-2 text-[13px] text-muted-foreground bg-muted/60 hover:bg-muted">${ic('history', 'size-4')}<span class="flex-1">Lesson 3 conversation</span><span class="text-xs">9 messages</span>${ic('right', 'size-3.5')}</button>
+      <div class="event">Lesson 4</div>
+      ${act('records', 'Read your learning records')}
+      ${agent(`Te propongo <strong>${L4.title}</strong>: por qué solo puede haber un <code>&amp;mut</code> a la vez, con un <code>Vec</code> que crece mientras lo recorres.`)}
+      ${you('Perfecto, vamos.')}
+      ${act('pen', 'Wrote lesson 4')}${act('lesson', `Published lesson 4, ${L4.title}`)}
+      ${agent('Lista. Empieza por el calentamiento.')}
+    </div>
+    <div class="p-3 pt-1"><div class="composer-box">
+      <textarea rows="1" class="block w-full resize-none border-0 outline-0 bg-transparent px-3.5 pt-3 pb-1 text-sm" placeholder="Ask your tutor…"></textarea>
+      <div class="flex items-center justify-between px-2 pb-2"><span class="inline-flex items-center gap-1.5 h-7 px-2 text-xs text-muted-foreground"><span class="size-2 rounded-full" style="background:#D97757"></span>Sonnet 5.5${ic('chev', 'size-3')}</span>
+        <span class="size-7 grid place-items-center rounded-full bg-primary text-primary-foreground opacity-30">${ic('up', 'size-4')}</span></div>
+    </div></div>
+  </div>`;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  $('#app').innerHTML = `<div class="layout"><aside class="relative" style="overflow:visible;z-index:2">${sidebar()}</aside><div>${centre()}</div><div>${chatColumn()}</div></div>`;
+  $$('[data-archive]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    state.archived = [b.dataset.archive, ...state.archived.filter(id => id !== b.dataset.archive)];
+    state.toast = b.dataset.archive; state.hover = ''; state.archivedOpen = true;
+    render();
+  });
+  $$('[data-restore]').forEach(b => b.onclick = () => {
+    state.archived = state.archived.filter(id => id !== b.dataset.restore);
+    if (state.toast === b.dataset.restore) state.toast = '';
+    render();
+  });
+  $$('[data-undo]').forEach(b => b.onclick = undo);
+  $$('[data-toggle-archived]').forEach(b => b.onclick = () => { state.archivedOpen = !state.archivedOpen; render(); });
+  $$('[data-switch]').forEach(b => b.onclick = () => { state.popOpen = !state.popOpen; render(); });
+  $$('[data-open]').forEach(r => r.onclick = () => { state.popOpen = false; render(); });
+  $$('.dojo-row').forEach(r => r.onmouseenter = () => { if (state.hover) { state.hover = ''; $$('.dojo-row.hovered').forEach(x => x.classList.remove('hovered')); } });
+
+  $('#stages').innerHTML = STAGES.map(s => `<button data-stage="${s.key}" class="${s.key === state.stage ? 'on' : ''}">${s.label}</button>`).join('');
+  $$('[data-stage]').forEach(b => b.onclick = () => go(b.dataset.stage));
+  const p = new URLSearchParams(location.search); p.set('stage', state.stage); history.replaceState(null, '', `?${p}`);
+}
+
+function undo() {
+  if (!state.toast) return;
+  state.archived = state.archived.filter(id => id !== state.toast);
+  state.toast = '';
+  render();
+}
+function go(stage) { state.stage = stage; resetUi(); render(); }
+$('#info').onclick = () => { $('#note').hidden = !$('#note').hidden; $('#info').classList.toggle('on', !$('#note').hidden); };
+const setDark = d => document.documentElement.classList.toggle('dark', d);
+setDark(matchMedia('(prefers-color-scheme: dark)').matches);
+$('#theme').onclick = () => setDark(!document.documentElement.classList.contains('dark'));
+document.addEventListener('keydown', e => {
+  if (e.metaKey && e.key === 'z') { e.preventDefault(); undo(); return; }
+  if (e.key === 'Escape' && state.popOpen) { state.popOpen = false; render(); }
+});
+document.addEventListener('mousedown', e => {
+  if (state.popOpen && !e.target.closest('.popover, [data-switch], .proto, .note')) { state.popOpen = false; render(); }
+});
+
+resetUi();
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson cycle</title>
+<!--
+  Design record: how a lesson closes and the next one starts. Decided 2026-12-19: close at the end, watch the next one built
+  (D, a mix of A and B). The stage buttons step through the cycle and ?stage= picks one; the "Decision" button shows the record.
+  Content is in Spanish on purpose: the agent writes in the learner's language.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-popover: var(--popover);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-success: var(--success); --color-warning: var(--warning); --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--app-sans); --font-serif: var(--app-serif); --font-mono: var(--app-mono);
+}
+/* Iris */
+:root {
+  --app-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --app-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --app-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --background: oklch(0.995 0.002 85); --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0); --popover: oklch(1 0 0);
+  --primary: oklch(0.52 0.19 285); --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.966 0.004 85); --muted-foreground: oklch(0.54 0.006 85);
+  --accent: oklch(0.96 0.006 85); --border: oklch(0.915 0.005 85); --input: oklch(0.915 0.005 85); --ring: oklch(0.52 0.19 285);
+  --success: oklch(0.6 0.14 150); --warning: oklch(0.7 0.15 75); --destructive: oklch(0.577 0.245 27.325);
+  --success-ink: oklch(0.42 0.12 150); --warning-ink: oklch(0.47 0.11 65); --destructive-ink: oklch(0.48 0.19 27);
+  --sidebar: oklch(0.972 0.004 85); --sidebar-accent: oklch(0.93 0.03 285); --sidebar-border: oklch(0.915 0.005 85);
+  --radius: 0.75rem; --desk: oklch(0.86 0.01 250);
+}
+.dark {
+  --background: oklch(0.17 0.006 285); --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.008 285); --popover: oklch(0.21 0.008 285);
+  --primary: oklch(0.78 0.14 285); --primary-foreground: oklch(0.18 0.05 285);
+  --muted: oklch(0.24 0.008 285); --muted-foreground: oklch(0.71 0.01 285);
+  --accent: oklch(0.27 0.01 285); --border: oklch(1 0 0 / 9%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.72 0.15 285);
+  --success: oklch(0.75 0.15 150); --warning: oklch(0.8 0.14 80); --destructive: oklch(0.704 0.191 22.216);
+  --success-ink: oklch(0.86 0.13 150); --warning-ink: oklch(0.88 0.12 85); --destructive-ink: oklch(0.82 0.12 22);
+  --sidebar: oklch(0.19 0.008 285); --sidebar-accent: oklch(0.29 0.05 285); --sidebar-border: oklch(1 0 0 / 10%);
+  --desk: oklch(0.3 0.01 250);
+}
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-[var(--desk)] text-foreground font-sans antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+}
+</style>
+<style>
+.window { position: fixed; inset: 20px; border-radius: 12px; overflow: hidden; background: var(--background); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 24px 70px rgb(0 0 0 / .28); }
+.lights { position: absolute; top: 18px; left: 18px; display: flex; gap: 8px; z-index: 5; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15); }
+.lights i:nth-child(1) { background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+.layout { display: grid; grid-template-columns: 248px minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.layout > * { min-width: 0; min-height: 0; overflow: hidden; }
+.icon { width: 16px; height: 16px; flex: none; }
+.serif { font-family: var(--app-serif); }
+code { font: 0.86em var(--app-mono); background: var(--muted); padding: 0 4px; border-radius: 4px; }
+
+.spin { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.turn-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); }
+.sk { height: 10px; border-radius: 5px; background: var(--muted); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+kbd { font: 500 11px var(--app-sans); min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 -1px 0 var(--border); }
+.btn-kbd { background: rgb(255 255 255 / .2); color: inherit; box-shadow: none; }
+
+/* Lesson */
+.lesson { max-width: calc(68ch + 152px); margin: 0 auto; padding: 8px 76px 140px; counter-reset: ex; }
+.prose { font: 18px/1.65 var(--app-serif); margin: 0 0 8px; }
+.blk { position: relative; counter-increment: ex; background: color-mix(in srgb, var(--primary) 6%, var(--background)); border-radius: var(--radius); padding: 20px 22px; margin: 24px 0; }
+.blk::before { content: counter(ex, decimal-leading-zero); position: absolute; left: -60px; top: 14px; font: 600 28px/1 var(--app-sans); color: color-mix(in srgb, var(--primary) 70%, transparent); font-variant-numeric: tabular-nums; }
+.blk-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--primary); margin-bottom: 8px; }
+.blk-head .meta { margin-left: auto; font-weight: 400; color: var(--muted-foreground); font-size: 12px; }
+.blk .q { font: 17px/1.5 var(--app-serif); margin: 0 0 14px; }
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 0 0 1px var(--border); font-size: 15px; }
+.opt + .opt { margin-top: 8px; }
+.opt kbd { width: 22px; height: 22px; }
+.opt .mark { margin-left: auto; }
+.opt.correct { box-shadow: 0 0 0 2px var(--success); background: color-mix(in srgb, var(--success) 10%, var(--background)); }
+.opt.correct kbd { background: var(--success); color: var(--background); }
+.opt.wrong { box-shadow: 0 0 0 2px var(--destructive); background: color-mix(in srgb, var(--destructive) 9%, var(--background)); }
+.opt.wrong kbd { background: var(--destructive); color: var(--background); }
+.opt.reveal { box-shadow: 0 0 0 1px var(--success); }
+.field { width: 100%; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 0 0 1px var(--border); padding: 10px 12px; font-size: 15px; resize: none; outline: none; }
+.field:focus { box-shadow: 0 0 0 2px var(--ring); }
+.field[readonly] { background: color-mix(in srgb, var(--background) 60%, transparent); }
+pre.field { font: 13.5px/1.6 var(--app-mono); margin: 0; white-space: pre; }
+.frozen-note { font-size: 12px; color: var(--muted-foreground); margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+
+/* Feedback: the block's footer, tinted by the verdict */
+.fb { margin: 18px -22px -20px; padding: 12px 22px 14px; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; border-radius: 0 0 var(--radius) var(--radius); --tone: var(--success); --ink: var(--success-ink); background: color-mix(in srgb, var(--tone) 11%, transparent); }
+.fb.partial { --tone: var(--warning); --ink: var(--warning-ink); }
+.fb.incorrect { --tone: var(--destructive); --ink: var(--destructive-ink); }
+.fb.blank, .fb.waiting { --tone: var(--muted-foreground); --ink: var(--muted-foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-foreground); }
+.fb .ficon { width: 18px; height: 18px; flex: none; color: var(--tone); margin-top: 1px; }
+.fb strong { color: var(--ink); font-weight: 600; }
+.fb.waiting { align-items: center; }
+
+/* Verdict chips */
+.vchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--ink); background: color-mix(in srgb, var(--tone) 12%, transparent); --tone: var(--success); --ink: var(--success-ink); }
+.vchip.partial { --tone: var(--warning); --ink: var(--warning-ink); }
+.vchip.incorrect { --tone: var(--destructive); --ink: var(--destructive-ink); }
+.vchip.blank { --tone: var(--muted-foreground); --ink: var(--muted-foreground); }
+.vchip svg { width: 14px; height: 14px; color: var(--tone); }
+
+/* Lesson 4 while the tutor writes it */
+.drafting .blk { pointer-events: none; }
+.part:not([hidden]) { animation: land .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes land { from { opacity: 0; transform: translateY(10px); } }
+.writing-line { display: flex; align-items: center; gap: 8px; margin-top: 20px; font-size: 13px; color: var(--muted-foreground); }
+
+/* Closing section after the last block */
+.closing { margin-top: 40px; border-radius: var(--radius); padding: 20px 22px; background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / .04); }
+
+/* Next lesson while it is agreed */
+.tile { border-radius: var(--radius); background: color-mix(in srgb, var(--primary) 5%, var(--background)); padding: 18px 20px; }
+.tile.waiting { background: none; border: 1px dashed var(--border); }
+
+/* Chat */
+.msg-you { background: var(--muted); border-radius: 14px 14px 4px 14px; padding: 8px 12px; align-self: flex-end; max-width: 88%; }
+.msg-agent p, .msg-you p { margin: 0 0 6px; } .msg-agent p:last-child, .msg-you p:last-child { margin: 0; }
+.quote { border-left: 2px solid var(--primary); padding-left: 8px; color: var(--muted-foreground); font-size: 13px; margin-bottom: 6px; }
+.act { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted-foreground); }
+.act + .act { margin-top: -10px; }
+.event { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted-foreground); }
+.event::before, .event::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.composer-box { border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); }
+.composer-box textarea:focus-visible { outline: none; }
+
+.scrim { position: absolute; inset: 0; z-index: 40; background: rgb(0 0 0 / .35); display: grid; place-items: center; }
+.dialog { width: min(460px, calc(100% - 48px)); background: var(--popover); border-radius: calc(var(--radius) + 4px); padding: 22px 24px 20px; box-shadow: 0 0 0 1px var(--border), 0 24px 60px rgb(0 0 0 / .3); }
+
+/* Prototype bar (not part of the design) */
+.proto { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 4px; background: #111; color: #fff; border-radius: 99px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 500 13px system-ui, sans-serif; white-space: nowrap; }
+.proto button { background: none; border: 0; color: #fff; border-radius: 99px; padding: 6px 10px; }
+.proto button:hover { background: #333; }
+.proto .divider { width: 1px; height: 18px; background: #444; margin: 0 4px; }
+.proto .on { background: #fff; color: #111; }
+.proto .on:hover { background: #ddd; }
+.note { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 100; width: min(560px, calc(100% - 32px)); background: #111; color: #ddd; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 system-ui, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.note h3 { margin: 0 0 6px; font-size: 14px; color: #fff; }
+.note p { margin: 0; }
+
+/* Sidebar: the open Dojo's switcher (decided in sidebar.html, which also holds its menu and archiving) */
+.mono { display: grid; place-items: center; flex: none; font-weight: 650; letter-spacing: -.01em; background: oklch(0.92 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
+.dark .mono { background: oklch(0.34 0.07 var(--h)); color: oklch(0.9 0.08 var(--h)); }
+.switcher { background: var(--card); box-shadow: 0 0 0 1px var(--sidebar-border), 0 1px 2px rgb(0 0 0 / .04); }
+.switcher:hover { background: color-mix(in srgb, var(--sidebar-accent) 45%, var(--card)); }
+.badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font-size: 11px; font-weight: 650; color: var(--primary-foreground); background: var(--primary); box-shadow: 0 0 0 2px var(--sidebar); }
+</style>
+</head>
+<body>
+<div class="window"><div class="lights"><i></i><i></i><i></i></div><div id="app" class="h-full"></div></div>
+<div class="note" id="note" hidden>
+  <h3>Decision: close at the end, watch the next one built</h3>
+  <p>The lesson ends with a closing section after the last block: how many blocks are answered and "I'm done" (⌘↵), which asks for confirmation and says how many are blank. Finishing freezes the answers; while the tutor reviews, each block's footer reads "Waiting for your tutor's feedback" and the closing section shows the review in progress. Once feedback is in, each footer becomes the verdict and the closing section shows one chip per verdict, which scrolls to the block, and "Next lesson". "Next lesson" opens lesson 4 at once as "Being agreed", with the tutor's proposal. When the learner agrees, the page becomes the draft: the real title, then each block as the tutor writes it (streamed from the Write call), read-only. Publishing makes it answerable (press ↵ in the composer at "Next lesson" to play it). The new session folds the lesson 3 conversation into one row that opens it read-only.</p>
+  <p style="margin-top:8px;color:#999">Not taken: A as it was, keeping lesson 3 in the centre until lesson 4 is published (you never see the next lesson take shape); B, a floating lesson bar for "I'm done" and the summary (always on screen, and the summary sits away from the blocks it points to); C, "I'm done" and "Next lesson" in the chat with the Overview in the centre (finishing lives far from the lesson). For the live build, also not taken: the agent appending block by block with Edit (slower, more tool calls) and no live build at all.</p>
+</div>
+<div class="proto" role="toolbar" aria-label="Prototype controls">
+  <button id="info">Decision</button>
+  <span class="divider"></span>
+  <span id="stages" class="flex gap-0.5"></span>
+  <span class="divider"></span>
+  <button id="theme" aria-label="Toggle theme">◐</button>
+</div>
+
+<script>
+const STAGES = [
+  { key: 'studying', label: 'Studying' },
+  { key: 'confirm', label: 'I\'m done?' },
+  { key: 'reviewing', label: 'Reviewing' },
+  { key: 'ready', label: 'Ready' },
+  { key: 'planning', label: 'Next lesson' },
+  { key: 'writing', label: 'Writing' },
+  { key: 'published', label: 'Published' },
+];
+
+const I = {
+  panelL: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  panelR: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  upDown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  okCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  halfCircle: '<circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor"/>',
+  xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  dashCircle: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
+  quiz: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  lesson: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  records: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+  swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+};
+const ic = (n, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const mark = (size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="var(--primary)"/><rect x="5" y="5" width="5" height="12" rx="1.2" fill="var(--primary-foreground)"/><rect x="12" y="5" width="5" height="5" rx="1.2" fill="var(--primary-foreground)" opacity=".85"/><rect x="12" y="12" width="5" height="5" rx="1.2" fill="var(--primary-foreground)" opacity=".6"/></svg>`;
+
+/* ---------- Content, as the agent would have written it ---------- */
+const L3 = { n: 3, title: 'Ownership y préstamos', meta: 'About 15 minutes. Primary source: The Rust Book, chapter 4.' };
+const L4 = { n: 4, title: 'Préstamos mutables y Vec', objective: 'Entender por qué solo puede haber un <code>&amp;mut</code> a la vez, con un <code>Vec</code> que crece.', meta: 'About 20 minutes. Primary source: The Rust Book, chapter 8.1.' };
+const BLOCKS = [
+  { id: 'warm-heap', kind: 'quiz', warmup: true, q: '¿Dónde vive el texto de un <code>String</code>?',
+    opts: ['En la pila, junto a la variable.', 'En el heap; la pila guarda puntero, longitud y capacidad.', 'En el binario, como los literales.'], correct: 1, chosen: 1,
+    fb: { v: 'correct', c: 'Exacto, y por eso moverlo es barato: solo se copian esos tres valores.' } },
+  { prose: 'Cuando asignas un <code>String</code> a otra variable, Rust no copia el heap: mueve la propiedad. La variable original deja de ser válida y el compilador no te deja usarla.' },
+  { id: 'move', kind: 'quiz', q: 'Tras <code>let b = a;</code>, siendo <code>a</code> un <code>String</code>, ¿qué pasa con <code>a</code>?',
+    opts: ['Sigue siendo válida: es una copia.', 'Ya no es válida: la propiedad pasó a <code>b</code>.', 'Las dos apuntan al mismo heap y las dos valen.'], correct: 1, chosen: 2,
+    fb: { v: 'incorrect', c: 'Pensaste como en C con punteros. Rust no admite dos dueños: tras el move, usar <code>a</code> da el error E0382.' } },
+  { id: 'borrow-fn', kind: 'code', q: 'Cambia la firma para que <code>longitud</code> no se quede con el <code>String</code>.',
+    answer: 'fn longitud(s: &String) -> usize {\n    s.len()\n}', fb: { v: 'partial', c: 'Compila y ya no mueve. Lo idiomático es <code>&amp;str</code>: acepta también literales.' } },
+  { id: 'two-mut', kind: 'recall', q: 'En una frase: ¿por qué Rust no permite dos <code>&amp;mut</code> a la vez?', answer: '', fb: null },
+];
+const ANSWERABLE = BLOCKS.filter(b => b.kind);
+const VERDICT = {
+  correct: { icon: 'okCircle', label: 'Correct' },
+  partial: { icon: 'halfCircle', label: 'Partial' },
+  incorrect: { icon: 'xCircle', label: 'Incorrect' },
+  blank: { icon: 'dashCircle', label: 'Blank' },
+};
+const verdictOf = b => b.fb ? b.fb.v : 'blank';
+const COUNTS = Object.keys(VERDICT).map(v => [v, ANSWERABLE.filter(b => verdictOf(b) === v).length]).filter(([, n]) => n);
+const ANSWERED = ANSWERABLE.filter(b => b.kind === 'quiz' || b.answer).length;
+const OTHER_DOJOS = [
+  { name: 'Estadística bayesiana', phase: 'Ready', turn: 'you' },
+  { name: 'Japonés para viajar', phase: 'Reviewing', turn: 'tutor' },
+];
+
+/* ---------- State ---------- */
+const params = new URLSearchParams(location.search);
+const state = {
+  stage: STAGES.some(s => s.key === params.get('stage')) ? params.get('stage') : 'studying',
+};
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const at = (...keys) => keys.includes(state.stage);
+const finished = () => at('reviewing', 'ready', 'planning', 'published');
+const feedbackIn = () => at('ready', 'planning', 'writing', 'published');
+const nextSession = () => at('planning', 'writing', 'published');
+const dojo = () => ({
+  studying: ['Studying', 'you'], confirm: ['Studying', 'you'], reviewing: ['Reviewing', 'tutor'],
+  ready: ['Ready', 'you'], planning: ['Planning', 'you'], writing: ['Planning', 'tutor'], published: ['Studying', 'you'],
+})[state.stage];
+
+const turnHTML = turn => turn === 'tutor'
+  ? '<span class="inline-flex items-center gap-1.5 text-muted-foreground"><span class="spin"></span>Tutor is working</span>'
+  : '<span class="inline-flex items-center gap-1.5 text-primary font-medium"><span class="turn-dot"></span>Your turn</span>';
+const statusHTML = () => { const [phase, turn] = dojo(); return `<span class="inline-flex items-center gap-2 text-xs"><span class="rounded-full border px-2 py-0.5 font-medium">${phase}</span>${turnHTML(turn)}</span>`; };
+const btn = (label, attrs = '', kind = 'primary', kbd = '') => {
+  const k = kind === 'primary' ? 'bg-primary text-primary-foreground' : 'border bg-background hover:bg-accent';
+  return `<button ${attrs} class="inline-flex items-center gap-2 h-8 px-3 rounded-md text-sm font-medium shrink-0 ${k}">${label}${kbd ? `<kbd class="${kind === 'primary' ? 'btn-kbd' : ''}">${kbd}</kbd>` : ''}</button>`;
+};
+const chips = () => COUNTS.map(([v, n]) => `<a href="#blk-${ANSWERABLE.find(b => verdictOf(b) === v).id}" class="vchip ${v}">${ic(VERDICT[v].icon)}${n} ${VERDICT[v].label.toLowerCase()}</a>`).join('');
+
+/* ---------- Sidebar ---------- */
+/* The open Dojo's switcher: monogram, name, phase and turn, and a badge for other Dojos waiting for the learner. */
+function switcher(name, phase, turn, waiting, h = 285) {
+  const marker = turn === 'tutor' ? '<span class="spin"></span>' : '<span class="turn-dot"></span>';
+  return `<div class="px-3 pb-4"><button class="switcher relative w-full flex items-center gap-3 rounded-[var(--radius)] px-2 py-2.5 text-left" title="Switch Dojo">
+    <span class="mono" style="--h:${h};width:36px;height:36px;font-size:18px;border-radius:10px">${name[0]}</span>
+    <span class="flex-1 min-w-0"><span class="block font-semibold text-[14px] leading-[1.3] line-clamp-2">${name}</span>
+      <span class="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">${marker}<span class="truncate">${phase}, ${turn === "tutor" ? "tutor is working" : "your turn"}</span></span></span>
+    ${ic('upDown', 'size-4 text-muted-foreground')}
+    ${waiting ? `<span class="badge" title="${waiting} other ${waiting === 1 ? 'Dojo is' : 'Dojos are'} waiting for you">${waiting}</span>` : ''}
+  </button></div>`;
+}
+
+function sidebar() {
+  const [phase, turn] = dojo();
+  const item = (label, { current = false, n = '', sub = '' } = {}) => `<li><button class="w-full flex items-center gap-2 rounded-md px-2 h-8 text-[13px] text-left ${current ? 'bg-sidebar-accent font-medium' : 'hover:bg-sidebar-accent/60'}">${n ? `<span class="w-4 text-muted-foreground tabular-nums">${n}</span>` : ''}<span class="truncate">${label}</span>${sub ? `<span class="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground font-normal">${sub}</span>` : ''}</button></li>`;
+  const group = (title, items, extra = '') => `<div><div class="flex items-center justify-between pl-2 h-7 text-xs font-medium text-muted-foreground">${title}${extra}</div><ul class="space-y-0.5">${items}</ul></div>`;
+  const centreIs = centreView();
+  const lessons = item('Valores y la pila', { n: 1 }) + item('El heap y String', { n: 2 })
+    + item(L3.title, { n: 3, current: centreIs === 'l3' })
+    + (at('planning') ? item('Being agreed', { n: 4, current: centreIs === 'l4-draft', sub: '<span class="turn-dot"></span>' })
+      : at('writing') ? item(L4.title, { n: 4, current: centreIs === 'l4-draft', sub: '<span class="spin"></span>' })
+      : at('published') ? item(L4.title, { n: 4, current: true }) : '');
+  return `
+    <div class="h-full flex flex-col bg-sidebar border-r border-sidebar-border">
+      <div class="h-[52px] flex items-center justify-end px-3"><button class="p-1.5 rounded-md text-muted-foreground hover:bg-sidebar-accent" title="Hide sidebar (⌘B)">${ic('panelL')}</button></div>
+      ${switcher('Rust: ownership y memoria', phase, turn, OTHER_DOJOS.filter(d => d.turn === 'you').length)}
+      <div class="flex-1 overflow-auto px-3 pb-3 space-y-5">
+        <ul class="space-y-0.5">${item('Overview') + item('Mission') + item('Resources') + item('Learning records', { sub: feedbackIn() ? '10' : '8' }) + item('References', { sub: '2' })}</ul>
+        ${group('Lessons', lessons)}
+      </div>
+    </div>`;
+}
+
+/* ---------- Lesson ---------- */
+function block(b) {
+  if (b.prose) return `<p class="prose">${b.prose}</p>`;
+  const frozen = finished();
+  const head = { quiz: ['quiz', 'Quiz'], code: ['code', 'Write code'], recall: ['pen', 'Recall'] }[b.kind];
+  let meta = b.warmup ? 'Warm-up' : '';
+  let body;
+  if (b.kind === 'quiz') {
+    const got = b.chosen === b.correct;
+    meta = got ? 'Got it' : 'Missed';
+    body = b.opts.map((o, i) => {
+      const cls = i === b.chosen ? (got ? 'correct' : 'wrong') : (!got && i === b.correct ? 'reveal' : '');
+      const markIcon = i === b.chosen ? ic(got ? 'check' : 'x', 'icon mark') : (!got && i === b.correct ? ic('check', 'icon mark text-[var(--success)]') : '');
+      return `<button class="opt ${cls}" disabled><kbd>${i + 1}</kbd><span>${o}</span>${markIcon}</button>`;
+    }).join('');
+  } else if (b.kind === 'code') {
+    meta = frozen ? 'Answered' : 'Saved';
+    body = `<pre class="field">${b.answer.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
+  } else {
+    meta = frozen ? 'Blank' : '';
+    body = frozen
+      ? `<div class="field text-muted-foreground italic">No answer</div>`
+      : `<textarea class="field" rows="2" placeholder="Your answer"></textarea>`;
+  }
+  let footer = '';
+  if (at('reviewing')) footer = `<div class="fb waiting"><span class="spin"></span><span>Waiting for your tutor's feedback</span></div>`;
+  if (feedbackIn()) {
+    const v = verdictOf(b);
+    footer = b.fb
+      ? `<div class="fb ${v}">${ic(VERDICT[v].icon, 'ficon')}<span><strong>${VERDICT[v].label}.</strong> ${b.fb.c}</span></div>`
+      : `<div class="fb blank">${ic('dashCircle', 'ficon')}<span><strong>Not answered.</strong> Your tutor takes it up in a later lesson.</span></div>`;
+  }
+  return `<section class="blk" id="blk-${b.id}"><div class="blk-head">${ic(head[0], 'size-4')}${head[1]}${b.warmup && b.kind === 'quiz' ? '<span class="text-muted-foreground font-normal">Warm-up</span>' : ''}<span class="meta">${meta}</span></div>
+    <p class="q">${b.q}</p>${body}${footer}</section>`;
+}
+
+function lessonHead(L, tag = '') {
+  return `<div class="text-sm text-muted-foreground mb-2 flex items-center gap-2">Lesson ${L.n}${tag}</div>
+    <h1 class="text-[32px] font-bold tracking-tight leading-tight m-0 mb-2">${L.title}</h1>
+    <p class="text-muted-foreground m-0 mb-8 text-[15px]">${L.meta}</p>`;
+}
+
+function lesson3() {
+  const tag = finished() ? `<span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs">${ic('lock', 'size-3')}Finished</span>` : '';
+  return `<div class="lesson">${lessonHead(L3, tag)}${BLOCKS.map(block).join('')}${closing()}</div>`;
+}
+
+/* Lesson 4 in the order the tutor writes it. */
+const L4_PARTS = [
+  `<section class="blk"><div class="blk-head">${ic('quiz', 'size-4')}Quiz<span class="text-muted-foreground font-normal">Warm-up</span><span class="meta"></span></div>
+      <p class="q">Tras <code>let v2 = v;</code>, siendo <code>v</code> un <code>Vec</code>, ¿puedes seguir usando <code>v</code>?</p>
+      <button class="opt"><kbd>1</kbd><span>Sí, los <code>Vec</code> se copian.</span></button>
+      <button class="opt"><kbd>2</kbd><span>No, la propiedad pasó a <code>v2</code>.</span></button>
+      <button class="opt"><kbd>3</kbd><span>Solo para leer.</span></button></section>`,
+  `<p class="prose">Un <code>Vec</code> guarda sus elementos en el heap y puede crecer. Si crece, a veces tiene que mudarse entero a otro sitio de memoria. Hoy verás por qué eso obliga a Rust a no permitir otra referencia mientras alguien lo modifica.</p>`,
+  `<section class="blk"><div class="blk-head">${ic('quiz', 'size-4')}Quiz<span class="meta"></span></div>
+      <p class="q">Con <code>let primero = &amp;v[0];</code> todavía en uso, ¿por qué falla <code>v.push(4)</code>?</p>
+      <button class="opt"><kbd>1</kbd><span><code>push</code> necesita <code>&amp;mut v</code> y ya hay un préstamo de lectura.</span></button>
+      <button class="opt"><kbd>2</kbd><span>Los <code>Vec</code> no pueden crecer después de crearse.</span></button>
+      <button class="opt"><kbd>3</kbd><span><code>primero</code> es una copia y Rust lo prohíbe.</span></button></section>`,
+  `<section class="blk"><div class="blk-head">${ic('code', 'size-4')}Write code<span class="meta"></span></div>
+      <p class="q">Reordena el código para que compile sin clonar nada.</p>
+      <textarea class="field font-mono text-[13.5px] leading-relaxed" rows="4" spellcheck="false">let mut v = vec![1, 2, 3];
+let primero = &amp;v[0];
+v.push(4);
+println!("{primero}");</textarea></section>`,
+];
+
+function lesson4() {
+  return `<div class="lesson">${lessonHead(L4)}${L4_PARTS.join('')}</div>`;
+}
+
+/* Lesson 4 as the tutor writes it: each part appears when it lands in the file, read-only until published. */
+function lesson4Writing() {
+  return `<div class="lesson drafting">${lessonHead(L4)}
+    ${L4_PARTS.map((p, i) => `<div class="part" data-part="${i}" hidden>${p}</div>`).join('')}
+    <div class="writing-line"><span class="spin"></span>Your tutor is writing. You can answer once it is published.</div></div>`;
+}
+
+function closing() {
+  const s = state.stage;
+  if (at('studying', 'confirm')) return `<section class="closing flex items-center gap-4">
+      <div class="flex-1"><div class="font-semibold">End of lesson 3</div><p class="text-sm text-muted-foreground m-0 mt-0.5">${ANSWERED} of ${ANSWERABLE.length} answered. Finishing freezes your answers and sends them to your tutor.</p></div>
+      ${btn('I\'m done', 'data-finish title="Finish the lesson (⌘↵)"', 'primary', '⌘↵')}</section>`;
+  if (s === 'reviewing') return `<section class="closing flex items-center gap-3"><span class="spin text-primary"></span>
+      <div><div class="font-semibold">Your tutor is reviewing your answers</div><p class="text-sm text-muted-foreground m-0 mt-0.5">Feedback appears under each block.</p></div></section>`;
+  return `<section class="closing">
+      <div class="flex items-start gap-4"><div class="flex-1"><div class="font-semibold">Feedback is in</div><p class="text-sm text-muted-foreground m-0 mt-0.5">Your tutor also summed it up in the chat.</p></div>${btn('Next lesson', 'data-next')}</div>
+      <div class="flex flex-wrap gap-2 mt-4">${chips()}</div></section>`;
+}
+
+/* Lesson 4 while it is agreed, then while it is written */
+function lesson4Draft() {
+  if (at('writing')) return lesson4Writing();
+  return `<div class="lesson">
+    <div class="text-sm text-muted-foreground mb-2">Lesson 4</div>
+    <h1 class="text-[32px] font-bold tracking-tight leading-tight m-0 mb-2">Being agreed</h1>
+    <p class="text-muted-foreground m-0 mb-8 text-[15px]">Your tutor proposes it from your learning records. Agree or change it in the chat.</p>
+    <section class="tile"><div class="flex items-center justify-between mb-2"><span class="flex items-center gap-2 text-sm font-semibold text-primary">${ic('lesson', 'size-4')}Proposed</span><span class="flex items-center gap-1.5 text-xs font-medium text-primary"><span class="turn-dot"></span>Waiting for your OK</span></div>
+      <div class="text-[20px] font-semibold">${L4.title}</div>
+      <p class="serif text-[16px] m-0 mt-1">${L4.objective}</p>
+      <p class="text-sm text-muted-foreground m-0 mt-3">About 20 minutes. Opens with a warm-up on moves, the question you missed.</p></section>
+    <section class="tile waiting mt-4"><div class="text-sm font-semibold text-muted-foreground">Blocks</div><div class="space-y-2.5 mt-3"><div class="sk w-[86%]"></div><div class="sk w-[70%]"></div><div class="sk w-[78%]"></div></div><p class="text-sm text-muted-foreground m-0 mt-3">Written once you agree.</p></section>
+  </div>`;
+}
+
+function centreView() {
+  if (at('published')) return 'l4';
+  if (at('planning', 'writing')) return 'l4-draft';
+  return 'l3';
+}
+
+function centre() {
+  const view = centreView();
+  const body = { l3: lesson3(), l4: lesson4(), 'l4-draft': lesson4Draft() }[view];
+  return `<div class="h-full grid grid-rows-[52px_minmax(0,1fr)]"><div class="flex items-center px-4 text-sm text-muted-foreground">Lesson ${view === 'l3' ? 3 : 4}</div><main class="overflow-auto">${body}</main></div>`;
+}
+
+/* ---------- Chat ---------- */
+function thread() {
+  const you = (t, q = '') => `<div class="msg-you">${q ? `<div class="quote">${q}</div>` : ''}<p>${t}</p></div>`;
+  const agent = (...ps) => `<div class="msg-agent">${ps.map(p => `<p>${p}</p>`).join('')}</div>`;
+  const act = (icon, text, working = false) => `<div class="act">${working ? '<span class="spin"></span>' : ic(icon, 'size-3.5')}${text}</div>`;
+  const s = state.stage;
+  if (nextSession()) {
+    const parts = [
+      `<button class="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-muted-foreground bg-muted/60 hover:bg-muted w-full text-left">${ic('history', 'size-4')}<span class="flex-1">Lesson 3 conversation</span><span class="text-xs">9 messages</span>${ic('right', 'size-3.5')}</button>`,
+      '<div class="event">Lesson 4</div>',
+      act('records', 'Read your learning records'),
+      agent(`Te propongo <strong>${L4.title}</strong>: por qué solo puede haber un <code>&amp;mut</code> a la vez, con un <code>Vec</code> que crece mientras lo recorres.`, 'Empieza con un calentamiento sobre moves, que es lo que fallaste. Unos 20 minutos. ¿Te parece?'),
+    ];
+    if (s === 'writing') parts.push(you('Perfecto, vamos.'), act('', 'Writing lesson 4', true));
+    if (s === 'published') parts.push(you('Perfecto, vamos.'), act('pen', 'Wrote lesson 4'), act('lesson', `Published lesson 4, ${L4.title}`), agent('Lista. Empieza por el calentamiento.'));
+    return parts.join('');
+  }
+  const parts = [
+    '<div class="event">Lesson 3</div>',
+    agent('Lista. Empieza por el calentamiento; si algo no encaja, selecciona el fragmento y pregúntame.'),
+    you('¿Y si quiero seguir usando las dos?', 'La variable original deja de ser válida'),
+    agent('Entonces clonas: <code>a.clone()</code> copia también el heap. Cuesta más, así que Rust te obliga a pedirlo.'),
+  ];
+  if (at('studying', 'confirm')) return parts.join('');
+  parts.push('<div class="event">Lesson 3 finished</div>');
+  if (s === 'reviewing') return parts.join('') + act('', 'Reviewing your answers', true);
+  parts.push(act('okCircle', 'Feedback saved'), act('records', 'Added 2 learning records'),
+    agent('Clavaste el calentamiento. En el move pensaste como en C, así que la próxima lección empieza repasándolo.', 'La función compila; te dejé una nota sobre <code>&amp;str</code>. La pregunta de <code>&amp;mut</code> quedó en blanco: la retomamos con <code>Vec</code>.'));
+  return parts.join('');
+}
+
+function chatColumn() {
+  return `
+  <div class="h-full flex flex-col border-l bg-background">
+    <div class="h-[52px] flex items-center justify-between px-4"><span class="font-medium text-sm">Tutor</span>
+      <span class="flex items-center gap-2">${statusHTML()}<button class="p-1.5 rounded-md text-muted-foreground hover:bg-accent" title="Hide chat (⌥⌘B)">${ic('panelR')}</button></span></div>
+    <div class="thread flex-1 overflow-auto px-4 py-3 flex flex-col gap-4 text-[14px] leading-relaxed">${thread()}</div>
+    <div class="p-3 pt-1"><div class="composer-box">
+      <textarea rows="1" class="block w-full resize-none border-0 outline-0 bg-transparent px-3.5 pt-3 pb-1 text-sm" placeholder="${at('planning') ? 'Answer your tutor…' : 'Ask your tutor…'}"></textarea>
+      <div class="flex items-center justify-between px-2 pb-2"><span class="inline-flex items-center gap-1.5 h-7 px-2 text-xs text-muted-foreground"><span class="size-2 rounded-full" style="background:#D97757"></span>Sonnet 5.5${ic('chev', 'size-3')}</span>
+        <span class="size-7 grid place-items-center rounded-full bg-primary text-primary-foreground opacity-30">${ic('up', 'size-4')}</span></div>
+    </div></div>
+  </div>`;
+}
+
+function confirmDialog() {
+  const blank = ANSWERABLE.length - ANSWERED;
+  return `<div class="scrim"><div class="dialog" role="alertdialog" aria-labelledby="cf-t">
+    <h2 id="cf-t" class="text-[17px] font-semibold m-0 mb-2">Finish lesson 3?</h2>
+    <p class="text-sm text-muted-foreground m-0">Your answers freeze and your tutor reviews them. ${blank === 1 ? '1 block is blank; it goes as unanswered.' : `${blank} blocks are blank; they go as unanswered.`}</p>
+    <div class="mt-5 flex justify-end gap-2">${btn('Keep studying', 'data-stage-go="studying"', 'outline', 'esc')}${btn('I\'m done', 'data-stage-go="reviewing"', 'primary', '↵')}</div>
+  </div></div>`;
+}
+
+/* ---------- Render ---------- */
+let buildTimer;
+function render() {
+  $('#app').innerHTML = `
+    <div class="layout"><aside>${sidebar()}</aside><div>${centre()}</div><div>${chatColumn()}</div></div>
+    ${at('confirm') ? confirmDialog() : ''}`;
+  // The Tailwind browser build styles new markup a tick later, so scroll after it.
+  setTimeout(() => {
+    const t = $('.thread'); t.scrollTop = t.scrollHeight;
+    const main = $('main');
+    if (centreView() === 'l3' && !at('studying')) main.scrollTop = main.scrollHeight;
+  }, 80);
+  clearTimeout(buildTimer);
+  const parts = $$('.part');
+  if (parts.length) {
+    let i = 0;
+    const land = () => {
+      if (i < parts.length) { parts[i++].hidden = false; buildTimer = setTimeout(land, 1100); }
+      else buildTimer = setTimeout(() => go('published'), 1400);
+    };
+    buildTimer = setTimeout(land, 500);
+  }
+  const reply = $('.composer-box textarea');
+  reply.title = at('planning') ? 'Press ↵ to agree and let the tutor write lesson 4' : '';
+  reply.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && at('planning')) { e.preventDefault(); go('writing'); } };
+  $$('[data-finish]').forEach(b => b.onclick = () => go('confirm'));
+  $$('[data-next]').forEach(b => b.onclick = () => go('planning'));
+  $$('[data-stage-go]').forEach(b => b.onclick = () => go(b.dataset.stageGo));
+  $$('a.vchip').forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute('href')).scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+
+  $('#stages').innerHTML = STAGES.map(s => `<button data-stage="${s.key}" class="${s.key === state.stage ? 'on' : ''}">${s.label}</button>`).join('');
+  $$('[data-stage]').forEach(b => b.onclick = () => go(b.dataset.stage));
+  const p = new URLSearchParams(location.search); p.set('stage', state.stage); history.replaceState(null, '', `?${p}`);
+}
+
+function go(stage) { state.stage = stage; render(); }
+$('#info').onclick = () => { $('#note').hidden = !$('#note').hidden; $('#info').classList.toggle('on', !$('#note').hidden); };
+const setDark = d => document.documentElement.classList.toggle('dark', d);
+setDark(matchMedia('(prefers-color-scheme: dark)').matches);
+$('#theme').onclick = () => setDark(!document.documentElement.classList.contains('dark'));
+document.addEventListener('keydown', e => {
+  if (e.metaKey && e.key === 'Enter' && at('studying')) { e.preventDefault(); go('confirm'); return; }
+  if (at('confirm') && e.key === 'Escape') { go('studying'); return; }
+  if (at('confirm') && e.key === 'Enter') go('reviewing');
+});
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dojo main screen</title>
+<!--
+  Design record: the main screen's layout. Decided 2026-12-18 and redrawn 2026-12-19 with every later decision in place.
+  Three columns (the Dojo's sidebar, the lesson, the chat), each side hideable. The stage buttons show each layout and ?stage= picks one;
+  ⌘B and ⌥⌘B toggle the sides, and selecting text then pressing ⌘L asks about it. The "Decision" button shows the record.
+  Content is in Spanish on purpose: the agent writes in the learner's language.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+<style type="text/tailwindcss">
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-popover: var(--popover);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-success: var(--success); --color-warning: var(--warning); --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--app-sans); --font-serif: var(--app-serif); --font-mono: var(--app-mono);
+}
+/* Iris */
+:root {
+  --app-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --app-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --app-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --background: oklch(0.995 0.002 85); --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0); --popover: oklch(1 0 0);
+  --primary: oklch(0.52 0.19 285); --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.966 0.004 85); --muted-foreground: oklch(0.54 0.006 85);
+  --accent: oklch(0.96 0.006 85); --border: oklch(0.915 0.005 85); --input: oklch(0.915 0.005 85); --ring: oklch(0.52 0.19 285);
+  --success: oklch(0.6 0.14 150); --warning: oklch(0.7 0.15 75); --destructive: oklch(0.577 0.245 27.325);
+  --success-ink: oklch(0.42 0.12 150); --warning-ink: oklch(0.47 0.11 65); --destructive-ink: oklch(0.48 0.19 27);
+  --sidebar: oklch(0.972 0.004 85); --sidebar-accent: oklch(0.93 0.03 285); --sidebar-border: oklch(0.915 0.005 85);
+  --radius: 0.75rem; --desk: oklch(0.86 0.01 250);
+}
+.dark {
+  --background: oklch(0.17 0.006 285); --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.008 285); --popover: oklch(0.21 0.008 285);
+  --primary: oklch(0.78 0.14 285); --primary-foreground: oklch(0.18 0.05 285);
+  --muted: oklch(0.24 0.008 285); --muted-foreground: oklch(0.71 0.01 285);
+  --accent: oklch(0.27 0.01 285); --border: oklch(1 0 0 / 9%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.72 0.15 285);
+  --success: oklch(0.75 0.15 150); --warning: oklch(0.8 0.14 80); --destructive: oklch(0.704 0.191 22.216);
+  --success-ink: oklch(0.86 0.13 150); --warning-ink: oklch(0.88 0.12 85); --destructive-ink: oklch(0.82 0.12 22);
+  --sidebar: oklch(0.19 0.008 285); --sidebar-accent: oklch(0.29 0.05 285); --sidebar-border: oklch(1 0 0 / 10%);
+  --desk: oklch(0.3 0.01 250);
+}
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-[var(--desk)] text-foreground font-sans antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+}
+</style>
+<style>
+.window { position: fixed; inset: 20px; border-radius: 12px; overflow: hidden; background: var(--background); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 24px 70px rgb(0 0 0 / .28); }
+.lights { position: absolute; top: 18px; left: 18px; display: flex; gap: 8px; z-index: 5; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15); }
+.lights i:nth-child(1) { background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+.layout { display: grid; grid-template-columns: 248px minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.layout > * { min-width: 0; min-height: 0; overflow: hidden; }
+.icon { width: 16px; height: 16px; flex: none; }
+.serif { font-family: var(--app-serif); }
+code { font: 0.86em var(--app-mono); background: var(--muted); padding: 0 4px; border-radius: 4px; }
+
+.spin { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.turn-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); }
+.sk { height: 10px; border-radius: 5px; background: var(--muted); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+kbd { font: 500 11px var(--app-sans); min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 -1px 0 var(--border); }
+.btn-kbd { background: rgb(255 255 255 / .2); color: inherit; box-shadow: none; }
+
+.layout { transition: grid-template-columns .22s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .layout { transition: none; } }
+
+/* Lesson */
+.lesson { max-width: calc(68ch + 152px); margin: 0 auto; padding: 8px 76px 140px; counter-reset: ex; }
+.prose { font: 18px/1.65 var(--app-serif); margin: 0 0 14px; }
+.blk { position: relative; counter-increment: ex; background: color-mix(in srgb, var(--primary) 6%, var(--background)); border-radius: var(--radius); padding: 20px 22px; margin: 24px 0; }
+.blk::before { content: counter(ex, decimal-leading-zero); position: absolute; left: -60px; top: 14px; font: 600 28px/1 var(--app-sans); color: color-mix(in srgb, var(--primary) 70%, transparent); font-variant-numeric: tabular-nums; }
+.blk-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--primary); margin-bottom: 8px; }
+.blk .q { font: 17px/1.5 var(--app-serif); margin: 0 0 14px; }
+pre.code { font: 13.5px/1.6 var(--app-mono); margin: 0 0 14px; padding: 12px 14px; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 0 0 1px var(--border); white-space: pre; overflow: auto; }
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 0 0 1px var(--border); font-size: 15px; }
+.opt + .opt { margin-top: 8px; }
+.opt kbd { width: 22px; height: 22px; }
+.field { width: 100%; border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: 0 0 0 1px var(--border); padding: 10px 12px; font-size: 15px; resize: none; outline: none; }
+.field:focus { box-shadow: 0 0 0 2px var(--ring); }
+.pop { position: fixed; transform: translateX(-50%); z-index: 50; }
+
+/* Chat */
+.msg-you { background: var(--muted); border-radius: 14px 14px 4px 14px; padding: 8px 12px; align-self: flex-end; max-width: 88%; }
+.msg-agent p, .msg-you p { margin: 0 0 6px; } .msg-agent p:last-child, .msg-you p:last-child { margin: 0; }
+.act { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted-foreground); }
+.event { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted-foreground); }
+.event::before, .event::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.composer-box { border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); }
+.composer-box:focus-within { border-color: color-mix(in srgb, var(--ring) 60%, var(--input)); }
+.editor:focus-visible { outline: none; }
+.editor { min-height: 44px; max-height: 160px; overflow: auto; padding: 12px 14px 4px; font-size: 14px; line-height: 1.7; }
+.editor:empty::before { content: attr(data-placeholder); color: var(--muted-foreground); }
+.qtok { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: baseline; padding: 0 6px; border-radius: 6px; font-size: 12.5px; line-height: 1.6; background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
+.qtok svg { color: var(--primary); }
+
+/* Sidebar: the open Dojo's switcher (decided in sidebar.html) */
+.mono { display: grid; place-items: center; flex: none; font-weight: 650; letter-spacing: -.01em; background: oklch(0.92 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
+.dark .mono { background: oklch(0.34 0.07 var(--h)); color: oklch(0.9 0.08 var(--h)); }
+.switcher { background: var(--card); box-shadow: 0 0 0 1px var(--sidebar-border), 0 1px 2px rgb(0 0 0 / .04); }
+
+/* Prototype bar (not part of the design) */
+.proto { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 4px; background: #111; color: #fff; border-radius: 99px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 500 13px system-ui, sans-serif; white-space: nowrap; }
+.proto button { background: none; border: 0; color: #fff; border-radius: 99px; padding: 6px 10px; }
+.proto button:hover { background: #333; }
+.proto .divider { width: 1px; height: 18px; background: #444; margin: 0 4px; }
+.proto .on { background: #fff; color: #111; }
+.proto .on:hover { background: #ddd; }
+.note { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 100; width: min(560px, calc(100% - 32px)); background: #111; color: #ddd; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 system-ui, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.note h3 { margin: 0 0 6px; font-size: 14px; color: #fff; }
+.note p { margin: 0; }
+</style>
+</head>
+<body>
+<div class="window"><div class="lights"><i></i><i></i><i></i></div><div id="app" class="h-full"></div></div>
+<div class="note" id="note" hidden>
+  <h3>Decision: three columns, each side hideable</h3>
+  <p>The Dojo's sidebar on the left, the lesson in the centre, the chat on the right. <kbd>⌘B</kbd> or the sidebar's button hides the sidebar; <kbd>⌥⌘B</kbd> or the chat's button hides the chat; hiding both leaves the lesson alone at reading width. A hidden side's show button moves to the lesson's title bar: the sidebar's after the traffic lights, the chat's at the right. With the chat hidden, the title bar also shows the turn, so "your turn" is never out of sight. Asking about a selection (<kbd>⌘L</kbd>) reopens the chat. Phase and turn sit in the chat header.</p>
+  <p style="margin-top:8px">The pieces are decided elsewhere: the switcher in sidebar.html, the lesson cycle in lesson-cycle.html, finished lessons in past-lessons.html, passages in ask-selection.html, Settings in first-run.html, and the style in visual-style.html.</p>
+  <p style="margin-top:8px;color:#999">Not taken: the lesson first with the chat as a sheet (focus now comes from hiding both sides); the chat as the spine, with the layout changing by phase.</p>
+</div>
+<div class="proto" role="toolbar" aria-label="Prototype controls">
+  <button id="info">Decision</button>
+  <span class="divider"></span>
+  <span id="stages" class="flex gap-0.5"></span>
+  <span class="divider"></span>
+  <button id="theme" aria-label="Toggle theme">◐</button>
+</div>
+
+<script>
+const STAGES = [
+  { key: 'all', label: 'Three columns', nav: true, chat: true },
+  { key: 'nonav', label: 'Sidebar hidden (⌘B)', nav: false, chat: true },
+  { key: 'nochat', label: 'Chat hidden (⌥⌘B)', nav: true, chat: false },
+  { key: 'focus', label: 'Lesson only', nav: false, chat: false },
+];
+
+const I = {
+  panelL: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  panelR: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  upDown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  quiz: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  quote: '<path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/>',
+};
+const ic = (n, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const token = p => `<span class="qtok" contenteditable="false" title="${esc(p.where)}: ${esc(p.text)}">${ic('quote', 'size-3')}${esc(p.text.length > 28 ? p.text.slice(0, 28) + '…' : p.text)}</span>`;
+
+/* ---------- State ---------- */
+const params = new URLSearchParams(location.search);
+const start = STAGES.find(s => s.key === params.get('stage')) || STAGES[0];
+const state = { nav: start.nav, chat: start.chat, html: '', sent: [] };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const stageKey = () => STAGES.find(s => s.nav === state.nav && s.chat === state.chat).key;
+const iconBtn = (icon, attrs, title) => `<button ${attrs} class="p-1.5 rounded-md text-muted-foreground hover:bg-accent" title="${title}">${ic(icon)}</button>`;
+const turn = () => '<span class="inline-flex items-center gap-1.5 text-xs text-primary font-medium"><span class="turn-dot"></span>Your turn</span>';
+const modelChip = () => `<span class="inline-flex items-center gap-1.5 h-7 px-2 text-xs text-muted-foreground"><span class="size-2 rounded-full" style="background:#D97757"></span>Sonnet 5.5${ic('chev', 'size-3')}</span>`;
+
+/* ---------- Columns ---------- */
+function sidebar() {
+  const item = (label, { n = '', current = false } = {}) => `<li><button class="w-full flex items-center gap-2 rounded-md px-2 h-8 text-[13px] text-left ${current ? 'bg-sidebar-accent font-medium' : 'hover:bg-sidebar-accent/60'}">${n ? `<span class="w-4 text-muted-foreground tabular-nums">${n}</span>` : ''}<span class="truncate">${label}</span></button></li>`;
+  return `<div class="h-full w-[248px] flex flex-col bg-sidebar border-r border-sidebar-border">
+    <div class="h-[52px] flex items-center justify-end px-3">${iconBtn('panelL', 'data-nav', 'Hide sidebar (⌘B)')}</div>
+    <div class="px-3 pb-4"><button class="switcher relative w-full flex items-center gap-3 rounded-[var(--radius)] px-2 py-2.5 text-left" title="Switch Dojo">
+      <span class="mono" style="--h:285;width:36px;height:36px;font-size:18px;border-radius:10px">R</span>
+      <span class="flex-1 min-w-0"><span class="block font-semibold text-[14px] leading-[1.3] line-clamp-2">Rust: ownership y memoria</span>
+        <span class="flex items-center gap-1.5 text-xs text-muted-foreground mt-1"><span class="turn-dot"></span><span class="truncate">Studying, your turn</span></span></span>
+      ${ic('upDown', 'size-4 text-muted-foreground')}</button></div>
+    <div class="flex-1 overflow-auto px-3 pb-3 space-y-5"><ul class="space-y-0.5">${item('Overview') + item('Mission') + item('Resources') + item('Learning records') + item('References')}</ul>
+      <div><div class="pl-2 h-7 flex items-center text-xs font-medium text-muted-foreground">Lessons</div><ul class="space-y-0.5">${item('Valores y la pila', { n: 1 }) + item('El heap y String', { n: 2 }) + item('Ownership y préstamos', { n: 3 }) + item('Préstamos mutables y Vec', { n: 4, current: true })}</ul></div></div></div>`;
+}
+
+function centre() {
+  const left = state.nav ? '' : iconBtn('panelL', 'data-nav', 'Show sidebar (⌘B)');
+  const right = state.chat ? '' : `<span class="flex items-center gap-3">${turn()}${iconBtn('panelR', 'data-chat', 'Show chat (⌥⌘B)')}</span>`;
+  return `<div class="h-full grid grid-rows-[52px_minmax(0,1fr)]">
+    <div class="flex items-center justify-between gap-3 pr-3 ${state.nav ? 'pl-4' : 'pl-[84px]'}"><span class="flex items-center gap-2 text-sm text-muted-foreground">${left}Lesson 4</span>${right}</div>
+    <main class="overflow-auto"><div class="lesson">
+    <div class="text-sm text-muted-foreground mb-2">Lesson 4</div>
+    <h1 class="text-[32px] font-bold tracking-tight leading-tight m-0 mb-2">Préstamos mutables y Vec</h1>
+    <p class="text-muted-foreground m-0 mb-8 text-[15px]">About 20 minutes. Primary source: The Rust Book, chapter 8.1.</p>
+    <p class="prose">Un <code>Vec&lt;T&gt;</code> guarda sus elementos en el heap. Cuando llamas a <code>push</code> y no queda capacidad, el vector reserva un bloque nuevo, copia los elementos y libera el viejo.</p>
+    <p class="prose">Por eso <code>push</code> pide <code>&amp;mut self</code>: mientras exista una referencia compartida a un elemento, el compilador no te deja modificar el vector. Esa referencia podría quedar apuntando a memoria liberada.</p>
+    <section class="blk"><div class="blk-head">${ic('quiz', 'size-4')}Quiz<span class="text-muted-foreground font-normal">Warm-up</span></div>
+      <p class="q">¿Compila este código?</p>
+      <pre class="code">let mut v = vec![1, 2, 3];
+let primero = &amp;v[0];
+v.push(4);
+println!("{primero}");</pre>
+      <button class="opt"><kbd>1</kbd><span>Sí.</span></button>
+      <button class="opt"><kbd>2</kbd><span>No: <code>push</code> necesita un préstamo mutable mientras <code>primero</code> sigue vivo.</span></button>
+      <button class="opt"><kbd>3</kbd><span>Solo en modo release.</span></button></section>
+    <section class="blk"><div class="blk-head">${ic('pen', 'size-4')}Freeform<span class="text-muted-foreground font-normal">Recall</span></div>
+      <p class="q">Explica con tus palabras por qué <code>primero</code> podría quedar colgando.</p>
+      <textarea class="field" rows="3" placeholder="Your answer"></textarea></section>
+  </div></main></div>`;
+}
+
+function chat() {
+  const thread = state.sent.map(h => `<div class="msg-you"><p>${h}</p></div><div class="act"><span class="spin"></span>Reading lesson 4</div>`).join('');
+  return `<div class="h-full w-[360px] flex flex-col border-l bg-background">
+    <div class="h-[52px] flex items-center justify-between px-4"><span class="font-medium text-sm">Tutor</span><span class="flex items-center gap-2 text-xs"><span class="rounded-full border px-2 py-0.5 font-medium">Studying</span>${turn()}${iconBtn('panelR', 'data-chat', 'Hide chat (⌥⌘B)')}</span></div>
+    <div class="thread flex-1 overflow-auto px-4 py-3 flex flex-col gap-4 text-[14px] leading-relaxed">
+      <div class="event">Lesson 4</div>
+      <div class="msg-agent"><p>Lista. Empieza por el calentamiento cuando quieras.</p></div>${thread}
+    </div>
+    <div class="p-3 pt-1"><div class="composer-box"><div class="editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask your tutor…">${state.html}</div>
+      <div class="flex items-center justify-between px-2 pb-2">${modelChip()}<button data-send class="size-7 grid place-items-center rounded-full bg-primary text-primary-foreground" title="Send (↵)">${ic('up', 'size-4')}</button></div></div></div></div>`;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  const cols = `${state.nav ? '248px' : '0px'} minmax(0, 1fr) ${state.chat ? '360px' : '0px'}`;
+  const layout = $('.layout');
+  if (layout) {
+    layout.style.gridTemplateColumns = cols;
+    layout.children[1].innerHTML = centre();
+  } else {
+    $('#app').innerHTML = `<div class="layout" style="grid-template-columns:${cols}"><aside>${sidebar()}</aside><div>${centre()}</div><div>${chat()}</div></div>`;
+  }
+  $$('[data-nav]').forEach(b => b.onclick = toggleNav);
+  $$('[data-chat]').forEach(b => b.onclick = toggleChat);
+  $$('[data-send]').forEach(b => b.onclick = send);
+  $('#stages').innerHTML = STAGES.map(s => `<button data-stage="${s.key}" class="${s.key === stageKey() ? 'on' : ''}">${s.label}</button>`).join('');
+  $$('[data-stage]').forEach(b => b.onclick = () => { const s = STAGES.find(x => x.key === b.dataset.stage); state.nav = s.nav; state.chat = s.chat; render(); });
+  const p = new URLSearchParams(location.search); p.set('stage', stageKey()); history.replaceState(null, '', `?${p}`);
+}
+function rerenderChat() {
+  $('.layout').children[2].innerHTML = chat();
+  render();
+  setTimeout(() => { const t = $('.thread'); if (t) t.scrollTop = t.scrollHeight; }, 60);
+}
+function toggleNav() { state.nav = !state.nav; render(); }
+function toggleChat() { state.chat = !state.chat; render(); }
+
+/* ---------- Asking about a selection (decided in ask-selection.html) ---------- */
+function focusComposer() {
+  const f = $('.editor');
+  f.focus();
+  const r = document.createRange(); r.selectNodeContents(f); r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function fromSelection() {
+  const sel = getSelection(), text = sel.toString().trim().replace(/\s+/g, ' ');
+  if (!text || !$('main')?.contains(sel.anchorNode)) return null;
+  const inQuiz = sel.anchorNode.parentElement?.closest('.blk');
+  return { where: inQuiz ? 'Lesson 4, quiz 01' : 'Lesson 4, text', text: text.length > 160 ? `${text.slice(0, 160)}…` : text };
+}
+function ask(p) {
+  state.html = `${($('.editor')?.innerHTML || '').replace(/(&nbsp;|\s)+$/, '')} ${token(p)}&nbsp;`.trimStart();
+  state.chat = true;
+  rerenderChat();
+  focusComposer();
+}
+function send() {
+  const html = $('.editor').innerHTML.trim();
+  if (!html) return;
+  state.sent.push(html);
+  state.html = '';
+  rerenderChat();
+}
+
+$('#info').onclick = () => { $('#note').hidden = !$('#note').hidden; $('#info').classList.toggle('on', !$('#note').hidden); };
+const setDark = d => document.documentElement.classList.toggle('dark', d);
+setDark(matchMedia('(prefers-color-scheme: dark)').matches);
+$('#theme').onclick = () => setDark(!document.documentElement.classList.contains('dark'));
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey && e.code === 'KeyB') { e.preventDefault(); e.altKey ? toggleChat() : toggleNav(); return; }
+  if (e.metaKey && e.code === 'KeyL') { e.preventDefault(); $('.pop')?.remove(); const p = fromSelection(); p ? ask(p) : (state.chat ? focusComposer() : (state.chat = true, rerenderChat(), focusComposer())); return; }
+  if (e.key === 'Enter' && !e.shiftKey && e.target.closest('.editor')) { e.preventDefault(); send(); }
+});
+document.addEventListener('mouseup', e => {
+  if (e.target.closest('.pop')) return;
+  $('.pop')?.remove();
+  const p = fromSelection();
+  if (!p) return;
+  const r = getSelection().getRangeAt(0).getBoundingClientRect();
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  pop.style.left = `${r.left + r.width / 2}px`;
+  pop.style.top = `${r.top - 42}px`;
+  pop.innerHTML = `<button class="inline-flex items-center gap-2 h-8 px-3 rounded-md text-sm font-medium bg-primary text-primary-foreground">${ic('quote', 'size-3.5')}Ask about this<kbd class="btn-kbd">⌘L</kbd></button>`;
+  pop.onclick = () => { pop.remove(); ask(p); };
+  document.body.append(pop);
+});
+
+render();
+</script>
+</body>
+</html>
