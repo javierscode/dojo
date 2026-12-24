@@ -41,7 +41,7 @@ function LessonPage() {
         This lesson's file can't be read. Ask your tutor to fix it and publish it again.
       </p>
     );
-  if (draft != null) return <DraftLesson draft={draft} />;
+  if (draft != null && dojoId !== null) return <DraftLesson dojoId={dojoId} draft={draft} />;
   if (published) return null;
   if (summary === undefined)
     return (

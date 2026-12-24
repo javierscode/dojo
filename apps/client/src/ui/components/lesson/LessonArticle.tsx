@@ -5,14 +5,17 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   unsentAnswerKey,
   useUnsentAnswers,
+  useUnsentBlockAnswers,
 } from "../../../application/contexts/lesson/unsent-answers.context";
 import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
 import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
 import { useFinishLesson } from "../../../application/mutations/lesson/use-finish-lesson.mutation";
 import { useRevealSolution } from "../../../application/mutations/lesson/use-reveal-solution.mutation";
+import { useSaveBlockAnswer } from "../../../application/mutations/lesson/use-save-block-answer.mutation";
+import { useSaveBlockState } from "../../../application/mutations/lesson/use-save-block-state.mutation";
 import { useStartNextLesson } from "../../../application/mutations/lesson/use-start-next-lesson.mutation";
 import { useDojo } from "../../../application/queries/dojo/use-dojo.query";
-import type { Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
+import type { CustomBlock, Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
 import type { PassageSource } from "../../../domain/value-objects/message.vo";
 import { ExternalLink } from "../shared/ExternalLink";
 import { AskAboutThis } from "../chat/AskAboutThis";
@@ -54,6 +57,20 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   const unsavedOf = (blockId: string) =>
     unsent.get(unsentAnswerKey({ dojoId, number: lesson.number, blockId }))?.text;
   const article = useRef<HTMLElement>(null);
+  const saveBlockAnswer = useSaveBlockAnswer();
+  const saveBlockState = useSaveBlockState();
+  const blockAnswer = lesson.finished
+    ? undefined
+    : (blockId: string, value: CustomBlock["value"]) =>
+        saveBlockAnswer.mutateAsync({ dojoId, number: lesson.number, blockId, value });
+  const unsentBlocks = useUnsentBlockAnswers((unsent) => unsent);
+  const unsavedBlockAnswerOf = (blockId: string) => {
+    const answer = unsentBlocks.get(unsentAnswerKey({ dojoId, number: lesson.number, blockId }));
+    return answer === undefined ? undefined : { value: answer.value };
+  };
+  // A block keeps its UI state once the lesson is finished, as a figure stays live.
+  const blockState = (blockId: string, value: CustomBlock["state"]) =>
+    saveBlockState.mutate({ dojoId, number: lesson.number, blockId, value });
   useQuizKeys(lesson, pick, article);
   const finishLesson = useFinishLesson();
   const [confirming, setConfirming] = useState(false);
@@ -133,11 +150,17 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
         </div>
       </header>
       <LessonBlocks
+        dojoId={dojoId}
+        lesson={lesson.number}
         blocks={lesson.blocks}
         onPick={pick}
         onAnswer={answer}
         onReveal={reveal}
         unsavedOf={unsavedOf}
+        finished={lesson.finished}
+        onBlockAnswer={blockAnswer}
+        unsavedBlockAnswerOf={unsavedBlockAnswerOf}
+        onBlockState={blockState}
         footerOf={footerOf}
       />
       {lesson.closed ? (

@@ -17,7 +17,7 @@ export function useAnswerBlock() {
       runtime.runPromise(LessonRepository.use((lessons) => lessons.answerBlock(input))),
     // Saves and reveals run one at a time, in order, so an older save never lands over a newer
     // one and a reveal waits for the save made just before it.
-    scope: { id: "freeform-answers" },
+    scope: { id: "lesson-answers" },
     onMutate: (input) => {
       unsent.set(unsentAnswerKey(input), input);
     },

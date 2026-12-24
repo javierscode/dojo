@@ -156,8 +156,24 @@ solution: |
   ```
 ````
 
-```custom id=order answer
-<div id="app"></div>
+```custom id=size answer
+<label>How many bytes does a <code>String</code> take on the stack?
+  <input id="guess" type="range" min="0" max="48" step="8">
+  <output id="shown"></output>
+</label>
+<style>
+  label { display: grid; gap: 0.5rem; }
+  output { font-family: var(--font-mono); color: var(--primary); }
+</style>
+<script>
+  const guess = document.getElementById("guess");
+  const shown = document.getElementById("shown");
+  guess.value = dojo.answer ?? 0;
+  shown.textContent = guess.value;
+  guess.disabled = dojo.readOnly;
+  guess.addEventListener("input", () => (shown.textContent = guess.value));
+  guess.addEventListener("change", () => dojo.setAnswer(Number(guess.value)));
+</script>
 ```
 `````
 
@@ -170,6 +186,23 @@ solution: |
 - Practice blocks go at the top level, never inside a list or a quote.
 - A body that contains fences uses a longer outer fence.
 - Every link to `../reference/` points to a reference that exists.
+
+### Interactive blocks
+
+A `custom` block is HTML the app runs in a sandboxed frame. Use one when the learner understands by doing: dragging, ordering, tuning a parameter and watching what changes. Mark it `answer` when what the learner does is their answer; it reaches you when they finish. Without `answer` it is a figure: it records no answer and stays live after the lesson is finished.
+
+Write the content of a `<body>`, with inline `<style>` and `<script>`. Scripts, styles, fonts, images and requests may load from any `https:` CDN. The block can't reach the lesson, other blocks or the Dojo's files. It can't open windows, submit forms, or use `alert`, `localStorage` or cookies; keep what it needs with `dojo.setState`.
+
+- **Style** it with the app's theme variables: `--background`, `--foreground`, `--card`, `--primary`, `--primary-foreground`, `--muted`, `--muted-foreground`, `--border`, `--accent`, `--radius`, `--font-sans`, `--font-serif` and `--font-mono`. The `dark` class on `<html>` marks dark mode. Keep the body transparent: the lesson's card shows through it.
+- **Height:** the frame grows to the body's height and never scrolls. Don't fix the body's height or use `vh`: content sized in `vh` grows with the frame, and a block taller than 5000px fails.
+- **`window.dojo`** exists before the block's own scripts run:
+  - `dojo.answer` is the learner's answer, restored on every load: draw it back.
+  - `dojo.setAnswer(value)` records any JSON value up to 64 KiB; `null` clears it. Call it when the learner commits a change, such as on `change` or drop, not on every pointer move. It throws in a block not marked `answer`, and once `readOnly`.
+  - `dojo.state` and `dojo.setState(value)` keep UI state up to 64 KiB, such as the open tab, restored on load and never sent to you. They work in every block.
+  - `dojo.readOnly` is true once the lesson is finished, in a block marked `answer`: show the answer and disable the controls.
+  - `dojo.ask(text)` puts `text` in the learner's composer as a passage from this block.
+- **Failures:** an uncaught error, a CDN script that fails to load, an unhandled promise rejection, a height past 5000px, 5 seconds without reporting its size after loading, or 30 seconds without loading at all shows the learner the error, with Reload and "Tell your tutor". When they tell you, fix the block in the lesson file and publish it again: the fixed block loads at once.
+- **At finish**, a block marked `answer` arrives as `{ "id": "size", "type": "custom", "answer": 24 }`, its `answer` being the value it set, or as `{ "id": "size", "type": "custom", "unanswered": true }` when it set none.
 
 ## Zone of proximal development
 

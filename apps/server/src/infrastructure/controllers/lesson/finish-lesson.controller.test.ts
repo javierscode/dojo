@@ -107,6 +107,12 @@ const FINISH = {
   lessonFinished: LessonNumber.make(1),
 };
 
+// The lesson with an answer block after the freeform one, and its answer.
+const WITH_ORDER = {
+  text: `${LESSON}\n\`\`\`custom id=order answer\n<ol id="steps"></ol>\n\`\`\`\n`,
+  answers: { f1: { text: "fn len…", revealed: false }, order: { value: [3, 1, 0, 2] } },
+};
+
 const KICKOFF = {
   text: "Today is 2026-12-20. This is the learner's first session, so there are no earlier lessons.\nThe learner wants to learn: Rust para firmware",
 };
@@ -254,6 +260,43 @@ describe("finishLessonController", () => {
             },
             NUDGE,
           ],
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 in progress with an answer block", () => {
+    it.effect("should send the answer the block recorded", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(TURN_ENDED, 4, WITH_ORDER);
+
+        // When
+        yield* finishLessonController({ dojoId, number: 1 });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received.at(-1))).toEqual([
+          { ...FINISH, text: finishText({ id: "order", type: "custom", answer: [3, 1, 0, 2] }) },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should mark it unanswered when it recorded nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(TURN_ENDED, 4, {
+          ...WITH_ORDER,
+          answers: { f1: { text: "fn len…", revealed: false } },
+        });
+
+        // When
+        yield* finishLessonController({ dojoId, number: 1 });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received.at(-1))).toEqual([
+          { ...FINISH, text: finishText({ id: "order", type: "custom", unanswered: true }) },
         ]);
       }).pipe(Effect.provide(fakes())),
     );
@@ -646,9 +689,36 @@ function withProgress<A, R>(progress: Layer.Layer<A, never, R>) {
     ),
   );
 }
+// The Finish message for the lesson's answers, with `order`'s entry after them.
+function finishText(order: object) {
+  return [
+    "The learner finished lesson 1. Their answers, by block:",
+    "",
+    "```json",
+    JSON.stringify(
+      [
+        { id: "w1", type: "quiz", picks: [2, 1], gotIt: true },
+        { id: "q2", type: "quiz", unanswered: true },
+        { id: "f1", type: "freeform", text: "fn len…", revealed: false },
+        order,
+      ],
+      null,
+      2,
+    ),
+    "```",
+  ].join("\n");
+}
+
 // A Dojo whose live session's tutor played `events`, with lesson 1 published by that session and
-// answered as ANSWERS says; `published` counts the client events those make.
-const studying = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>, published: number) {
+// answered as ANSWERS says, or as `lesson` has it; `published` counts the client events those make.
+const studying = Effect.fn(function* (
+  events: ReadonlyArray<ProviderEvent>,
+  published: number,
+  lesson: { readonly text: string; readonly answers: LessonProgress["answers"] } = {
+    text: LESSON,
+    answers: ANSWERS.answers,
+  },
+) {
   yield* TestClock.setTime(CREATED_AT.epochMilliseconds);
   yield* connect();
   yield* InMemoryProviderRepository.InMemoryProviderStore.use((store) => store.script(events));
@@ -665,7 +735,7 @@ const studying = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>, publ
             new LessonFile({
               number: LessonNumber.make(1),
               fileName: "0001-ownership.md",
-              text: LESSON,
+              text: lesson.text,
             }),
           ],
         ],
@@ -676,7 +746,9 @@ const studying = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>, publ
   yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
     Ref.set(
       store.progress,
-      new Map([[dojoId, [LessonProgressMother.create({ ...ANSWERS, sessionId })]]]),
+      new Map([
+        [dojoId, [LessonProgressMother.create({ ...ANSWERS, answers: lesson.answers, sessionId })]],
+      ]),
     ),
   );
   return dojoId;

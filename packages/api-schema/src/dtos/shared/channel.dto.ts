@@ -26,6 +26,8 @@ export const Channel = Schema.Literals([
   "lesson.answerQuiz",
   "lesson.answerBlock",
   "lesson.revealSolution",
+  "lesson.saveBlockAnswer",
+  "lesson.saveBlockState",
   "lesson.finish",
   "lesson.startNext",
   "app.openExternal",

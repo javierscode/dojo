@@ -1,4 +1,4 @@
-import { DojoId, LessonNumber } from "@dojo/api-schema";
+import { BlockValue, DojoId, LessonNumber } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -33,6 +33,24 @@ export const RevealSolutionInput = Schema.Struct({
 });
 export type RevealSolutionInput = typeof RevealSolutionInput.Type;
 
+/** The answer a custom block recorded, replacing what it held; null clears it. */
+export const SaveBlockAnswerInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+  value: BlockValue,
+});
+export type SaveBlockAnswerInput = typeof SaveBlockAnswerInput.Type;
+
+/** A custom block's UI state, replacing what it held; null clears it. */
+export const SaveBlockStateInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+  value: BlockValue,
+});
+export type SaveBlockStateInput = typeof SaveBlockStateInput.Type;
+
 export const FinishLessonInput = Schema.Struct({ dojoId: DojoId, number: LessonNumber });
 export type FinishLessonInput = typeof FinishLessonInput.Type;
 
@@ -61,6 +79,13 @@ export class LessonRepository extends Context.Service<
     readonly revealSolution: (
       input: RevealSolutionInput,
     ) => Effect.Effect<string, InfrastructureException>;
+    readonly saveBlockAnswer: (
+      input: SaveBlockAnswerInput,
+    ) => Effect.Effect<void, InfrastructureException>;
+    /** Main keeps it even once the lesson is finished. */
+    readonly saveBlockState: (
+      input: SaveBlockStateInput,
+    ) => Effect.Effect<void, InfrastructureException>;
     /** Main freezes every answer and sends them to the tutor. */
     readonly finish: (input: FinishLessonInput) => Effect.Effect<void, InfrastructureException>;
     /** Main opens a new session for the lesson after the reviewed one, and gives its number. */

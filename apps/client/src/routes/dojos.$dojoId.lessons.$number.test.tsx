@@ -8,10 +8,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import type {
+  CustomBlock,
   FreeformBlock,
   Lesson,
   LessonBlock,
@@ -100,8 +101,8 @@ const LESSON: Lesson = {
       answer: "",
       solution: null,
     },
-    { _tag: "Custom", id: "order", answer: true },
-    { _tag: "Custom", id: "stack", answer: false },
+    { _tag: "Custom", id: "order", answer: true, value: null, state: null, version: "10aa84dd" },
+    { _tag: "Custom", id: "stack", answer: false, value: null, state: null, version: "00b9db44" },
   ],
   feedback: null,
   finishedAt: null,
@@ -225,6 +226,26 @@ const REVIEWED: Lesson = {
 };
 
 const NOT_ANSWERED = "Not answered. Your tutor takes it up in a later lesson.";
+
+const ORDER: CustomBlock = {
+  _tag: "Custom",
+  id: "order",
+  answer: true,
+  value: null,
+  state: null,
+  version: "10aa84dd",
+};
+
+const STACK: CustomBlock = {
+  _tag: "Custom",
+  id: "stack",
+  answer: false,
+  value: null,
+  state: null,
+  version: "00b9db44",
+};
+
+const INIT = { dojo: "init", answer: null, state: null, readOnly: false, theme: "light" };
 
 const S1 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
 
@@ -459,6 +480,902 @@ describe("LessonPage", () => {
         await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" }),
       ).toBeDefined();
       expect(screen.queryByText(UNREADABLE)).toBeNull();
+    });
+  });
+
+  describe("given lesson 1 published, with an answer block and a figure", () => {
+    it("should run each block in a sandboxed frame served from its own scheme", async () => {
+      // Given
+      fakeBlockFrames();
+
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+
+      // Then
+      const frame = await screen.findByTitle("Interactive: order");
+      expect({
+        tag: frame.tagName,
+        sandbox: frame.getAttribute("sandbox"),
+        src: frame.getAttribute("src"),
+        title: frame.getAttribute("title"),
+      }).toEqual({
+        tag: "IFRAME",
+        sandbox: "allow-scripts",
+        src: `dojo-block://${RUST}/1/order`,
+        title: "Interactive: order",
+      });
+    });
+
+    it("should size each frame to the height its block reports, 40px at least", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const order = await screen.findByTitle("Interactive: order");
+      const stack = screen.getByTitle("Interactive: stack");
+      frames.load(order);
+      frames.load(stack);
+
+      // When
+      frames.post(order, { dojo: "height", value: 190 });
+      frames.post(stack, { dojo: "height", value: 12 });
+
+      // Then
+      expect([order.style.height, stack.style.height]).toEqual(["190px", "40px"]);
+    });
+
+    it("should ignore a height posted from another window", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      frames.post(order, { dojo: "height", value: 190 });
+
+      // When
+      frames.postFromElsewhere({ dojo: "height", value: 500 });
+
+      // Then
+      expect(order.style.height).toEqual("190px");
+    });
+
+    it("should show the answer block as a numbered panel headed Interactive, not answered", async () => {
+      // Given
+      fakeBlockFrames();
+
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+
+      // Then
+      const frame = await screen.findByTitle("Interactive: order");
+      const panel = frame.closest<HTMLElement>('[data-slot="practice-panel"]');
+      expect({
+        number: panel?.querySelector('[data-slot="practice-panel-number"]')?.textContent,
+        head: panel?.querySelector('[data-slot="practice-panel-head"]')?.textContent,
+      }).toEqual({ number: "03", head: "InteractiveNot answered" });
+    });
+
+    it("should caption the figure under its frame, with a Reload that loads it afresh", async () => {
+      // Given
+      const user = userEvent.setup();
+      fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const frame = await screen.findByTitle("Interactive: stack");
+      const figure = frame.closest("figure") as HTMLElement;
+      const caption = figure.querySelector("figcaption") as HTMLElement;
+      const reload = within(caption).getByRole("button", { name: "Reload" });
+
+      // When
+      await user.click(reload);
+
+      // Then
+      // The click closed the tooltip under the pointer; it opens again on a fresh hover.
+      await user.unhover(reload);
+      await user.hover(reload);
+      const tip = (await tooltip()).textContent;
+      expect({
+        caption: caption.textContent,
+        under: Boolean(frame.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING),
+        tooltip: tip,
+        reloaded: screen.getByTitle("Interactive: stack") !== frame,
+      }).toEqual({ caption: "Interactive figure", under: true, tooltip: "Reload", reloaded: true });
+    });
+
+    it("should hold a reloading figure's last height in a skeleton until it reports again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const first = await screen.findByTitle("Interactive: stack");
+      const figure = first.closest("figure") as HTMLElement;
+      frames.load(first);
+      frames.post(first, { dojo: "height", value: 190 });
+      const shown = skeletonOf(figure);
+
+      // When
+      await user.click(within(figure).getByRole("button", { name: "Reload" }));
+
+      // Then
+      const reloading = skeletonOf(figure);
+      const second = screen.getByTitle("Interactive: stack");
+      frames.load(second);
+      frames.post(second, { dojo: "height", value: 150 });
+      expect({ shown, reloading, reported: skeletonOf(figure) }).toEqual({
+        shown: null,
+        reloading: "190px",
+        reported: null,
+      });
+    });
+
+    it("should reload every block in the new theme when the system turns dark", async () => {
+      // Given
+      const system = fakeColorScheme("light");
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [PUBLISHED], published: [LESSON] });
+      const before = [
+        await screen.findByTitle("Interactive: order"),
+        screen.getByTitle("Interactive: stack"),
+      ];
+      for (const frame of before) frames.load(frame);
+
+      // When
+      act(() => system.change("dark"));
+
+      // Then
+      const after = await waitFor(() => {
+        const current = [
+          screen.getByTitle("Interactive: order"),
+          screen.getByTitle("Interactive: stack"),
+        ];
+        expect(current.some((frame) => before.includes(frame))).toEqual(false);
+        return current;
+      });
+      for (const frame of after) frames.load(frame);
+      const DARK_INIT = { dojo: "init", answer: null, state: null, readOnly: false, theme: "dark" };
+      expect({
+        before: before.map(frames.received),
+        after: after.map(frames.received),
+      }).toEqual({
+        before: [[{ ...DARK_INIT, theme: "light" }], [{ ...DARK_INIT, theme: "light" }]],
+        after: [[DARK_INIT], [DARK_INIT]],
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with a block that reports an error", () => {
+    it("should say the block didn't load, with the error, Reload and Tell your tutor", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(order);
+
+      // When
+      frames.post(order, { dojo: "error", message: STEPS_ERROR });
+
+      // Then
+      expect(brokenOf(panel)).toEqual({
+        title: "This interactive block didn't load",
+        note: "The rest of the lesson is fine. The tutor can fix it if you tell it what happened.",
+        error: STEPS_ERROR,
+        buttons: ["Reload", "Tell your tutor"],
+        frame: null,
+      });
+    });
+
+    it("should load it afresh on Reload, showing it once it reports its height", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const first = await screen.findByTitle("Interactive: order");
+      const panel = first.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(first);
+      frames.post(first, { dojo: "height", value: 190 });
+      frames.post(first, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Reload" }));
+
+      // Then
+      const reloading = { broken: brokenOf(panel), skeleton: skeletonOf(panel) };
+      const second = within(panel).getByTitle("Interactive: order");
+      frames.load(second);
+      frames.post(second, { dojo: "height", value: 150 });
+      expect({
+        reloading,
+        fresh: second !== first,
+        shown: {
+          broken: brokenOf(panel),
+          skeleton: skeletonOf(panel),
+          height: second.style.height,
+        },
+      }).toEqual({
+        reloading: { broken: null, skeleton: "190px" },
+        fresh: true,
+        shown: { broken: null, skeleton: null, height: "150px" },
+      });
+    });
+
+    it("should put the error in the composer as a passage from the block, on Tell your tutor", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const composer = await screen.findByRole("textbox", { name: "Message your tutor" });
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(order);
+      frames.post(order, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Tell your tutor" }));
+
+      // Then
+      await user.hover(await composerToken(0));
+      expect({
+        tooltip: (await tooltip()).textContent,
+        focused: document.activeElement === composer,
+      }).toEqual({ tooltip: `Lesson 1, interactive 02: ${STEPS_ERROR}`, focused: true });
+    });
+  });
+
+  describe("given lesson 1 open, with a block whose web link the learner clicks", () => {
+    it("should open the link in the system browser", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(true);
+      const { opened } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, { dojo: "open", url: "https://example.com/docs" });
+
+      // Then
+      await waitFor(() => expect(opened()).toEqual(["https://example.com/docs"]));
+    });
+  });
+
+  describe("given lesson 1 open, with a block that posts a link on its own", () => {
+    it("should skip opening it", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(false);
+      const { opened } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, { dojo: "open", url: "https://example.com/docs" });
+
+      // Then
+      await settle();
+      expect(opened()).toEqual([]);
+    });
+  });
+
+  describe("given lesson 1 open, with a block that posts a link to anything but the web", () => {
+    it("should skip opening it", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(true);
+      const { opened } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, { dojo: "open", url: "file:///etc/passwd" });
+
+      // Then
+      await settle();
+      expect(opened()).toEqual([]);
+    });
+  });
+
+  describe("given lesson 1 open, with the focus in a block where the learner presses ⌘↵", () => {
+    it("should ask first, as ⌘↵ pressed in the lesson does", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(true);
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await findClosing();
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, ENTER_SHORTCUT);
+
+      // Then
+      expect(dialogOf(await screen.findByRole("alertdialog")).title).toEqual("Finish lesson 1?");
+    });
+  });
+
+  describe("given lesson 1 open, with a block that posts a shortcut on its own", () => {
+    it("should ignore it", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      fakeUserActivation(false);
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await findClosing();
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      await frames.post(order, ENTER_SHORTCUT);
+
+      // Then
+      await settle();
+      expect(screen.queryByRole("alertdialog")).toEqual(null);
+    });
+  });
+
+  describe("given lesson 1 open, with a block that never reports its height", () => {
+    it("should say the block didn't load 5 seconds after it loaded", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      vi.useFakeTimers();
+      frames.load(order);
+      await act(() => vi.advanceTimersByTimeAsync(4999));
+      const waiting = brokenOf(panel);
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(1));
+
+      // Then
+      expect({ waiting, broken: brokenOf(panel)?.error }).toEqual({
+        waiting: null,
+        broken: "The block didn't report its size within 5 seconds.",
+      });
+    });
+
+    it("should keep a block that reports its height within the 5 seconds", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      vi.useFakeTimers();
+      frames.load(order);
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      frames.post(order, { dojo: "height", value: 190 });
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+      // Then
+      expect({ broken: brokenOf(panel), height: order.style.height }).toEqual({
+        broken: null,
+        height: "190px",
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with a block whose frame never loads", () => {
+    it("should say the block didn't load 30 seconds after it was shown", async () => {
+      // Given
+      // The 30 seconds start as the frame mounts, so the clock is fake from the first render;
+      // it still moves with real time, which the queries wait on.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      await act(() => vi.advanceTimersByTimeAsync(29_000));
+      const waiting = brokenOf(panel);
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+      // Then
+      expect({ waiting, broken: brokenOf(panel)?.error }).toEqual({
+        waiting: null,
+        broken: "The block didn't load within 30 seconds.",
+      });
+    });
+
+    it("should keep a block that shows within the 30 seconds", async () => {
+      // Given
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const order = await screen.findByTitle("Interactive: order");
+      const panel = order.closest('[data-slot="practice-panel"]') as HTMLElement;
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      frames.load(order);
+      frames.post(order, { dojo: "height", value: 190 });
+
+      // When
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+
+      // Then
+      expect({ broken: brokenOf(panel), height: order.style.height }).toEqual({
+        broken: null,
+        height: "190px",
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with an answer block and a figure that broke", () => {
+    it("should load the answer block afresh once the tutor republishes it with new HTML", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { emit, setPublished } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const broken = await screen.findByTitle("Interactive: order");
+      const panel = broken.closest('[data-slot="practice-panel"]') as HTMLElement;
+      frames.load(broken);
+      frames.post(broken, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      setPublished(customBlocks("8c4c0e50").published);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      const fresh = await within(panel).findByTitle("Interactive: order");
+      expect({ broken: brokenOf(panel), fresh: fresh !== broken }).toEqual({
+        broken: null,
+        fresh: true,
+      });
+    });
+
+    it("should load the figure afresh once the tutor republishes it with new HTML", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { emit, setPublished } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const broken = await screen.findByTitle("Interactive: fig");
+      const figure = broken.closest("figure") as HTMLElement;
+      frames.load(broken);
+      frames.post(broken, { dojo: "error", message: STEPS_ERROR });
+
+      // When
+      setPublished(customBlocks("8c4c0e50").published);
+      emit({ _tag: "LessonPublished", dojoId: RUST, number: LessonNumber.make(1) });
+
+      // Then
+      const fresh = await within(figure).findByTitle("Interactive: fig");
+      expect({ broken: brokenOf(figure), fresh: fresh !== broken }).toEqual({
+        broken: null,
+        fresh: true,
+      });
+    });
+
+    it("should offer one Reload in the broken figure, and its caption's again once it reloads", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      const first = await screen.findByTitle("Interactive: fig");
+      const figure = first.closest("figure") as HTMLElement;
+      frames.load(first);
+      frames.post(first, { dojo: "error", message: STEPS_ERROR });
+      const whileBroken = buttonsOf(figure);
+      const notice = figure.querySelector('[data-slot="broken-block"]') as HTMLElement;
+
+      // When
+      await user.click(within(notice).getByRole("button", { name: "Reload" }));
+
+      // Then
+      const second = within(figure).getByTitle("Interactive: fig");
+      frames.load(second);
+      frames.post(second, { dojo: "height", value: 150 });
+      expect({ whileBroken, reloaded: buttonsOf(figure) }).toEqual({
+        whileBroken: ["Reload", "Tell your tutor"],
+        reloaded: ["Reload"],
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with a figure whose caption the learner selects", () => {
+    it("should send the passage as the figure's", async () => {
+      // Given
+      const user = userEvent.setup();
+      fakeBlockFrames();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await focusedComposer();
+      await screen.findByTitle("Interactive: fig");
+      select("Interactive figure");
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "Interactive figure",
+              source: { _tag: "LessonBlock", lesson: 1, blockId: "fig", label: "figure" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe("given lesson 1 open, with a figure that asks about something", () => {
+    it("should send it to the tutor as a passage from the figure", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/1/`, customBlocks());
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      const fig = await screen.findByTitle("Interactive: fig");
+      frames.load(fig);
+      frames.post(fig, { dojo: "ask", text: "¿Por qué crece al doble?" });
+      await composerToken(0);
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "¿Por qué crece al doble?",
+              source: { _tag: "LessonBlock", lesson: 1, blockId: "fig", label: "figure" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe("given lesson 1 published, its answer block answered and in a UI state", () => {
+    it("should start the block with its answer and state", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3], state: { step: 2 } })),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+
+      // When
+      frames.load(order);
+
+      // Then
+      expect(frames.received(order)).toEqual([
+        { dojo: "init", answer: [0, 1, 2, 3], state: { step: 2 }, readOnly: false, theme: "light" },
+      ]);
+    });
+
+    it("should say it is answered, with a check", async () => {
+      // Given
+      fakeBlockFrames();
+
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf({ ...ORDER, value: [0, 1] })));
+
+      // Then
+      const order = await screen.findByTitle("Interactive: order");
+      expect(customHead(order)).toEqual({ text: "InteractiveAnswered", check: true, lock: false });
+    });
+  });
+
+  describe("given lesson 1 published, its answer block untouched, and a figure", () => {
+    it("should save the answer the block records and say it is answered, with a check", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedAnswers } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf(ORDER, STACK)),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      frames.post(order, { dojo: "answer", value: [3, 1, 0, 2] });
+
+      // Then
+      await waitFor(() => expect(customHead(order).text).toEqual("InteractiveAnswered"));
+      expect({ saved: savedAnswers(), head: customHead(order) }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        head: { text: "InteractiveAnswered", check: true, lock: false },
+      });
+    });
+
+    it("should save the block's UI state once it pauses for 300 ms, the last one only", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedStates } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf(ORDER, STACK)),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      vi.useFakeTimers();
+
+      // When
+      frames.post(order, { dojo: "state", value: { step: 1 } });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      frames.post(order, { dojo: "state", value: { step: 2 } });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      frames.post(order, { dojo: "state", value: { step: 3 } });
+      await act(() => vi.advanceTimersByTimeAsync(299));
+      const paused = savedStates();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      await act(() => vi.advanceTimersByTimeAsync(50));
+
+      // Then
+      expect({ paused, saved: savedStates() }).toEqual({
+        paused: [],
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: { step: 3 } }],
+      });
+    });
+
+    it("should save the figure's UI state too", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedStates } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf(ORDER, STACK)),
+      );
+      const stack = await screen.findByTitle("Interactive: stack");
+      frames.load(stack);
+
+      // When
+      frames.post(stack, { dojo: "state", value: { zoom: 2 } });
+
+      // Then
+      await waitFor(() =>
+        expect(savedStates()).toEqual([
+          { dojoId: RUST, number: 1, blockId: "stack", value: { zoom: 2 } },
+        ]),
+      );
+    });
+
+    it("should reload the answer block read-only once the learner finishes, leaving the figure live", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(lessonOf(ORDER, STACK)));
+      const order = await screen.findByTitle("Interactive: order");
+      const stack = screen.getByTitle("Interactive: stack");
+      frames.load(order);
+      frames.load(stack);
+      frames.post(order, { dojo: "answer", value: [3, 1, 0, 2] });
+      await waitFor(() => expect(customHead(order).text).toEqual("InteractiveAnswered"));
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "I'm done" }),
+      );
+
+      // Then
+      await screen.findByText("Your tutor is reviewing your answers");
+      const reloaded = screen.getByTitle("Interactive: order");
+      frames.load(reloaded);
+      expect({
+        reloaded: reloaded !== order,
+        init: frames.received(reloaded),
+        head: customHead(reloaded),
+        figure: screen.getByTitle("Interactive: stack") === stack,
+        figureInit: frames.received(stack),
+      }).toEqual({
+        reloaded: true,
+        init: [{ ...INIT, answer: [3, 1, 0, 2], readOnly: true }],
+        head: { text: "InteractiveRead-only", check: false, lock: true },
+        figure: true,
+        figureInit: [INIT],
+      });
+    });
+  });
+
+  describe("given lesson 1 published, its answer block answered, whose lesson file turns unreadable", () => {
+    it("should say the new answer isn't saved and save it once the file reads again", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedAnswers, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3] }, STACK)),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      vi.useFakeTimers();
+      setUnreadable(true);
+
+      // When
+      frames.post(order, { dojo: "answer", value: [3, 1, 0, 2] });
+      await act(() => vi.advanceTimersByTimeAsync(50));
+      const failed = customHead(order).text;
+      setUnreadable(false);
+      await act(() => vi.advanceTimersByTimeAsync(3050));
+
+      // Then
+      expect({ failed, saved: savedAnswers(), head: customHead(order).text }).toEqual({
+        failed: "InteractiveNot saved, trying again",
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        head: "InteractiveAnswered",
+      });
+    });
+
+    it("should save the new answer first when the learner finishes once the file reads again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const frames = fakeBlockFrames();
+      const { savedAnswers, finished, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3] }, STACK)),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      setUnreadable(true);
+      frames.post(order, { dojo: "answer", value: [3, 1, 0, 2] });
+      await waitFor(() =>
+        expect(customHead(order).text).toEqual("InteractiveNot saved, trying again"),
+      );
+      setUnreadable(false);
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "I'm done" }),
+      );
+
+      // Then
+      await screen.findByText("Your tutor is reviewing your answers");
+      const reloaded = screen.getByTitle("Interactive: order");
+      frames.load(reloaded);
+      expect({
+        saved: savedAnswers(),
+        finished: finished(),
+        init: frames.received(reloaded),
+      }).toEqual({
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        finished: true,
+        init: [{ ...INIT, answer: [3, 1, 0, 2], readOnly: true }],
+      });
+    });
+
+    it("should bring the new answer back and load the block again once it saves", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedAnswers, setUnreadable, go } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf({ ...ORDER, value: [0, 1, 2, 3] }, STACK)),
+      );
+      const leaving = await screen.findByTitle("Interactive: order");
+      frames.load(leaving);
+      setUnreadable(true);
+      frames.post(leaving, { dojo: "answer", value: [3, 1, 0, 2] });
+      await waitFor(() =>
+        expect(customHead(leaving).text).toEqual("InteractiveNot saved, trying again"),
+      );
+      await go(`/dojos/${RUST}/`);
+      await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
+      // The save on mount fails and waits to try again, so the clock is fake from then on.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await go(`/dojos/${RUST}/lessons/1/`);
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+      await waitFor(() =>
+        expect(customHead(order).text).toEqual("InteractiveNot saved, trying again"),
+      );
+
+      // When
+      setUnreadable(false);
+      await act(() => vi.advanceTimersByTimeAsync(3050));
+
+      // Then
+      // Main served the first page with the answer it held then, which the block's scripts read.
+      const reloaded = screen.getByTitle("Interactive: order");
+      frames.load(reloaded);
+      expect({
+        init: frames.received(order),
+        saved: savedAnswers(),
+        reloaded: reloaded !== order,
+        reloadedInit: frames.received(reloaded),
+        head: customHead(reloaded).text,
+      }).toEqual({
+        init: [{ ...INIT, answer: [3, 1, 0, 2] }],
+        saved: [{ dojoId: RUST, number: 1, blockId: "order", value: [3, 1, 0, 2] }],
+        reloaded: true,
+        reloadedInit: [{ ...INIT, answer: [3, 1, 0, 2] }],
+        head: "InteractiveAnswered",
+      });
+    });
+  });
+
+  describe("given lesson 1 finished, with an answer block and a figure", () => {
+    it("should start the answer block read-only and the figure live", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable({ ...lessonOf({ ...ORDER, value: [3, 1, 0, 2] }, STACK), finished: true }),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      const stack = screen.getByTitle("Interactive: stack");
+
+      // When
+      frames.load(order);
+      frames.load(stack);
+
+      // Then
+      expect({
+        order: frames.received(order),
+        stack: frames.received(stack),
+        head: customHead(order),
+      }).toEqual({
+        order: [{ ...INIT, answer: [3, 1, 0, 2], readOnly: true }],
+        stack: [INIT],
+        head: { text: "InteractiveRead-only", check: false, lock: true },
+      });
+    });
+
+    it("should still save the answer block's UI state", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedStates } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable({ ...lessonOf(ORDER, STACK), finished: true }),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      frames.post(order, { dojo: "state", value: { step: 3 } });
+
+      // Then
+      await waitFor(() =>
+        expect(savedStates()).toEqual([
+          { dojoId: RUST, number: 1, blockId: "order", value: { step: 3 } },
+        ]),
+      );
+    });
+
+    it("should drop an answer the block still sends", async () => {
+      // Given
+      const frames = fakeBlockFrames();
+      const { savedAnswers } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable({ ...lessonOf(ORDER, STACK), finished: true }),
+      );
+      const order = await screen.findByTitle("Interactive: order");
+      frames.load(order);
+
+      // When
+      frames.post(order, { dojo: "answer", value: [1] });
+      await settle();
+
+      // Then
+      expect({ saved: savedAnswers(), head: customHead(order).text }).toEqual({
+        saved: [],
+        head: "InteractiveRead-only",
+      });
+    });
+  });
+
+  describe("given lesson 1 reviewed, with feedback on its answer block", () => {
+    it("should show the feedback as the block's footer", async () => {
+      // Given
+      fakeBlockFrames();
+
+      // When
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable({
+          ...lessonOf({ ...ORDER, value: [3, 1, 0, 2] }, STACK),
+          finished: true,
+          feedback: { order: { verdict: "partial", comment: "Copias antes de reservar." } },
+        }),
+      );
+
+      // Then
+      await screen.findByTitle("Interactive: order");
+      expect(footers()).toEqual(["Partial. Copias antes de reservar."]);
     });
   });
 
@@ -1288,13 +2205,7 @@ describe("LessonPage", () => {
       // When
       renderAt(
         `/dojos/${RUST}/lessons/1/`,
-        answerable(
-          lessonOf(
-            { ...F1, answer: LEN },
-            { _tag: "Custom", id: "order", answer: true },
-            { _tag: "Custom", id: "stack", answer: false },
-          ),
-        ),
+        answerable(lessonOf({ ...F1, answer: LEN }, ORDER, STACK)),
       );
 
       // Then
@@ -3263,6 +4174,151 @@ function codeOf(block: HTMLElement) {
   };
 }
 
+// happy-dom loads no frame, so each iframe's window is a fake the test posts from and reads what
+// the page sent it.
+function fakeBlockFrames() {
+  const windows = new WeakMap<HTMLIFrameElement, FakeFrameWindow>();
+  const windowOf = (frame: HTMLElement): FakeFrameWindow => {
+    const iframe = frame as HTMLIFrameElement;
+    const existing = windows.get(iframe);
+    if (existing !== undefined) return existing;
+    const received: Array<unknown> = [];
+    const created = { received, postMessage: (message: unknown) => received.push(message) };
+    windows.set(iframe, created);
+    return created;
+  };
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockImplementation(function (
+    this: HTMLIFrameElement,
+  ) {
+    return windowOf(this) as unknown as Window;
+  });
+  const post = (source: FakeFrameWindow, data: unknown) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data, source: source as unknown as Window }),
+      );
+    });
+  return {
+    load: (frame: HTMLElement) => act(() => fireEvent.load(frame)),
+    post: (frame: HTMLElement, data: unknown) => post(windowOf(frame), data),
+    postFromElsewhere: (data: unknown) => post({ received: [], postMessage: () => 0 }, data),
+    received: (frame: HTMLElement) => windowOf(frame).received,
+  };
+}
+
+// happy-dom has no user activation, so the test says whether the learner's input is recent.
+function fakeUserActivation(isActive: boolean) {
+  Object.defineProperty(navigator, "userActivation", {
+    configurable: true,
+    get: () => ({ isActive, hasBeenActive: isActive }),
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(navigator, "userActivation");
+  });
+}
+
+type FakeFrameWindow = {
+  readonly received: Array<unknown>;
+  readonly postMessage: (message: unknown) => unknown;
+};
+
+// A custom answer block's head, from its frame: what it says, and whether a check or a lock marks
+// its status.
+function customHead(frame: HTMLElement) {
+  const head = frame
+    .closest('[data-slot="practice-panel"]')
+    ?.querySelector('[data-slot="practice-panel-head"]');
+  const icons = [...(head?.querySelectorAll("svg") ?? [])];
+  return {
+    text: head?.textContent,
+    check: icons.some((icon) => icon.classList.contains("lucide-circle-check")),
+    lock: icons.some((icon) => icon.classList.contains("lucide-lock")),
+  };
+}
+
+function skeletonOf(block: HTMLElement) {
+  return block.querySelector<HTMLElement>('[data-slot="block-skeleton"]')?.style.height ?? null;
+}
+
+const ENTER_SHORTCUT = {
+  dojo: "shortcut",
+  key: "Enter",
+  code: "Enter",
+  altKey: false,
+  shiftKey: false,
+  repeat: false,
+};
+
+const STEPS_ERROR = "ReferenceError: STEPS is not defined";
+
+// Lesson 1 with a quiz, an answer block second among the panels, and a figure, each custom block
+// at `version`.
+function customBlocks(version = "10aa84dd") {
+  return {
+    lessons: [PUBLISHED],
+    published: [
+      {
+        ...LESSON,
+        blocks: [
+          LESSON.blocks[1] as LessonBlock,
+          { _tag: "Custom", id: "order", answer: true, value: null, state: null, version },
+          { _tag: "Custom", id: "fig", answer: false, value: null, state: null, version },
+        ],
+      },
+    ],
+  } satisfies Parameters<typeof renderAt>[1];
+}
+
+// The notice a block that didn't load shows in place of its frame, or null while it hasn't failed.
+function brokenOf(block: HTMLElement) {
+  const notice = block.querySelector<HTMLElement>('[data-slot="broken-block"]');
+  if (notice === null) return null;
+  return {
+    title: notice.querySelector('[data-slot="broken-block-title"]')?.textContent,
+    note: notice.querySelector("p")?.textContent,
+    error: notice.querySelector("pre")?.textContent,
+    buttons: [...notice.querySelectorAll("button")].map((button) => button.textContent),
+    frame: block.querySelector("iframe"),
+  };
+}
+
+// Each button in `block` by its accessible name.
+function buttonsOf(block: HTMLElement) {
+  return [...block.querySelectorAll("button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent,
+  );
+}
+
+// The system appearance is a boundary the test drives, so matchMedia answers from a switch.
+function fakeColorScheme(scheme: "light" | "dark") {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  let dark = scheme === "dark";
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (media: string) =>
+      ({
+        media,
+        get matches() {
+          return media === "(prefers-color-scheme: dark)" && dark;
+        },
+        onchange: null,
+        addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
+          listeners.add(listener),
+        removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
+          listeners.delete(listener),
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => true,
+      }) as unknown as MediaQueryList,
+  );
+  return {
+    change(next: "light" | "dark") {
+      dark = next === "dark";
+      for (const listener of listeners)
+        listener({ matches: dark, media: "" } as MediaQueryListEvent);
+    },
+  };
+}
+
 function renderAt(
   path: string,
   main: {
@@ -3407,6 +4463,14 @@ function renderAt(
     runtime.runSync(
       InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.saved)),
     );
+  const savedAnswers = () =>
+    runtime.runSync(
+      InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.savedAnswers)),
+    );
+  const savedStates = () =>
+    runtime.runSync(
+      InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.savedStates)),
+    );
   const picks = () =>
     Object.fromEntries(
       (
@@ -3428,6 +4492,12 @@ function renderAt(
   return {
     location: () => router.state.location.pathname,
     go: (to: string) => act(() => router.history.push(to)),
+    opened: () =>
+      runtime.runSync(
+        InMemoryExternalLinkRepository.InMemoryExternalLinkStore.use((store) =>
+          Ref.get(store.opened),
+        ),
+      ),
     sent: () =>
       runtime.runSync(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),
@@ -3440,6 +4510,8 @@ function renderAt(
     picks,
     saved,
     setUnreadable,
+    savedAnswers,
+    savedStates,
     finished,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
     emitApp: (event: Api.SettingsToggleRequestedDto) => act(() => events.emit("app", event)),

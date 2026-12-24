@@ -4,8 +4,9 @@ import { dirname, join } from "node:path";
 import { type DojoId, LessonNumber, SessionId } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import {
+  BlockAnswer,
+  BlockState,
   Feedback,
-  FreeformAnswer,
   LessonProgress,
   QuizAttempts,
 } from "../../../domain/entities/lesson-progress.entity";
@@ -72,8 +73,8 @@ const ProgressFile = Schema.fromJsonString(
     sessionId: SessionId,
     published: Schema.Boolean,
     finished: Schema.Boolean,
-    answers: Schema.Record(Schema.String, FreeformAnswer),
-    uiState: Schema.Record(Schema.String, Schema.Unknown),
+    answers: Schema.Record(Schema.String, BlockAnswer),
+    uiState: Schema.Record(Schema.String, BlockState),
     quizHistory: Schema.Record(Schema.String, QuizAttempts),
     feedback: Schema.NullOr(
       Schema.Struct({ items: Feedback.fields.items, givenAt: Schema.DateTimeUtcFromString }),

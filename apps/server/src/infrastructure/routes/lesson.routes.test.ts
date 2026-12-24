@@ -86,6 +86,32 @@ describe("lessonRoutes", () => {
       expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
     });
 
+    it("should reach saveBlockAnswerController on lesson.saveBlockAnswer", async () => {
+      // Given
+      const { registry, runtime } = await setUp();
+
+      // When
+      const response = await registry
+        .invoke("lesson.saveBlockAnswer", { dojoId: RUST, number: 1, blockId: "order", value: [3] })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
+    });
+
+    it("should reach saveBlockStateController on lesson.saveBlockState", async () => {
+      // Given
+      const { registry, runtime } = await setUp();
+
+      // When
+      const response = await registry
+        .invoke("lesson.saveBlockState", { dojoId: RUST, number: 1, blockId: "order", value: {} })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "LessonNotFound" } });
+    });
+
     it("should reach finishLessonController on lesson.finish", async () => {
       // Given
       const { registry, runtime } = await setUp();

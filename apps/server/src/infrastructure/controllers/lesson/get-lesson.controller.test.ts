@@ -111,7 +111,14 @@ describe("getLessonController", () => {
                 answer: "",
                 solution: null,
               },
-              { _tag: "Custom", id: "order", answer: true },
+              {
+                _tag: "Custom",
+                id: "order",
+                answer: true,
+                value: null,
+                state: null,
+                version: "10aa84dd",
+              },
             ],
             feedback: null,
             finishedAt: null,
@@ -258,6 +265,65 @@ describe("getLessonController", () => {
           answer: LEN,
           solution: null,
         });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given an answer block with an answer and a UI state", () => {
+    it.effect("should give both with the block", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [LessonFileMother.create()],
+          [
+            LessonProgressMother.create({
+              answers: { order: { value: [0, 1, 2, 3] } },
+              uiState: { order: { step: 2 } },
+            }),
+          ],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        const { blocks } = response.body as Api.LessonDto;
+        expect(blocks.find((block) => block._tag === "Custom")).toEqual({
+          _tag: "Custom",
+          id: "order",
+          answer: true,
+          value: [0, 1, 2, 3],
+          state: { step: 2 },
+          version: "10aa84dd",
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a lesson republished with its answer block's HTML changed", () => {
+    it.effect("should give the block the version of its new HTML", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seed(
+          [
+            LessonFileMother.create({
+              text: LessonFileMother.EXAMPLE.replace(
+                '<div id="app"></div>',
+                '<div id="app" class="fixed"></div>',
+              ),
+            }),
+          ],
+          [LessonProgressMother.create()],
+        );
+
+        // When
+        const response = yield* getLessonController({ dojoId: RUST, number: 1 });
+
+        // Then
+        const { blocks } = response.body as Api.LessonDto;
+        expect(blocks.find((block) => block._tag === "Custom")).toEqual(
+          expect.objectContaining({ version: "8c4c0e50" }),
+        );
       }).pipe(Effect.provide(fakes())),
     );
   });

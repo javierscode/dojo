@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useDarkTheme } from "../../../application/hooks/app/use-dark-theme.hook";
 
 export type MermaidDiagramProps = { source: string };
 
 /** A Mermaid diagram; its source shows until Mermaid loads, and stays if the diagram can't draw. */
 export function MermaidDiagram({ source }: MermaidDiagramProps) {
+  // A drawn diagram keeps the colours of the theme it was drawn in, so a theme change redraws it.
   const dark = useDarkTheme();
   const [drawn, setDrawn] = useState<{ key: string; svg: string } | null>(null);
   const key = `${dark ? "dark" : "light"}\n${source}`;
@@ -32,22 +34,6 @@ export function MermaidDiagram({ source }: MermaidDiagramProps) {
       )}
     </figure>
   );
-}
-
-// The root route toggles `dark` on <html> as the system appearance changes, and a drawn diagram
-// keeps the colours of the theme it was drawn in.
-function useDarkTheme(): boolean {
-  const [dark, setDark] = useState(isDark);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setDark(isDark()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
-}
-
-function isDark(): boolean {
-  return document.documentElement.classList.contains("dark");
 }
 
 let diagrams = 0;

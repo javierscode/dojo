@@ -1,6 +1,7 @@
 import { Button } from "@dojo/ui/components/button";
 import { EyeIcon, FlameIcon, LockIcon, PencilIcon } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
+import { useAutosave } from "../../../application/hooks/lesson/use-autosave.hook";
 import type { FreeformBlock as FreeformBlockData } from "../../../domain/entities/lesson.entity";
 import { languageName } from "../shared/CodeHighlighter";
 import { Markdown } from "../shared/Markdown";
@@ -19,7 +20,6 @@ export type FreeformBlockProps = {
 };
 
 const SAVE_AFTER_MS = 500;
-const RETRY_AFTER_MS = 3000;
 
 /**
  * A prompt the learner answers in their own words or code, saved once they pause. The solution
@@ -37,7 +37,10 @@ export function FreeformBlock({
   const answerable = onAnswer !== undefined && !revealed;
   const leftOver = answerable ? unsaved : undefined;
   const [text, setText] = useState(leftOver ?? block.answer);
-  const { schedule, flush, failed } = useAutosave(answerable ? onAnswer : undefined, leftOver);
+  const { schedule, flush, failed } = useAutosave(answerable ? onAnswer : undefined, {
+    pauseMs: SAVE_AFTER_MS,
+    leftOver: leftOver === undefined ? undefined : { value: leftOver },
+  });
   const written = text.trim() !== "";
   const status = revealed
     ? "Answer frozen"
@@ -143,61 +146,6 @@ function freeformMeta(block: FreeformBlockData, status: string | null): ReactNod
       )}
     </span>
   );
-}
-
-// The save waits for a pause in typing; one still waiting goes at once when the learner reveals
-// the solution, leaves the field or leaves the block. A save that fails, as when a tutor's edit
-// leaves the lesson file unreadable for a moment, is tried again until it lands, unless newer text
-// takes its place or the block stops taking answers. Retries end when the block leaves the page,
-// and text left over from then goes as soon as the block is back.
-function useAutosave(
-  save: ((text: string) => Promise<unknown>) | undefined,
-  leftOver: string | undefined,
-) {
-  const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const sent = useRef(0);
-  const mounted = useRef(true);
-  const [failed, setFailed] = useState(false);
-  const initial = useRef(leftOver);
-  const saveRef = useRef(save);
-  useLayoutEffect(() => {
-    saveRef.current = save;
-  });
-  const schedule = (text: string, after = SAVE_AFTER_MS) => {
-    if (pending.current !== null) clearTimeout(pending.current.timer);
-    pending.current = { text, timer: setTimeout(flush, after) };
-  };
-  const flush = () => {
-    if (pending.current === null) return;
-    clearTimeout(pending.current.timer);
-    const { text } = pending.current;
-    pending.current = null;
-    const save = saveRef.current;
-    if (save === undefined) return;
-    const attempt = ++sent.current;
-    save(text).then(
-      () => {
-        if (attempt === sent.current) setFailed(false);
-      },
-      () => {
-        if (attempt !== sent.current || !mounted.current) return;
-        setFailed(true);
-        if (pending.current === null) schedule(text, RETRY_AFTER_MS);
-      },
-    );
-  };
-  useEffect(() => {
-    mounted.current = true;
-    if (initial.current !== undefined) {
-      schedule(initial.current);
-      flush();
-    }
-    return () => {
-      mounted.current = false;
-      flush();
-    };
-  }, []);
-  return { schedule, flush, failed };
 }
 
 const MODE_LABELS: Record<FreeformBlockData["mode"], string> = {

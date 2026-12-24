@@ -178,7 +178,7 @@ Rejected:
 ### `custom` blocks
 
 - **Where the HTML comes from.** Main registers the `dojo-block` scheme as `standard` and `secure`, and serves each block with `protocol.handle` at `dojo-block://<dojoId>/<lesson>/<blockId>`. It serves only blocks of existing lessons, and a draft's closed blocks from the supervisor.
-- **What it serves.** The response is the app's theme CSS, the bridge script and the block's HTML, with the block's own CSP:
+- **What it serves.** The response is the app's theme CSS, the block's start, the bridge script and the block's HTML, with the block's own CSP:
 
   ```
   default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:;
@@ -188,7 +188,11 @@ Rejected:
 
 - **Why not `srcdoc`.** An `srcdoc` iframe inherits its parent's CSP. The app's strict CSP would block the block's scripts and CDNs, and loosening it would expose the renderer, which holds the bridge to the server.
 - **The iframe.** It is `sandbox="allow-scripts"` without `allow-same-origin`, so its origin is opaque.
-- **The bridge.** It speaks `postMessage`. The client sends `init` with `answer`, `state`, `readOnly` and the theme. The block sends `height`, `answer`, `state`, `ask` and `error`. Each message is decoded with a Schema, and the client accepts only messages whose `source` is its own iframe's `contentWindow`.
+- **The bridge.** It speaks `postMessage`. The client sends `init` with `answer`, `state`, `readOnly` and the theme. The block sends `height`, `answer`, `state`, `ask`, `error`, `open` and `shortcut`. Each message is decoded with a Schema, and the client accepts only messages whose `source` is its own iframe's `contentWindow`.
+- **Links.** A link would navigate the frame, which the app's `frame-src` refuses, leaving it blank. The bridge prevents a click on an `http(s)` link the block didn't handle itself and posts `open` with its URL. The client opens it with `app.openExternal`, only while `navigator.userActivation.isActive`, so a block can't open pages on its own; the schema accepts only `http(s)` URLs.
+- **Shortcuts.** The frame keeps the keyboard, so the lesson's window never hears a key pressed while the focus is in the block. The bridge posts `shortcut` for the app's ⌘ shortcuts only (⌘B, ⌥⌘B, ⌘L, ⌘↵ and ⌘.), a task after the key, unless the block prevented its default. The client dispatches it again as a `keydown` on the iframe, which bubbles to the window listeners that own the shortcuts, only while `navigator.userActivation.isActive`. The message implies ⌘, so a block can't make the client press anything else.
+- **What a block starts with.** `init` arrives only once the page has loaded, after the block's own scripts ran, so a block reading `dojo.answer` as it starts would see nothing. Main therefore also writes the block's start into the page, as a JSON `<script>` ahead of the bridge: whether it is marked `answer`, its saved answer and state, and `readOnly`. `init` then replaces `readOnly`, and the answer and state unless the block already set them as it started, and the bridge alone knows from the start whether `setAnswer` may run. The saved values come from the lesson's progress whether the block comes from the file or from a draft, since the tutor may rewrite a published lesson.
+- **Loading a fixed block.** Each `custom` block in a lesson carries `version`, a hash of its HTML, and the client keys the block's frame by it, so a fix the tutor publishes loads at once, even over a block that broke.
 
 ## Client
 

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type {
+  CustomBlock,
   FreeformBlock,
   Lesson,
   QuizBlock,
@@ -17,13 +18,16 @@ import {
   type AnswerBlockInput,
   LessonRepository,
   type RevealSolutionInput,
+  type SaveBlockAnswerInput,
+  type SaveBlockStateInput,
 } from "../../../domain/repositories/lesson.repository";
 
 /**
  * Each Dojo's lessons as main lists them, its published lessons in full, what main reveals of each
- * quiz and each freeform block's solution by block id, and every answer saved, in order; a Dojo
- * absent from a map has none. While `unreadable`, main can't read any lesson's file, as when a
- * tutor's edit breaks it, so it refuses to give, answer or finish a published lesson.
+ * quiz and each freeform block's solution by block id, and every freeform answer, custom block
+ * answer and custom block state saved, in order; a Dojo absent from a map has none. While
+ * `unreadable`, main can't read any lesson's file, as when a tutor's edit breaks it, so it
+ * refuses to give, answer or finish a published lesson.
  */
 export class InMemoryLessonStore extends Context.Service<
   InMemoryLessonStore,
@@ -34,6 +38,8 @@ export class InMemoryLessonStore extends Context.Service<
     readonly solutions: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>;
     readonly saved: Ref.Ref<ReadonlyArray<AnswerBlockInput>>;
     readonly unreadable: Ref.Ref<boolean>;
+    readonly savedAnswers: Ref.Ref<ReadonlyArray<SaveBlockAnswerInput>>;
+    readonly savedStates: Ref.Ref<ReadonlyArray<SaveBlockStateInput>>;
   }
 >()("client/infrastructure/repositories/lesson/InMemoryLessonStore") {}
 
@@ -46,6 +52,8 @@ const storeLayer = Layer.effect(
     solutions: Ref.make<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>(new Map()),
     saved: Ref.make<ReadonlyArray<AnswerBlockInput>>([]),
     unreadable: Ref.make(false),
+    savedAnswers: Ref.make<ReadonlyArray<SaveBlockAnswerInput>>([]),
+    savedStates: Ref.make<ReadonlyArray<SaveBlockStateInput>>([]),
   }).pipe(Effect.map(InMemoryLessonStore.of)),
 );
 
@@ -80,6 +88,36 @@ export const layer = Layer.effect(
                   ...lesson,
                   blocks: lesson.blocks.map((block) =>
                     block._tag === "Freeform" && block.id === answered.id ? answered : block,
+                  ),
+                }
+              : lesson,
+          ),
+        ),
+      );
+    const customOf = ({ dojoId, number, blockId }: RevealSolutionInput) =>
+      Effect.gen(function* () {
+        yield* readable;
+        const lesson = (yield* Ref.get(store.published))
+          .get(dojoId)
+          ?.find((candidate) => candidate.number === number);
+        const block = lesson?.blocks.find(
+          (candidate): candidate is CustomBlock =>
+            candidate._tag === "Custom" && candidate.id === blockId,
+        );
+        if (lesson === undefined || block === undefined)
+          return yield* refused(`No custom block ${blockId} in lesson ${number}`);
+        return { lesson, block };
+      });
+    const replaceCustom = ({ dojoId, number }: RevealSolutionInput, saved: CustomBlock) =>
+      Ref.update(store.published, (published) =>
+        new Map(published).set(
+          dojoId,
+          (published.get(dojoId) ?? []).map((lesson) =>
+            lesson.number === number
+              ? {
+                  ...lesson,
+                  blocks: lesson.blocks.map((block) =>
+                    block._tag === "Custom" && block.id === saved.id ? saved : block,
                   ),
                 }
               : lesson,
@@ -145,6 +183,20 @@ export const layer = Layer.effect(
           if (block.answer.trim() === "") return yield* refused(`Nothing written in ${block.id}`);
           yield* replaceFreeform(input, { ...block, solution });
           return solution;
+        }),
+      saveBlockAnswer: (input) =>
+        Effect.gen(function* () {
+          const { lesson, block } = yield* customOf(input);
+          if (!block.answer) return yield* refused(`Block ${block.id} records no answer`);
+          if (lesson.finished) return yield* refused(`Lesson ${input.number} is finished`);
+          yield* replaceCustom(input, { ...block, value: input.value });
+          yield* Ref.update(store.savedAnswers, (saved) => [...saved, input]);
+        }),
+      saveBlockState: (input) =>
+        Effect.gen(function* () {
+          const { block } = yield* customOf(input);
+          yield* replaceCustom(input, { ...block, state: input.value });
+          yield* Ref.update(store.savedStates, (saved) => [...saved, input]);
         }),
       finish: ({ dojoId, number }) =>
         Effect.gen(function* () {

@@ -58,6 +58,18 @@ export const layer = (invoke: Invoke) =>
               : Effect.fail(unexpected(response)),
           ),
         ),
+      saveBlockAnswer: (input) =>
+        send(invoke, "lesson.saveBlockAnswer", input satisfies Api.SaveBlockAnswerRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
+      saveBlockState: (input) =>
+        send(invoke, "lesson.saveBlockState", input satisfies Api.SaveBlockStateRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
       // A retry after a finish that landed would be refused as finished twice.
       finish: (input) =>
         send(invoke, "lesson.finish", input satisfies Api.FinishLessonRequestDto, {

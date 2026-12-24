@@ -14,9 +14,12 @@ import {
   UnsentMessagesContext,
 } from "../application/contexts/dojo/unsent-messages.context";
 import { LayoutContext } from "../application/contexts/layout/layout.context";
+import { BlockHeightsContext } from "../application/contexts/lesson/block-heights.context";
 import {
   type UnsentAnswers,
   UnsentAnswersContext,
+  type UnsentBlockAnswers,
+  UnsentBlockAnswersContext,
 } from "../application/contexts/lesson/unsent-answers.context";
 import {
   SettingsPanelContext,
@@ -27,6 +30,7 @@ import { useConnection } from "../application/queries/connection/use-connection.
 import { useDojos } from "../application/queries/dojo/use-dojos.query";
 import { useAppEvents } from "../application/subscriptions/app/use-app-events.subscription";
 import type { Dojo } from "../domain/entities/dojo.entity";
+import { initialBlockHeights } from "../domain/states/block-heights.state";
 import { initialLayout } from "../domain/states/layout.state";
 import { initialSettingsPanel, open } from "../domain/states/settings-panel.state";
 import { initialToast } from "../domain/states/toast.state";
@@ -45,6 +49,7 @@ function RootLayout() {
   const { runtime, queryClient, nativeMenu = false } = Route.useRouteContext();
   const [unsent] = useState<UnsentMessages>(() => new Map());
   const [unsentAnswers] = useState<UnsentAnswers>(() => new Map());
+  const [unsentBlockAnswers] = useState<UnsentBlockAnswers>(() => new Map());
   useSystemAppearance();
   return (
     <RuntimeProvider value={runtime}>
@@ -54,9 +59,19 @@ function RootLayout() {
             <SelectiveProvider context={ToastContext} initialState={initialToast}>
               <SelectiveProvider context={UnsentMessagesContext} initialState={unsent}>
                 <SelectiveProvider context={UnsentAnswersContext} initialState={unsentAnswers}>
-                  <TooltipProvider delay={450}>
-                    <AppFrame nativeMenu={nativeMenu} />
-                  </TooltipProvider>
+                  <SelectiveProvider
+                    context={UnsentBlockAnswersContext}
+                    initialState={unsentBlockAnswers}
+                  >
+                    <SelectiveProvider
+                      context={BlockHeightsContext}
+                      initialState={initialBlockHeights}
+                    >
+                      <TooltipProvider delay={450}>
+                        <AppFrame nativeMenu={nativeMenu} />
+                      </TooltipProvider>
+                    </SelectiveProvider>
+                  </SelectiveProvider>
                 </SelectiveProvider>
               </SelectiveProvider>
             </SelectiveProvider>

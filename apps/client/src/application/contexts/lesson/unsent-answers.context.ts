@@ -1,6 +1,9 @@
 import { createContextSelector, createSelectiveContext } from "react-selective-context";
 import type { Lesson } from "../../../domain/entities/lesson.entity";
-import type { AnswerBlockInput } from "../../../domain/repositories/lesson.repository";
+import type {
+  AnswerBlockInput,
+  SaveBlockAnswerInput,
+} from "../../../domain/repositories/lesson.repository";
 
 /**
  * Each freeform answer sent to main and not saved yet. It outlives the lesson page, so text whose
@@ -26,6 +29,26 @@ export function unsentAnswersOf(
 ): ReadonlyArray<AnswerBlockInput> {
   return (lesson?.blocks ?? []).flatMap((block) => {
     if (block._tag !== "Freeform" || block.solution !== null) return [];
+    const answer = unsent.get(unsentAnswerKey({ dojoId, number, blockId: block.id }));
+    return answer === undefined ? [] : [answer];
+  });
+}
+
+/** Each answer a custom block recorded and main hasn't saved yet, kept as freeform ones are. */
+export type UnsentBlockAnswers = Map<string, SaveBlockAnswerInput>;
+
+export const UnsentBlockAnswersContext = createSelectiveContext<UnsentBlockAnswers>();
+
+export const useUnsentBlockAnswers = createContextSelector(UnsentBlockAnswersContext);
+
+// As for freeform answers, only the answer blocks still in the lesson on screen count.
+export function unsentBlockAnswersOf(
+  unsent: UnsentBlockAnswers,
+  lesson: Lesson | undefined,
+  { dojoId, number }: Pick<SaveBlockAnswerInput, "dojoId" | "number">,
+): ReadonlyArray<SaveBlockAnswerInput> {
+  return (lesson?.blocks ?? []).flatMap((block) => {
+    if (block._tag !== "Custom" || !block.answer) return [];
     const answer = unsent.get(unsentAnswerKey({ dojoId, number, blockId: block.id }));
     return answer === undefined ? [] : [answer];
   });

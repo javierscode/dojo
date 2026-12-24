@@ -6,7 +6,7 @@ import type { LessonProgress } from "../entities/lesson-progress.entity";
 /**
  * A block as the learner may see it: no option says whether it is correct and no explanation
  * goes out until `progress` says the quiz is over, no solution until the learner revealed it, and
- * no custom HTML. A draft has no progress.
+ * no custom HTML, only what the block saved and a version of its HTML. A draft has no progress.
  */
 export function blockView(block: Block, progress: LessonProgress | null): Api.LessonBlockDto {
   switch (block._tag) {
@@ -28,7 +28,7 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
       };
     }
     case "FreeformBlock": {
-      const answer = progress?.answers[block.id];
+      const answer = progress?.freeformAnswerOf(block.id);
       return {
         _tag: "Freeform",
         id: block.id,
@@ -41,7 +41,14 @@ export function blockView(block: Block, progress: LessonProgress | null): Api.Le
       };
     }
     case "CustomBlock":
-      return { _tag: "Custom", id: block.id, answer: block.answer };
+      return {
+        _tag: "Custom",
+        id: block.id,
+        answer: block.answer,
+        value: progress?.customAnswerOf(block.id)?.value ?? null,
+        state: progress?.uiState[block.id] ?? null,
+        version: versionOf(block.html),
+      };
   }
 }
 
@@ -51,4 +58,15 @@ export function quizRevealDto(reveal: QuizReveal): Api.QuizRevealDto {
     explanations: reveal.explanations,
     explanation: Option.getOrNull(reveal.explanation),
   };
+}
+
+// FNV-1a over the HTML's UTF-16 code units: pure, so the domain needs no crypto, and enough to tell
+// the tutor's fix from the block it replaces.
+function versionOf(html: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < html.length; index += 1) {
+    hash ^= html.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }

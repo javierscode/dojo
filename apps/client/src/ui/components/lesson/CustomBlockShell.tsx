@@ -1,45 +1,65 @@
-import { PlayIcon } from "lucide-react";
+import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import type { ReactNode } from "react";
 import type { CustomBlock } from "../../../domain/entities/lesson.entity";
-import { PracticePanel } from "./PracticePanel";
+import { CustomAnswerPanel } from "./custom/CustomAnswerPanel";
+import { CustomFigure } from "./custom/CustomFigure";
 
 export type CustomBlockShellProps = {
   block: CustomBlock;
+  dojoId: DojoId;
+  /** The lesson the block is in. */
+  lesson: number;
   /** Its place among the practice blocks; only a block marked `answer` has one. */
   number: number | null;
-  /** Where the block's HTML runs. */
-  children?: ReactNode;
+  /** How the lesson names it in a passage, as "interactive 02" or "figure". */
+  label: string;
+  /** The lesson is finished, which freezes a block marked `answer`. */
+  finished?: boolean | undefined;
+  /** Saves the answer the block records; without it, as in a draft, nothing is saved. */
+  onAnswer?: ((value: CustomBlock["value"]) => Promise<unknown>) | undefined;
+  /** An answer whose save failed before the block last left the page; it comes back and goes again. */
+  unsaved?: { readonly value: CustomBlock["value"] } | undefined;
+  /** Saves the block's UI state; without it, as in a draft, nothing is saved. */
+  onState?: ((value: CustomBlock["state"]) => void) | undefined;
   footer?: ReactNode;
 };
 
 /**
- * A `custom` block's frame: a numbered "Interactive" panel when it records an answer, else an
- * unnumbered figure.
+ * A `custom` block, served by main on its own scheme: a numbered "Interactive" panel when it
+ * records an answer, else an unnumbered figure.
  */
-export function CustomBlockShell({ block, number, children, footer }: CustomBlockShellProps) {
+export function CustomBlockShell({
+  block,
+  dojoId,
+  lesson,
+  number,
+  label,
+  finished,
+  onAnswer,
+  unsaved,
+  onState,
+  footer,
+}: CustomBlockShellProps) {
+  const src = `dojo-block://${dojoId}/${lesson}/${block.id}`;
+  const source = {
+    _tag: "LessonBlock",
+    lesson: LessonNumber.make(lesson),
+    blockId: block.id,
+    label,
+  } as const;
   if (block.answer && number !== null)
     return (
-      <PracticePanel
-        blockId={block.id}
+      <CustomAnswerPanel
+        src={src}
+        block={block}
         number={number}
-        icon={<PlayIcon />}
-        label="Interactive"
-        meta="Not answered"
+        source={source}
+        finished={finished}
+        onAnswer={onAnswer}
+        unsaved={unsaved}
+        onState={onState}
         footer={footer}
-      >
-        <div className="min-h-24">{children}</div>
-      </PracticePanel>
+      />
     );
-  return (
-    <figure className="my-6 overflow-hidden rounded-(--radius) border bg-card font-sans">
-      <figcaption
-        data-slot="custom-figure"
-        className="flex items-center gap-2 border-b border-dashed px-3.5 py-2 text-xs font-medium text-muted-foreground"
-      >
-        <PlayIcon aria-hidden="true" className="size-3.5" />
-        Interactive figure
-      </figcaption>
-      <div className="min-h-24 p-[18px]">{children}</div>
-    </figure>
-  );
+  return <CustomFigure src={src} block={block} source={source} onState={onState} />;
 }
