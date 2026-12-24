@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { DojoId, ModelId, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Logger, Option } from "effect";
-import { LiveSession } from "../../../domain/entities/dojo.entity";
-import * as DojoMother from "../../../domain/entities/dojo.mother";
-import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { LiveSession } from "@/domain/entities/dojo.entity";
+import * as DojoMother from "@/domain/entities/dojo.mother";
+import * as LessonProposalMother from "@/domain/entities/lesson-proposal.mother";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
 import { dojoRepositoryConformance } from "./dojo.repository.conformance";
 import { layer } from "./fs-dojo.repository";
 

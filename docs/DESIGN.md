@@ -14,6 +14,7 @@ packages/ui          the shadcn primitives
 ```
 
 - Packages are scoped `@dojo/`. npm hoists every dependency to the root `node_modules`, so the client could still resolve a package it doesn't declare, such as the Agent SDK. oxlint's `no-restricted-imports` (see Tooling) is what keeps server-only packages out of `apps/client`.
+- Inside an app, no import climbs with `../`: it starts from `@/`, the app's own `src`. Imports from the file's own folder or below may stay relative, with `./`. oxlint enforces it. `packages/api-schema` keeps relative imports: the apps typecheck its source with their own `paths`, where `@/` would point at the app.
 - `apps/server/src/preload.ts` is an entry file beside `main.ts`.
 - [electron-vite](https://electron-vite.org) builds the three entries from one `electron.vite.config.ts` at the root: `main` from `apps/server/src/main.ts`, `preload` from `apps/server/src/preload.ts` and `renderer` from `apps/client`. It gives renderer HMR and restarts main on change.
 

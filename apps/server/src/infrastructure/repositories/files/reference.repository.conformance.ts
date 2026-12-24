@@ -1,8 +1,8 @@
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, type Layer, Option } from "effect";
-import { Reference } from "../../../domain/entities/reference.entity";
-import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { Reference } from "@/domain/entities/reference.entity";
+import { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 

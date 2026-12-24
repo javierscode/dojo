@@ -1,16 +1,13 @@
 import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Transcript } from "../../../domain/entities/transcript.entity";
-import { MessageAlreadySentException } from "../../../domain/exceptions/message-already-sent.exception";
-import { NothingToRetryException } from "../../../domain/exceptions/nothing-to-retry.exception";
-import { TutorNotWorkingException } from "../../../domain/exceptions/tutor-not-working.exception";
-import type { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import {
-  type SendOutcome,
-  SessionRepository,
-} from "../../../domain/repositories/session.repository";
-import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
+import { Transcript } from "@/domain/entities/transcript.entity";
+import { MessageAlreadySentException } from "@/domain/exceptions/message-already-sent.exception";
+import { NothingToRetryException } from "@/domain/exceptions/nothing-to-retry.exception";
+import { TutorNotWorkingException } from "@/domain/exceptions/tutor-not-working.exception";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { type SendOutcome, SessionRepository } from "@/domain/repositories/session.repository";
+import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(

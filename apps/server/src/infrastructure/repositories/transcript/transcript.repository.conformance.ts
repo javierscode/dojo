@@ -1,9 +1,9 @@
 import { DojoId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, type Layer } from "effect";
-import * as TranscriptEntryMother from "../../../domain/entities/transcript-entry.mother";
-import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import * as TranscriptEntryMother from "@/domain/entities/transcript-entry.mother";
+import { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const FIRST = SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e");

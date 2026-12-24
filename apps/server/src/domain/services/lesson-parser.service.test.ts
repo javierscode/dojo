@@ -7,9 +7,9 @@ import {
   FreeformBlock,
   ProseBlock,
   QuizBlock,
-} from "../entities/block.entity";
-import { LessonFrontmatter } from "../entities/lesson-frontmatter.entity";
-import { BlockId } from "../value-objects/block-id.vo";
+} from "@/domain/entities/block.entity";
+import { LessonFrontmatter } from "@/domain/entities/lesson-frontmatter.entity";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 import { parse, parseDraft } from "./lesson-parser.service";
 
 // docs/SPEC.md's example, one array item per line, so line N is LINES[N - 1].

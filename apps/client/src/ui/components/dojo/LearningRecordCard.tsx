@@ -7,11 +7,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useId } from "react";
-import type {
-  LearningRecord,
-  LearningRecordKind,
-} from "../../../domain/entities/learning-record.entity";
-import { Markdown } from "../shared/Markdown";
+import type { LearningRecord, LearningRecordKind } from "@/domain/entities/learning-record.entity";
+import { Markdown } from "@/ui/components/shared/Markdown";
 
 export type LearningRecordCardProps = { record: LearningRecord };
 

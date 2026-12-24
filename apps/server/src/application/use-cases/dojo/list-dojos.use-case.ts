@@ -1,16 +1,16 @@
 import type { Phase, Turn } from "@dojo/api-schema";
 import { DateTime, Effect, Option } from "effect";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
-import type { Mission } from "../../../domain/entities/mission.entity";
-import type { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { MissionRepository } from "../../../domain/repositories/mission.repository";
-import { dojoName } from "../../../domain/services/dojo-name.service";
-import { missionContract } from "../../../domain/services/mission-contract.service";
-import { phase } from "../../../domain/services/phase.service";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
+import type { Mission } from "@/domain/entities/mission.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { MissionRepository } from "@/domain/repositories/mission.repository";
+import { dojoName } from "@/domain/services/dojo-name.service";
+import { missionContract } from "@/domain/services/mission-contract.service";
+import { phase } from "@/domain/services/phase.service";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 /**
  * A Dojo with its phase, which its live session's lesson gives, its turn, which only the

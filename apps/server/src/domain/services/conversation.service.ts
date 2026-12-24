@@ -1,7 +1,7 @@
 import * as Api from "@dojo/api-schema";
 import { DateTime, Option } from "effect";
-import type { TranscriptEntry, TranscriptEvent } from "../entities/transcript-entry.entity";
-import type { Message } from "../value-objects/message.vo";
+import type { TranscriptEntry, TranscriptEvent } from "@/domain/entities/transcript-entry.entity";
+import type { Message } from "@/domain/value-objects/message.vo";
 
 /** The conversation a transcript holds, as the learner reads it in the chat. */
 export const conversationOf = (entries: ReadonlyArray<TranscriptEntry>): Api.Conversation =>

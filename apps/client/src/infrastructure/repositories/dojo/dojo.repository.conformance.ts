@@ -2,8 +2,8 @@ import { DojoId, DojoTopic, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
 
 /** What main holds: its Dojos, newest first. */
 export type MainState = { dojos: ReadonlyArray<Dojo> };

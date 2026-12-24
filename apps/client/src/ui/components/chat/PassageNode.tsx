@@ -1,7 +1,7 @@
 import { Node } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeViewWrapper, type ReactNodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
-import type { PassageSegment } from "../../../domain/value-objects/message.vo";
+import type { PassageSegment } from "@/domain/value-objects/message.vo";
 import { PassageToken } from "./PassageToken";
 
 export type PassageNodeProps = ReactNodeViewProps;

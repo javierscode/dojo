@@ -1,12 +1,12 @@
 import * as Api from "@dojo/api-schema";
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Schema, SchemaIssue } from "effect";
-import { giveFeedback } from "../../../application/use-cases/lesson/give-feedback.use-case";
-import type { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { giveFeedback } from "@/application/use-cases/lesson/give-feedback.use-case";
+import type { ClientEventRepository } from "@/domain/repositories/client-event.repository";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 /** `give_feedback`, called by the tutor of `dojoId`'s session; the text is for the tutor. */
 export const giveFeedbackController = (

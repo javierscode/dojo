@@ -1,18 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
-import {
-  type FinishLessonInput,
-  LessonRepository,
-} from "../../../domain/repositories/lesson.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import type { Lesson } from "@/domain/entities/lesson.entity";
+import { type FinishLessonInput, LessonRepository } from "@/domain/repositories/lesson.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 import {
   unsentAnswerKey,
   unsentAnswersOf,
   unsentBlockAnswersOf,
   useUnsentAnswers,
   useUnsentBlockAnswers,
-} from "../../contexts/lesson/unsent-answers.context";
+} from "@/application/contexts/lesson/unsent-answers.context";
 import { withAnswers } from "./use-answer-block.mutation";
 import { withBlockAnswers } from "./use-save-block-answer.mutation";
 

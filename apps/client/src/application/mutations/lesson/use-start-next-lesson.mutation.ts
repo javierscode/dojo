@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   LessonRepository,
   type StartNextLessonInput,
-} from "../../../domain/repositories/lesson.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+} from "@/domain/repositories/lesson.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 /**
  * Starts the lesson after the reviewed one: main opens a new session for it. It resolves once the

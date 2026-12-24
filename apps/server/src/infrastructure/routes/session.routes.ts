@@ -1,14 +1,14 @@
 import type { ManagedRuntime } from "effect";
-import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
-import type { DojoRepository } from "../../domain/repositories/dojo.repository";
-import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
-import type { TranscriptRepository } from "../../domain/repositories/transcript.repository";
-import { deleteQueuedMessageController } from "../controllers/session/delete-queued-message.controller";
-import { getTranscriptController } from "../controllers/session/get-transcript.controller";
-import { retryTurnController } from "../controllers/session/retry-turn.controller";
-import { sendMessageController } from "../controllers/session/send-message.controller";
-import { stopTurnController } from "../controllers/session/stop-turn.controller";
-import type { IpcRegistry } from "../electron/ipc-registry";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { deleteQueuedMessageController } from "@/infrastructure/controllers/session/delete-queued-message.controller";
+import { getTranscriptController } from "@/infrastructure/controllers/session/get-transcript.controller";
+import { retryTurnController } from "@/infrastructure/controllers/session/retry-turn.controller";
+import { sendMessageController } from "@/infrastructure/controllers/session/send-message.controller";
+import { stopTurnController } from "@/infrastructure/controllers/session/stop-turn.controller";
+import type { IpcRegistry } from "@/infrastructure/electron/ipc-registry";
 
 export const registerSessionRoutes = (
   registry: IpcRegistry,

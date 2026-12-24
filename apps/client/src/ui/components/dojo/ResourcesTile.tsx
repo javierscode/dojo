@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { LinkIcon } from "lucide-react";
 import type { DojoId } from "@dojo/api-schema";
-import type { Resources } from "../../../domain/entities/resources.entity";
+import type { Resources } from "@/domain/entities/resources.entity";
 import { OverviewTile } from "./OverviewTile";
 
 export type ResourcesTileProps = {

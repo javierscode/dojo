@@ -4,11 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useRef } from "react";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import type { LessonDraft } from "../../../domain/entities/lesson-draft.entity";
-import type { Transcript, TranscriptEvent } from "../../../domain/entities/transcript.entity";
-import { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import type { LessonDraft } from "@/domain/entities/lesson-draft.entity";
+import type { Transcript, TranscriptEvent } from "@/domain/entities/transcript.entity";
+import { ServerEventRepository } from "@/domain/repositories/server-event.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 /**
  * Applies the open Dojo's pushed events to its queries, and every other Dojo's to the list; mount it

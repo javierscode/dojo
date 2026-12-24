@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { BrowserWindow, safeStorage, shell } from "electron";
 import { Layer } from "effect";
-import * as SessionSupervisor from "../application/supervisors/session/session.supervisor";
+import * as SessionSupervisor from "@/application/supervisors/session/session.supervisor";
 import * as ElectronClientEventRepository from "./repositories/client-event/electron-client-event.repository";
 import * as FsConnectionRepository from "./repositories/connection/fs-connection.repository";
 import * as ElectronExternalLinkRepository from "./repositories/external-link/electron-external-link.repository";

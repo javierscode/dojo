@@ -3,13 +3,13 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import {
   useBlockHeights,
   useSetBlockHeights,
-} from "../../../../application/contexts/lesson/block-heights.context";
-import { useDarkTheme } from "../../../../application/hooks/app/use-dark-theme.hook";
-import { useOpenExternalLink } from "../../../../application/mutations/app/use-open-external-link.mutation";
-import { useAskAboutSelection } from "../../../../application/hooks/chat/use-ask-about-selection.hook";
-import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
-import { heightOf, reported } from "../../../../domain/states/block-heights.state";
-import { type PassageSource, passageOf } from "../../../../domain/value-objects/message.vo";
+} from "@/application/contexts/lesson/block-heights.context";
+import { useDarkTheme } from "@/application/hooks/app/use-dark-theme.hook";
+import { useOpenExternalLink } from "@/application/mutations/app/use-open-external-link.mutation";
+import { useAskAboutSelection } from "@/application/hooks/chat/use-ask-about-selection.hook";
+import type { CustomBlock } from "@/domain/entities/lesson.entity";
+import { heightOf, reported } from "@/domain/states/block-heights.state";
+import { type PassageSource, passageOf } from "@/domain/value-objects/message.vo";
 import { type BlockBridge, type BlockMessage, createBlockBridge } from "./BlockBridge";
 import { BrokenBlock } from "./BrokenBlock";
 

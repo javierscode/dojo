@@ -1,6 +1,6 @@
-import { ask } from "../../../domain/states/pending-passages.state";
-import type { PassageSegment } from "../../../domain/value-objects/message.vo";
-import { useSetPendingPassages } from "../../contexts/chat/pending-passages.context";
+import { ask } from "@/domain/states/pending-passages.state";
+import type { PassageSegment } from "@/domain/value-objects/message.vo";
+import { useSetPendingPassages } from "@/application/contexts/chat/pending-passages.context";
 import { useOpenComposer } from "./use-open-composer.hook";
 
 /**

@@ -1,10 +1,10 @@
 import type { ConnectionMethod, LessonNumber, QueuedMessageId } from "@dojo/api-schema";
 import { CircleCheckIcon, CircleStopIcon } from "lucide-react";
 import { Fragment } from "react";
-import type { Transcript } from "../../../domain/entities/transcript.entity";
-import { ConnectionMethodName } from "../shared/ConnectionMethodName";
-import { formatDay } from "../shared/format-day";
-import { Markdown } from "../shared/Markdown";
+import type { Transcript } from "@/domain/entities/transcript.entity";
+import { ConnectionMethodName } from "@/ui/components/shared/ConnectionMethodName";
+import { formatDay } from "@/ui/components/shared/format-day";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { ActivityLine } from "./ActivityLine";
 import { FailureNotice } from "./FailureNotice";
 import { FoldRow } from "./FoldRow";

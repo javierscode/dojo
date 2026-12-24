@@ -1,7 +1,7 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
-import type { LearningRecord } from "../../../domain/entities/learning-record.entity";
+import type { LearningRecord } from "@/domain/entities/learning-record.entity";
 import { LearningRecordCard } from "./LearningRecordCard";
 
 export type LatestLearningRecordsProps = {

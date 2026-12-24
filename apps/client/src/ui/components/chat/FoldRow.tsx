@@ -1,6 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
-import type { PreviousSession } from "../../../domain/entities/transcript.entity";
+import type { PreviousSession } from "@/domain/entities/transcript.entity";
 
 /** `messages` is null until that session's transcript loads. */
 export type FoldRowProps = {

@@ -2,7 +2,7 @@ import type { Heading, Nodes, Root, RootContent } from "mdast";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import type { ContractIssue } from "../value-objects/contract-result.vo";
+import type { ContractIssue } from "@/domain/value-objects/contract-result.vo";
 
 const parser = unified().use(remarkParse).use(remarkFrontmatter, ["yaml"]);
 

@@ -2,32 +2,32 @@ import type { DojoId, SessionId } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useChatColumn } from "../../../application/contexts/chat/chat-column.context";
+import { useChatColumn } from "@/application/contexts/chat/chat-column.context";
 import {
   usePendingPassages,
   useSetPendingPassages,
-} from "../../../application/contexts/chat/pending-passages.context";
-import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
-import { useOpenComposer } from "../../../application/hooks/chat/use-open-composer.hook";
-import { useUnsentMessages } from "../../../application/contexts/dojo/unsent-messages.context";
+} from "@/application/contexts/chat/pending-passages.context";
+import { useMissionArrival } from "@/application/contexts/dojo/mission-arrival.context";
+import { useOpenComposer } from "@/application/hooks/chat/use-open-composer.hook";
+import { useUnsentMessages } from "@/application/contexts/dojo/unsent-messages.context";
 import {
   useSetSettingsPanel,
   useSettingsPanel,
-} from "../../../application/contexts/settings/settings-panel.context";
-import { useSetModelAndEffort } from "../../../application/mutations/dojo/use-set-model-and-effort.mutation";
-import { useDeleteQueuedMessage } from "../../../application/mutations/session/use-delete-queued-message.mutation";
-import { useRetryTurn } from "../../../application/mutations/session/use-retry-turn.mutation";
-import { useSendMessage } from "../../../application/mutations/session/use-send-message.mutation";
-import { useStopTurn } from "../../../application/mutations/session/use-stop-turn.mutation";
-import { useConnection } from "../../../application/queries/connection/use-connection.query";
-import { useModels } from "../../../application/queries/connection/use-models.query";
-import { useTranscript } from "../../../application/queries/session/use-transcript.query";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import type { PreviousSession } from "../../../domain/entities/transcript.entity";
-import { inserted, removed, sent } from "../../../domain/states/pending-passages.state";
-import { open } from "../../../domain/states/settings-panel.state";
-import { isShortcut } from "../../lib/shortcut";
-import { DojoStatus } from "../dojo/DojoStatus";
+} from "@/application/contexts/settings/settings-panel.context";
+import { useSetModelAndEffort } from "@/application/mutations/dojo/use-set-model-and-effort.mutation";
+import { useDeleteQueuedMessage } from "@/application/mutations/session/use-delete-queued-message.mutation";
+import { useRetryTurn } from "@/application/mutations/session/use-retry-turn.mutation";
+import { useSendMessage } from "@/application/mutations/session/use-send-message.mutation";
+import { useStopTurn } from "@/application/mutations/session/use-stop-turn.mutation";
+import { useConnection } from "@/application/queries/connection/use-connection.query";
+import { useModels } from "@/application/queries/connection/use-models.query";
+import { useTranscript } from "@/application/queries/session/use-transcript.query";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { PreviousSession } from "@/domain/entities/transcript.entity";
+import { inserted, removed, sent } from "@/domain/states/pending-passages.state";
+import { open } from "@/domain/states/settings-panel.state";
+import { isShortcut } from "@/ui/lib/shortcut";
+import { DojoStatus } from "@/ui/components/dojo/DojoStatus";
 import { ChatThread } from "./ChatThread";
 import { ClosedConversationBar } from "./ClosedConversationBar";
 import { Composer } from "./Composer";

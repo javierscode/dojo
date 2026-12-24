@@ -1,13 +1,13 @@
 import { DojoId } from "@dojo/api-schema";
 import { Effect, Layer, ManagedRuntime, Ref } from "effect";
 import { describe, expect, it } from "vitest";
-import * as DojoMother from "../../domain/entities/dojo.mother";
-import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
-import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
-import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
-import * as InMemoryReferenceRepository from "../repositories/files/in-memory-reference.repository";
-import * as InMemoryResourcesRepository from "../repositories/files/in-memory-resources.repository";
+import * as DojoMother from "@/domain/entities/dojo.mother";
+import { createInMemoryIpcRegistry } from "@/infrastructure/electron/in-memory-ipc-registry";
+import * as InMemoryDojoRepository from "@/infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "@/infrastructure/repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "@/infrastructure/repositories/files/in-memory-mission.repository";
+import * as InMemoryReferenceRepository from "@/infrastructure/repositories/files/in-memory-reference.repository";
+import * as InMemoryResourcesRepository from "@/infrastructure/repositories/files/in-memory-resources.repository";
 import { registerFilesRoutes } from "./files.routes";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");

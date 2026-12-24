@@ -10,6 +10,7 @@ const client = resolve(import.meta.dirname, "apps/client");
 
 export default defineConfig({
   main: {
+    resolve: { tsconfigPaths: true },
     build: {
       rolldownOptions: {
         input: { index: resolve(server, "src/main.ts") },
@@ -17,6 +18,7 @@ export default defineConfig({
     },
   },
   preload: {
+    resolve: { tsconfigPaths: true },
     build: {
       // A sandboxed preload cannot require node_modules, so its dependencies are bundled.
       externalizeDeps: false,
@@ -27,6 +29,7 @@ export default defineConfig({
   },
   renderer: {
     root: client,
+    resolve: { tsconfigPaths: true },
     build: {
       rolldownOptions: {
         input: { index: resolve(client, "index.html") },

@@ -1,11 +1,11 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import { finishLesson } from "../../../application/use-cases/lesson/finish-lesson.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { finishLesson } from "@/application/use-cases/lesson/finish-lesson.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 export const finishLessonController = (
   input: unknown,

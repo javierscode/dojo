@@ -1,10 +1,10 @@
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Ref } from "effect";
-import * as DojoMother from "../../../domain/entities/dojo.mother";
-import { LearningRecord } from "../../../domain/entities/learning-record.entity";
-import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as DojoMother from "@/domain/entities/dojo.mother";
+import { LearningRecord } from "@/domain/entities/learning-record.entity";
+import * as InMemoryDojoRepository from "@/infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "@/infrastructure/repositories/files/in-memory-learning-record.repository";
 import { listLearningRecordsController } from "./list-learning-records.controller";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");

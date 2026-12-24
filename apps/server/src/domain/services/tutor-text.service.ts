@@ -1,4 +1,4 @@
-import type { Message, PassageSource } from "../value-objects/message.vo";
+import type { Message, PassageSource } from "@/domain/value-objects/message.vo";
 
 /**
  * The one text the tutor receives for a message: the learner's text as typed, and each passage

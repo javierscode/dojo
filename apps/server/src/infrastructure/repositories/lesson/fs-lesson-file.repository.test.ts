@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { LessonFile } from "../../../domain/entities/lesson-file.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import * as FsDojoRepository from "../dojo/fs-dojo.repository";
+import { LessonFile } from "@/domain/entities/lesson-file.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import * as FsDojoRepository from "@/infrastructure/repositories/dojo/fs-dojo.repository";
 import { layer } from "./fs-lesson-file.repository";
 import { lessonFileRepositoryConformance } from "./lesson-file.repository.conformance";
 

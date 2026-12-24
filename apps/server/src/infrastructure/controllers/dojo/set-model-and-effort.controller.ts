@@ -1,10 +1,10 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import { setModelAndEffort } from "../../../application/use-cases/dojo/set-model-and-effort.use-case";
-import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { setModelAndEffort } from "@/application/use-cases/dojo/set-model-and-effort.use-case";
+import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { ProviderRepository } from "@/domain/repositories/provider.repository";
 
 export const setModelAndEffortController = (
   input: unknown,

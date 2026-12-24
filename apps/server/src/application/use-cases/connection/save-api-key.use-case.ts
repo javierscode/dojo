@@ -1,9 +1,9 @@
 import type { ApiKey } from "@dojo/api-schema";
 import { Effect, type Redacted } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { ProviderRepository } from "../../../domain/repositories/provider.repository";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { Connection } from "@/domain/entities/connection.entity";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import { ProviderRepository } from "@/domain/repositories/provider.repository";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 export type SaveApiKeyRequest = { readonly key: Redacted.Redacted<ApiKey> };
 

@@ -2,9 +2,9 @@ import { type DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Dojo } from "../entities/dojo.entity";
-import type { EffortNotSupportedException } from "../exceptions/effort-not-supported.exception";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { EffortNotSupportedException } from "@/domain/exceptions/effort-not-supported.exception";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 /** A null model or effort leaves it to Claude. */
 export const CreateDojoInput = Schema.Struct({

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { DojoId } from "@dojo/api-schema";
 import { Context, Effect, Layer, Ref } from "effect";
-import { McpServerRepository } from "../../../domain/repositories/mcp-server.repository";
+import { McpServerRepository } from "@/domain/repositories/mcp-server.repository";
 
 export interface InMemoryMcpConnection {
   readonly dojoId: DojoId;

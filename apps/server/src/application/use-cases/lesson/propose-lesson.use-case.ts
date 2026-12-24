@@ -1,13 +1,13 @@
 import type * as Api from "@dojo/api-schema";
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { LessonProposal } from "../../../domain/entities/lesson-proposal.entity";
-import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
-import { SessionLessonPublishedException } from "../../exceptions/lesson/session-lesson-published.exception";
-import { WarmupRequiredException } from "../../exceptions/lesson/warmup-required.exception";
+import { LessonProposal } from "@/domain/entities/lesson-proposal.entity";
+import { ClientEventRepository } from "@/domain/repositories/client-event.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
+import { SessionLessonPublishedException } from "@/application/exceptions/lesson/session-lesson-published.exception";
+import { WarmupRequiredException } from "@/application/exceptions/lesson/warmup-required.exception";
 
 export type ProposeLessonRequest = {
   readonly dojoId: DojoId;

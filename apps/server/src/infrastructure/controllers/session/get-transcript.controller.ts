@@ -1,14 +1,14 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 import {
   getTranscript,
   type TranscriptSnapshot,
-} from "../../../application/use-cases/session/get-transcript.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { conversationOf, datedConversationOf } from "../../../domain/services/conversation.service";
+} from "@/application/use-cases/session/get-transcript.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { conversationOf, datedConversationOf } from "@/domain/services/conversation.service";
 
 export const getTranscriptController = (
   input: unknown,

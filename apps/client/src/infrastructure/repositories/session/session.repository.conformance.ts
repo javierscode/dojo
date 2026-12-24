@@ -3,9 +3,9 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
-import { Transcript } from "../../../domain/entities/transcript.entity";
-import { SessionRepository } from "../../../domain/repositories/session.repository";
-import type { Message } from "../../../domain/value-objects/message.vo";
+import { Transcript } from "@/domain/entities/transcript.entity";
+import { SessionRepository } from "@/domain/repositories/session.repository";
+import type { Message } from "@/domain/value-objects/message.vo";
 
 /** What main holds: each Dojo's live transcript, and its earlier sessions' by id. */
 export type MainState = {

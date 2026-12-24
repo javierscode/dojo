@@ -1,8 +1,8 @@
 import { ApiKey, ConnectionMethod } from "@dojo/api-schema";
 import { Effect, Option, type Redacted, Schema } from "effect";
-import { InvalidApiKeyException } from "../exceptions/invalid-api-key.exception";
-import type { ConnectionCheck } from "../value-objects/connection-check.vo";
-import type { Credentials } from "../value-objects/credentials.vo";
+import { InvalidApiKeyException } from "@/domain/exceptions/invalid-api-key.exception";
+import type { ConnectionCheck } from "@/domain/value-objects/connection-check.vo";
+import type { Credentials } from "@/domain/value-objects/credentials.vo";
 
 export class Connection extends Schema.Class<Connection, { readonly brand: unique symbol }>(
   "Connection",

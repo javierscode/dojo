@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref } from "effect";
-import * as InMemoryExternalLinkRepository from "../../repositories/external-link/in-memory-external-link.repository";
+import * as InMemoryExternalLinkRepository from "@/infrastructure/repositories/external-link/in-memory-external-link.repository";
 import { openExternalController } from "./open-external.controller";
 
 describe("openExternalController", () => {

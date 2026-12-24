@@ -1,6 +1,6 @@
 import { Context, type Effect } from "effect";
-import type { Connection } from "../entities/connection.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { Connection } from "@/domain/entities/connection.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 export class ConnectionRepository extends Context.Service<
   ConnectionRepository,

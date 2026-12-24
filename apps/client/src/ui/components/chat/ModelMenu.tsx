@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { cn } from "@dojo/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
-import type { Model } from "../../../domain/entities/model.entity";
+import type { Model } from "@/domain/entities/model.entity";
 
 /** How each effort level reads: its segment, its name on the chip and tooltip, and what it is for. */
 export const LEVELS: Readonly<Record<Effort, { segment: string; name: string; note: string }>> = {

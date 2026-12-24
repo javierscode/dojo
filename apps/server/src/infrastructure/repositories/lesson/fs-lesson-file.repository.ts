@@ -2,10 +2,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Layer, Option, Schema } from "effect";
-import { LessonFile } from "../../../domain/entities/lesson-file.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
+import { LessonFile } from "@/domain/entities/lesson-file.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
 
 /**
  * The Markdown files directly in the Dojo's `lessons/` whose names start with a lesson number and

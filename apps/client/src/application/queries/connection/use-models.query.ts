@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 import { useConnection } from "./use-connection.query";
 
 /** The models the connection in use offers; waits until one is in use. */

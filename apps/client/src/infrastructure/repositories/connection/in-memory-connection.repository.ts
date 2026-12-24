@@ -3,12 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import { Connection } from "../../../domain/entities/connection.entity";
-import type { Model } from "../../../domain/entities/model.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { InvalidApiKeyException } from "../../../domain/exceptions/invalid-api-key.exception";
-import { NoApiKeyException } from "../../../domain/exceptions/no-api-key.exception";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import type { Model } from "@/domain/entities/model.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { InvalidApiKeyException } from "@/domain/exceptions/invalid-api-key.exception";
+import { NoApiKeyException } from "@/domain/exceptions/no-api-key.exception";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
 
 /** Main as the renderer sees it: the connection, the keys Anthropic would accept, whether this Mac has a Claude Code login, and the models Claude offers. */
 export class InMemoryConnectionStore extends Context.Service<

@@ -1,5 +1,5 @@
 import { cn } from "@dojo/ui/lib/utils";
-import { CodeHighlighter } from "../shared/CodeHighlighter";
+import { CodeHighlighter } from "@/ui/components/shared/CodeHighlighter";
 
 export type CodeEditorProps = {
   value: string;

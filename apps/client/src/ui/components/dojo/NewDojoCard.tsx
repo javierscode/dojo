@@ -1,6 +1,6 @@
 import { Kbd } from "@dojo/ui/components/kbd";
 import { PlusIcon } from "lucide-react";
-import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
+import { useDojos } from "@/application/queries/dojo/use-dojos.query";
 
 /** Holds the switcher's place until there is a Dojo to switch to. */
 export function NewDojoCard() {

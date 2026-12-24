@@ -1,12 +1,12 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Schema } from "effect";
-import { answerQuiz } from "../../../application/use-cases/lesson/answer-quiz.use-case";
-import type { QuizResult } from "../../../domain/entities/lesson-progress.entity";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
-import { quizRevealDto } from "../../../domain/services/block-view.service";
+import { answerQuiz } from "@/application/use-cases/lesson/answer-quiz.use-case";
+import type { QuizResult } from "@/domain/entities/lesson-progress.entity";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
+import { quizRevealDto } from "@/domain/services/block-view.service";
 
 export const answerQuizController = (
   input: unknown,

@@ -1,14 +1,14 @@
 import * as Api from "@dojo/api-schema";
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Schema, SchemaIssue } from "effect";
-import { publishLesson } from "../../../application/use-cases/lesson/publish-lesson.use-case";
-import type { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
-import type { ResourcesRepository } from "../../../domain/repositories/resources.repository";
-import type { ContractIssue } from "../../../domain/value-objects/contract-result.vo";
+import { publishLesson } from "@/application/use-cases/lesson/publish-lesson.use-case";
+import type { ClientEventRepository } from "@/domain/repositories/client-event.repository";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
+import type { ResourcesRepository } from "@/domain/repositories/resources.repository";
+import type { ContractIssue } from "@/domain/value-objects/contract-result.vo";
 
 /** `publish_lesson`, called by the tutor of `dojoId`'s session; the text is for the tutor. */
 export const publishLessonController = (

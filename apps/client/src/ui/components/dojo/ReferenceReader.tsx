@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
-import type { Reference } from "../../../domain/entities/reference.entity";
-import { Markdown } from "../shared/Markdown";
+import type { Reference } from "@/domain/entities/reference.entity";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { ViewPage } from "./ViewPage";
 
 export type ReferenceReaderProps = { dojoId: DojoId; reference: Reference };

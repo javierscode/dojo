@@ -5,23 +5,23 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { useIsMutating, type DefaultError } from "@tanstack/react-query";
 import { CircleCheckIcon, KeyRoundIcon, TerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
-import { useApplyConnection } from "../../../application/mutations/connection/use-apply-connection.mutation";
-import { useCheckClaudeCodeLogin } from "../../../application/mutations/connection/use-check-claude-code-login.mutation";
-import { useConnection } from "../../../application/queries/connection/use-connection.query";
+import { useSetSettingsPanel } from "@/application/contexts/settings/settings-panel.context";
+import { useApplyConnection } from "@/application/mutations/connection/use-apply-connection.mutation";
+import { useCheckClaudeCodeLogin } from "@/application/mutations/connection/use-check-claude-code-login.mutation";
+import { useConnection } from "@/application/queries/connection/use-connection.query";
 import {
   canContinue,
   checkFailed,
   checkPassed,
   initialConnectionCheck,
-} from "../../../domain/states/connection-check.state";
+} from "@/domain/states/connection-check.state";
 import {
   close,
   finishFirstRun,
   checkPassed as closeOnceReconnected,
   type SettingsPanelMode,
-} from "../../../domain/states/settings-panel.state";
-import { ConnectionMethodName } from "../shared/ConnectionMethodName";
+} from "@/domain/states/settings-panel.state";
+import { ConnectionMethodName } from "@/ui/components/shared/ConnectionMethodName";
 import { ApiKeyCard } from "./ApiKeyCard";
 import { ClaudeCodeLoginCard } from "./ClaudeCodeLoginCard";
 import { ConnectionCard } from "./ConnectionCard";

@@ -25,43 +25,40 @@ import {
   Semaphore,
   Stream,
 } from "effect";
-import type { Block } from "../../../domain/entities/block.entity";
-import { type Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
-import {
-  TranscriptEntry,
-  type TranscriptEvent,
-} from "../../../domain/entities/transcript-entry.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { McpServerRepository } from "../../../domain/repositories/mcp-server.repository";
-import { MissionRepository } from "../../../domain/repositories/mission.repository";
+import type { Block } from "@/domain/entities/block.entity";
+import { type Dojo, LiveSession } from "@/domain/entities/dojo.entity";
+import { TranscriptEntry, type TranscriptEvent } from "@/domain/entities/transcript-entry.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ClientEventRepository } from "@/domain/repositories/client-event.repository";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { McpServerRepository } from "@/domain/repositories/mcp-server.repository";
+import { MissionRepository } from "@/domain/repositories/mission.repository";
 import {
   type ProviderEvent,
   type ProviderSession,
   ProviderRepository,
   type TutorMessage,
-} from "../../../domain/repositories/provider.repository";
-import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { conversationOf, segmentsOf } from "../../../domain/services/conversation.service";
-import { blockView } from "../../../domain/services/block-view.service";
-import { dojoFileAt, issuesOf } from "../../../domain/services/dojo-file.service";
-import { parseDraft } from "../../../domain/services/lesson-parser.service";
-import { type LessonPath, lessonPathAt } from "../../../domain/services/lesson-path.service";
-import { missionContract } from "../../../domain/services/mission-contract.service";
-import { label } from "../../../domain/services/tool-activity-label.service";
-import { toTutorText } from "../../../domain/services/tutor-text.service";
-import type { Message } from "../../../domain/value-objects/message.vo";
-import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
-import { DojoArchivedException } from "../../exceptions/dojo/dojo-archived.exception";
-import { MessageAlreadySentException } from "../../exceptions/session/message-already-sent.exception";
-import { MessageNotDeletableException } from "../../exceptions/session/message-not-deletable.exception";
-import { NothingToRetryException } from "../../exceptions/session/nothing-to-retry.exception";
-import { TutorNotWorkingException } from "../../exceptions/session/tutor-not-working.exception";
-import { TutorStillWorkingException } from "../../exceptions/session/tutor-still-working.exception";
+} from "@/domain/repositories/provider.repository";
+import { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { conversationOf, segmentsOf } from "@/domain/services/conversation.service";
+import { blockView } from "@/domain/services/block-view.service";
+import { dojoFileAt, issuesOf } from "@/domain/services/dojo-file.service";
+import { parseDraft } from "@/domain/services/lesson-parser.service";
+import { type LessonPath, lessonPathAt } from "@/domain/services/lesson-path.service";
+import { missionContract } from "@/domain/services/mission-contract.service";
+import { label } from "@/domain/services/tool-activity-label.service";
+import { toTutorText } from "@/domain/services/tutor-text.service";
+import type { Message } from "@/domain/value-objects/message.vo";
+import type { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
+import { DojoArchivedException } from "@/application/exceptions/dojo/dojo-archived.exception";
+import { MessageAlreadySentException } from "@/application/exceptions/session/message-already-sent.exception";
+import { MessageNotDeletableException } from "@/application/exceptions/session/message-not-deletable.exception";
+import { NothingToRetryException } from "@/application/exceptions/session/nothing-to-retry.exception";
+import { TutorNotWorkingException } from "@/application/exceptions/session/tutor-not-working.exception";
+import { TutorStillWorkingException } from "@/application/exceptions/session/tutor-still-working.exception";
 import teachPrompt from "./teach.prompt.md?raw";
 
 /** Owns each Dojo's live session, which outlives the request that opened it. */

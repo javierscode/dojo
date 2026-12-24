@@ -2,11 +2,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { useNavigate } from "@tanstack/react-router";
 import { ArchiveIcon } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
-import { useSetToast, useToast } from "../../../application/contexts/toast/toast.context";
-import { useRestoreDojo } from "../../../application/mutations/dojo/use-restore-dojo.mutation";
-import { useUndoRequested } from "../../../application/subscriptions/app/use-undo-requested.subscription";
-import { dismiss } from "../../../domain/states/toast.state";
-import { isShortcut } from "../../lib/shortcut";
+import { useSetToast, useToast } from "@/application/contexts/toast/toast.context";
+import { useRestoreDojo } from "@/application/mutations/dojo/use-restore-dojo.mutation";
+import { useUndoRequested } from "@/application/subscriptions/app/use-undo-requested.subscription";
+import { dismiss } from "@/domain/states/toast.state";
+import { isShortcut } from "@/ui/lib/shortcut";
 
 export type ArchiveToastProps = {
   /** The app menu sends Edit › Undo for ⌘Z, so the key itself is left to it. */

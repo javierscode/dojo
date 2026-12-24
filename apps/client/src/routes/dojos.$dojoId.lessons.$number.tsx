@@ -1,13 +1,13 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useDraft } from "../application/queries/lesson/use-draft.query";
-import { useLesson } from "../application/queries/lesson/use-lesson.query";
-import { useLessons } from "../application/queries/lesson/use-lessons.query";
-import { BeingAgreed } from "../ui/components/lesson/BeingAgreed";
-import { DraftLesson } from "../ui/components/lesson/DraftLesson";
-import { LessonArticle } from "../ui/components/lesson/LessonArticle";
-import { LessonPending } from "../ui/components/lesson/LessonPending";
+import { useDraft } from "@/application/queries/lesson/use-draft.query";
+import { useLesson } from "@/application/queries/lesson/use-lesson.query";
+import { useLessons } from "@/application/queries/lesson/use-lessons.query";
+import { BeingAgreed } from "@/ui/components/lesson/BeingAgreed";
+import { DraftLesson } from "@/ui/components/lesson/DraftLesson";
+import { LessonArticle } from "@/ui/components/lesson/LessonArticle";
+import { LessonPending } from "@/ui/components/lesson/LessonPending";
 
 export const Route = createFileRoute("/dojos/$dojoId/lessons/$number")({
   component: LessonPage,

@@ -1,6 +1,6 @@
 import type { DojoId } from "@dojo/api-schema";
-import type { LessonDraft } from "../../../domain/entities/lesson-draft.entity";
-import { TurnMarker } from "../dojo/TurnMarker";
+import type { LessonDraft } from "@/domain/entities/lesson-draft.entity";
+import { TurnMarker } from "@/ui/components/dojo/TurnMarker";
 import { LessonBlocks } from "./LessonBlocks";
 
 export type DraftLessonProps = { dojoId: DojoId; draft: LessonDraft };

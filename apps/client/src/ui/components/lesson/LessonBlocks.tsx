@@ -1,6 +1,6 @@
 import type { DojoId } from "@dojo/api-schema";
 import type { ReactNode } from "react";
-import type { CustomBlock, LessonBlock } from "../../../domain/entities/lesson.entity";
+import type { CustomBlock, LessonBlock } from "@/domain/entities/lesson.entity";
 import { CodeBlock } from "./CodeBlock";
 import { CustomBlockShell } from "./CustomBlockShell";
 import { FreeformBlock } from "./FreeformBlock";

@@ -10,15 +10,15 @@ import {
   FreeformMode,
   ProseBlock,
   QuizBlock,
-} from "../entities/block.entity";
-import { LessonFrontmatter } from "../entities/lesson-frontmatter.entity";
-import { BlockId } from "../value-objects/block-id.vo";
+} from "@/domain/entities/block.entity";
+import { LessonFrontmatter } from "@/domain/entities/lesson-frontmatter.entity";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 import {
   type ContractIssue,
   type ContractResult,
   Issues,
   verdict,
-} from "../value-objects/contract-result.vo";
+} from "@/domain/value-objects/contract-result.vo";
 import { lineAfter, lineOf, parseMarkdown, sourceOf } from "./markdown.service";
 
 export interface LessonContext {

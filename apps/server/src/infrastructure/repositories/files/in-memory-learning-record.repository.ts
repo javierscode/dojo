@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Context, Effect, Layer, Option, Ref } from "effect";
-import type { LearningRecord } from "../../../domain/entities/learning-record.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import type { LearningRecord } from "@/domain/entities/learning-record.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
 
 export class InMemoryLearningRecordStore extends Context.Service<
   InMemoryLearningRecordStore,

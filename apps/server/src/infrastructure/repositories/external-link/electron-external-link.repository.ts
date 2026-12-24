@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
 
 export const layer = (openExternal: (url: string) => Promise<void>) =>
   Layer.succeed(

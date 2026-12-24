@@ -1,7 +1,7 @@
 import { WebUrl } from "@dojo/api-schema";
 import * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
-import { useOpenExternalLink } from "../../../application/mutations/app/use-open-external-link.mutation";
+import { useOpenExternalLink } from "@/application/mutations/app/use-open-external-link.mutation";
 
 export type ExternalLinkProps = { href: string; className?: string; children: ReactNode };
 

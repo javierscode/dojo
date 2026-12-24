@@ -1,12 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson } from "@/domain/entities/lesson.entity";
 import {
   LessonRepository,
   type RevealSolutionInput,
-} from "../../../domain/repositories/lesson.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
-import { unsentAnswerKey, useUnsentAnswers } from "../../contexts/lesson/unsent-answers.context";
+} from "@/domain/repositories/lesson.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
+import {
+  unsentAnswerKey,
+  useUnsentAnswers,
+} from "@/application/contexts/lesson/unsent-answers.context";
 import { withAnswers } from "./use-answer-block.mutation";
 
 /** Reveals a freeform block's solution and writes it into the lesson, freezing the answer. */

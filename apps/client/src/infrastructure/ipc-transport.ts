@@ -3,7 +3,7 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { InfrastructureException } from "../domain/exceptions/infrastructure.exception";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 /** Main's answer to a channel, as `window.dojo.invoke` gives it. */
 export type Invoke = (

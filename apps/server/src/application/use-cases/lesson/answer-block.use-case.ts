@@ -1,7 +1,7 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { LessonNotFoundException } from "@/application/exceptions/lesson/lesson-not-found.exception";
 import { findFreeform } from "./get-lesson.use-case";
 
 export type AnswerBlockRequest = {

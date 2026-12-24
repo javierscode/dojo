@@ -4,11 +4,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { cn } from "@dojo/ui/lib/utils";
 import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-import { useLayout, useSetLayout } from "../../../application/contexts/layout/layout.context";
-import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
-import { toggleChat, toggleSidebar } from "../../../domain/states/layout.state";
-import { isShortcut } from "../../lib/shortcut";
-import { SettingsPanel } from "../settings/SettingsPanel";
+import { useLayout, useSetLayout } from "@/application/contexts/layout/layout.context";
+import { useSettingsPanel } from "@/application/contexts/settings/settings-panel.context";
+import { toggleChat, toggleSidebar } from "@/domain/states/layout.state";
+import { isShortcut } from "@/ui/lib/shortcut";
+import { SettingsPanel } from "@/ui/components/settings/SettingsPanel";
 
 export type AppShellProps = {
   sidebar: ReactNode;

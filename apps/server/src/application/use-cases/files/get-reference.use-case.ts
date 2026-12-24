@@ -1,12 +1,12 @@
 import type { DojoId, ReferenceSlug } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { ReferenceRepository } from "@/domain/repositories/reference.repository";
 import {
   type ReferenceContent,
   referenceContract,
-} from "../../../domain/services/reference-contract.service";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+} from "@/domain/services/reference-contract.service";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
 
 export type GetReferenceRequest = { readonly dojoId: DojoId; readonly slug: ReferenceSlug };
 

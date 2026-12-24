@@ -1,8 +1,8 @@
 import type * as Api from "@dojo/api-schema";
 import { Effect } from "effect";
-import { listModels } from "../../../application/use-cases/connection/list-models.use-case";
-import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import type { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import { listModels } from "@/application/use-cases/connection/list-models.use-case";
+import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import type { ProviderRepository } from "@/domain/repositories/provider.repository";
 
 export const listModelsController = (
   _input: unknown,

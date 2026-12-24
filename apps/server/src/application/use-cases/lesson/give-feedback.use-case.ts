@@ -1,15 +1,15 @@
 import type * as Api from "@dojo/api-schema";
 import type { DojoId, Verdict } from "@dojo/api-schema";
 import { DateTime, Effect, Option } from "effect";
-import type { Block } from "../../../domain/entities/block.entity";
-import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
-import { FeedbackBlockNotFoundException } from "../../exceptions/lesson/feedback-block-not-found.exception";
-import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
-import { NoLiveSessionException } from "../../exceptions/lesson/no-live-session.exception";
-import { NoSessionLessonException } from "../../exceptions/lesson/no-session-lesson.exception";
+import type { Block } from "@/domain/entities/block.entity";
+import { ClientEventRepository } from "@/domain/repositories/client-event.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
+import { FeedbackBlockNotFoundException } from "@/application/exceptions/lesson/feedback-block-not-found.exception";
+import { LessonNotFoundException } from "@/application/exceptions/lesson/lesson-not-found.exception";
+import { NoLiveSessionException } from "@/application/exceptions/lesson/no-live-session.exception";
+import { NoSessionLessonException } from "@/application/exceptions/lesson/no-session-lesson.exception";
 import { readPublishedLesson } from "./get-lesson.use-case";
 
 export type GiveFeedbackRequest = {

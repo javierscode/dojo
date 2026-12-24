@@ -2,9 +2,9 @@ import { DojoTopic } from "@dojo/api-schema";
 import type { DefaultError } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import * as Schema from "effect/Schema";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import type { CreateDojoInput } from "../../../domain/repositories/dojo.repository";
-import { useCreateDojo } from "../../mutations/dojo/use-create-dojo.mutation";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { CreateDojoInput } from "@/domain/repositories/dojo.repository";
+import { useCreateDojo } from "@/application/mutations/dojo/use-create-dojo.mutation";
 
 export type CreateDojoFormOptions = {
   /** The model and effort the new Dojo starts with, read when the form submits. */

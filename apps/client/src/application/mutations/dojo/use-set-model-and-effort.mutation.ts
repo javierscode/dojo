@@ -1,10 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import {
-  DojoRepository,
-  type SetModelAndEffortInput,
-} from "../../../domain/repositories/dojo.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import { DojoRepository, type SetModelAndEffortInput } from "@/domain/repositories/dojo.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 export function useSetModelAndEffort() {
   const runtime = useRuntime();

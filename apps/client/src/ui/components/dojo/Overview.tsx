@@ -5,11 +5,11 @@ import { Children, type ReactNode } from "react";
 import {
   useMissionArrival,
   useSetMissionArrival,
-} from "../../../application/contexts/dojo/mission-arrival.context";
-import { useTranscript } from "../../../application/queries/session/use-transcript.query";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import type { RawMission, ValidMission } from "../../../domain/entities/mission.entity";
-import { Markdown } from "../shared/Markdown";
+} from "@/application/contexts/dojo/mission-arrival.context";
+import { useTranscript } from "@/application/queries/session/use-transcript.query";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { RawMission, ValidMission } from "@/domain/entities/mission.entity";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { OverviewTile } from "./OverviewTile";
 
 export type OverviewProps = {

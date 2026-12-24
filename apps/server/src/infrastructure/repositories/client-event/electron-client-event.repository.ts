@@ -1,7 +1,7 @@
 import type { WebContents } from "electron";
 import { Effect, Layer } from "effect";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ClientEventRepository } from "@/domain/repositories/client-event.repository";
 
 export const layer = (renderers: () => ReadonlyArray<Pick<WebContents, "send">>) =>
   Layer.succeed(

@@ -1,7 +1,7 @@
 import type * as Api from "@dojo/api-schema";
 import { Effect, type ManagedRuntime } from "effect";
 import type { MenuItemConstructorOptions } from "electron";
-import { ClientEventRepository } from "../../domain/repositories/client-event.repository";
+import { ClientEventRepository } from "@/domain/repositories/client-event.repository";
 
 /** The window Edit › Undo acts on: the focused one, if any. */
 export type FocusedWindow = () => { readonly webContents: { undo(): void } } | null;

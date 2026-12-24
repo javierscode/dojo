@@ -1,8 +1,8 @@
 import { BookOpenIcon, CircleDashedIcon, UsersIcon } from "lucide-react";
 import { type ComponentType, useId } from "react";
-import type { Resource, Resources } from "../../../domain/entities/resources.entity";
-import { ExternalLink } from "../shared/ExternalLink";
-import { Markdown } from "../shared/Markdown";
+import type { Resource, Resources } from "@/domain/entities/resources.entity";
+import { ExternalLink } from "@/ui/components/shared/ExternalLink";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { ViewPage } from "./ViewPage";
 
 export type ResourcesViewProps = { resources: Resources };

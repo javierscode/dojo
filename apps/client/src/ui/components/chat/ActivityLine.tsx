@@ -1,6 +1,6 @@
 import { cn } from "@dojo/ui/lib/utils";
 import { CircleCheckIcon } from "lucide-react";
-import type { TranscriptActivity } from "../../../domain/entities/transcript.entity";
+import type { TranscriptActivity } from "@/domain/entities/transcript.entity";
 
 export type ActivityLineProps = { activity: TranscriptActivity };
 

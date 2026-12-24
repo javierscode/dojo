@@ -9,8 +9,8 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { Connection } from "../domain/entities/connection.entity";
-import { Dojo } from "../domain/entities/dojo.entity";
+import { Connection } from "@/domain/entities/connection.entity";
+import { Dojo } from "@/domain/entities/dojo.entity";
 import type {
   CustomBlock,
   FreeformBlock,
@@ -18,18 +18,18 @@ import type {
   LessonBlock,
   QuizBlock,
   QuizReveal,
-} from "../domain/entities/lesson.entity";
-import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
-import { Transcript } from "../domain/entities/transcript.entity";
-import { SessionRepository } from "../domain/repositories/session.repository";
-import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
-import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
-import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
-import * as InMemoryLessonRepository from "../infrastructure/repositories/lesson/in-memory-lesson.repository";
-import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
-import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
-import { routeTree } from "../routeTree.gen";
+} from "@/domain/entities/lesson.entity";
+import type { LessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { Transcript } from "@/domain/entities/transcript.entity";
+import { SessionRepository } from "@/domain/repositories/session.repository";
+import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "@/infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryExternalLinkRepository from "@/infrastructure/repositories/external-link/in-memory-external-link.repository";
+import * as InMemoryFilesRepository from "@/infrastructure/repositories/files/in-memory-files.repository";
+import * as InMemoryLessonRepository from "@/infrastructure/repositories/lesson/in-memory-lesson.repository";
+import * as InMemoryServerEventRepository from "@/infrastructure/repositories/server-event/in-memory-server-event.repository";
+import * as InMemorySessionRepository from "@/infrastructure/repositories/session/in-memory-session.repository";
+import { routeTree } from "@/routeTree.gen";
 
 afterEach(() => {
   cleanup();

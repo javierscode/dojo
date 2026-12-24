@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Context, Effect, Layer, Option, Ref } from "effect";
-import type { Reference } from "../../../domain/entities/reference.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import type { Reference } from "@/domain/entities/reference.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 export class InMemoryReferenceStore extends Context.Service<
   InMemoryReferenceStore,

@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { BlockId } from "../value-objects/block-id.vo";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 
 /** A run of plain Markdown between fences, `mermaid` fences included. */
 export class ProseBlock extends Schema.TaggedClass<ProseBlock, { readonly brand: unique symbol }>()(

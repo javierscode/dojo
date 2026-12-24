@@ -4,14 +4,14 @@ import { cn } from "@dojo/ui/lib/utils";
 import { TextQuoteIcon } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { usePendingPassages } from "../../../application/contexts/chat/pending-passages.context";
-import { useAskAboutSelection } from "../../../application/hooks/chat/use-ask-about-selection.hook";
+import { usePendingPassages } from "@/application/contexts/chat/pending-passages.context";
+import { useAskAboutSelection } from "@/application/hooks/chat/use-ask-about-selection.hook";
 import {
   type PassageSegment,
   type PassageSource,
   passageOf,
-} from "../../../domain/value-objects/message.vo";
-import { isShortcut } from "../../lib/shortcut";
+} from "@/domain/value-objects/message.vo";
+import { isShortcut } from "@/ui/lib/shortcut";
 
 export type AskAboutThisProps = {
   /** Only text selected inside it gives a passage. */

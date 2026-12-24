@@ -2,8 +2,8 @@ import type * as Api from "@dojo/api-schema";
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { LessonRepository } from "../../../domain/repositories/lesson.repository";
-import type { Invoke } from "../../ipc-transport";
+import { LessonRepository } from "@/domain/repositories/lesson.repository";
+import type { Invoke } from "@/infrastructure/ipc-transport";
 import { layer } from "./ipc-lesson.repository";
 import { lessonRepositoryConformance, type MainState } from "./lesson.repository.conformance";
 

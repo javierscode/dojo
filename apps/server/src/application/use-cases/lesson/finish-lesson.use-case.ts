@@ -1,9 +1,9 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { DateTime, Effect, Option } from "effect";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { finishMessage, finishPayload } from "../../../domain/services/finish-payload.service";
-import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { finishMessage, finishPayload } from "@/domain/services/finish-payload.service";
+import { LessonNotFoundException } from "@/application/exceptions/lesson/lesson-not-found.exception";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 import { readPublishedLesson } from "./get-lesson.use-case";
 
 export type FinishLessonRequest = { readonly dojoId: DojoId; readonly number: LessonNumber };

@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Layer, Option } from "effect";
-import { Mission } from "../../../domain/entities/mission.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { MissionRepository } from "../../../domain/repositories/mission.repository";
+import { Mission } from "@/domain/entities/mission.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { MissionRepository } from "@/domain/repositories/mission.repository";
 
 /** `MISSION.md` in the Dojo's folder. */
 export const layer = Layer.effect(

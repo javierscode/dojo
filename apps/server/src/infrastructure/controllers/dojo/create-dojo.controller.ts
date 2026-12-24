@@ -1,9 +1,9 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import { createDojo } from "../../../application/use-cases/dojo/create-dojo.use-case";
-import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { createDojo } from "@/application/use-cases/dojo/create-dojo.use-case";
+import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
 import { toDojoDto } from "./list-dojos.controller";
 
 export const createDojoController = (

@@ -1,9 +1,9 @@
 import { CircleCheckIcon, LockIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useAutosave } from "../../../../application/hooks/lesson/use-autosave.hook";
-import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
-import type { PassageSource } from "../../../../domain/value-objects/message.vo";
-import { PracticePanel } from "../PracticePanel";
+import { useAutosave } from "@/application/hooks/lesson/use-autosave.hook";
+import type { CustomBlock } from "@/domain/entities/lesson.entity";
+import type { PassageSource } from "@/domain/value-objects/message.vo";
+import { PracticePanel } from "@/ui/components/lesson/PracticePanel";
 import { CustomBlockFrame } from "./CustomBlockFrame";
 
 export type CustomAnswerPanelProps = {

@@ -1,10 +1,10 @@
 import { Button } from "@dojo/ui/components/button";
 import { EyeIcon, FlameIcon, LockIcon, PencilIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useAutosave } from "../../../application/hooks/lesson/use-autosave.hook";
-import type { FreeformBlock as FreeformBlockData } from "../../../domain/entities/lesson.entity";
-import { languageName } from "../shared/CodeHighlighter";
-import { Markdown } from "../shared/Markdown";
+import { useAutosave } from "@/application/hooks/lesson/use-autosave.hook";
+import type { FreeformBlock as FreeformBlockData } from "@/domain/entities/lesson.entity";
+import { languageName } from "@/ui/components/shared/CodeHighlighter";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { CodeEditor } from "./CodeEditor";
 import { PracticePanel } from "./PracticePanel";
 

@@ -1,7 +1,7 @@
 import type * as Api from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { getConnection } from "../../../application/use-cases/connection/get-connection.use-case";
-import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import { getConnection } from "@/application/use-cases/connection/get-connection.use-case";
+import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
 
 export const getConnectionController = (
   _input: unknown,

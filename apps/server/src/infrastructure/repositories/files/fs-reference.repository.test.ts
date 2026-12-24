@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { Reference } from "../../../domain/entities/reference.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
-import * as FsDojoRepository from "../dojo/fs-dojo.repository";
+import { Reference } from "@/domain/entities/reference.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { ReferenceRepository } from "@/domain/repositories/reference.repository";
+import * as FsDojoRepository from "@/infrastructure/repositories/dojo/fs-dojo.repository";
 import { layer } from "./fs-reference.repository";
 import { referenceRepositoryConformance } from "./reference.repository.conformance";
 

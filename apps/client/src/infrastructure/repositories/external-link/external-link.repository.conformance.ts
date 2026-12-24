@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
 
 export const externalLinkRepositoryConformance = (
   given: () => Layer.Layer<ExternalLinkRepository>,

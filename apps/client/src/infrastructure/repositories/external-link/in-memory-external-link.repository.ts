@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
 
 /** Every URL main opened in the system browser, oldest first. */
 export class InMemoryExternalLinkStore extends Context.Service<

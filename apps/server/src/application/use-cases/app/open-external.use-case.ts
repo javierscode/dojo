@@ -1,6 +1,6 @@
 import type { WebUrl } from "@dojo/api-schema";
 import { Effect } from "effect";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
 
 export type OpenExternalRequest = { readonly url: WebUrl };
 

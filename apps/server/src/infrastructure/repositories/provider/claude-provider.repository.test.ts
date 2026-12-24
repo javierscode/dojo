@@ -18,14 +18,11 @@ import {
   type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
-} from "../../../domain/repositories/provider.repository";
-import { learningRecordContract } from "../../../domain/services/learning-record-contract.service";
-import { missionContract } from "../../../domain/services/mission-contract.service";
-import type {
-  ContractIssue,
-  ContractResult,
-} from "../../../domain/value-objects/contract-result.vo";
-import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+} from "@/domain/repositories/provider.repository";
+import { learningRecordContract } from "@/domain/services/learning-record-contract.service";
+import { missionContract } from "@/domain/services/mission-contract.service";
+import type { ContractIssue, ContractResult } from "@/domain/value-objects/contract-result.vo";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 import { layer, type StartQuery } from "./claude-provider.repository";
 import { providerRepositoryConformance } from "./provider.repository.conformance";
 

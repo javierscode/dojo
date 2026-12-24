@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ApiKey, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, type Layer, Option, Redacted, Stream } from "effect";
-import { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import { ProviderRepository } from "@/domain/repositories/provider.repository";
 
 export const providerRepositoryConformance = (
   layer: Layer.Layer<ProviderRepository, unknown>,

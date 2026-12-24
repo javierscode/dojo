@@ -1,4 +1,4 @@
-import type { PassageSegment } from "../value-objects/message.vo";
+import type { PassageSegment } from "@/domain/value-objects/message.vo";
 
 /**
  * A passage the learner asked about, by the id its tint in the lesson carries: asked until the

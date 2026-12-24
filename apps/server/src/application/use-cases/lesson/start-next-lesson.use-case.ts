@@ -1,10 +1,10 @@
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
-import { LessonNotReviewedException } from "../../exceptions/lesson/lesson-not-reviewed.exception";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
+import { LessonNotReviewedException } from "@/application/exceptions/lesson/lesson-not-reviewed.exception";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 export type StartNextLessonRequest = { readonly dojoId: DojoId };
 

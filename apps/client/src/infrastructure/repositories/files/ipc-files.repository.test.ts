@@ -2,8 +2,8 @@ import type * as Api from "@dojo/api-schema";
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { FilesRepository } from "../../../domain/repositories/files.repository";
-import type { Invoke } from "../../ipc-transport";
+import { FilesRepository } from "@/domain/repositories/files.repository";
+import type { Invoke } from "@/infrastructure/ipc-transport";
 import { filesRepositoryConformance, type MainState } from "./files.repository.conformance";
 import { layer } from "./ipc-files.repository";
 

@@ -3,12 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
 import {
   type MainState,
   connectionRepositoryConformance,
 } from "./connection.repository.conformance";
-import type { Invoke } from "../../ipc-transport";
+import type { Invoke } from "@/infrastructure/ipc-transport";
 import { layer } from "./ipc-connection.repository";
 
 connectionRepositoryConformance((main: MainState) => layer(stubMain(main)));

@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson } from "@/domain/entities/lesson.entity";
 import {
   LessonRepository,
   type SaveBlockAnswerInput,
-} from "../../../domain/repositories/lesson.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+} from "@/domain/repositories/lesson.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 import {
   unsentAnswerKey,
   useUnsentBlockAnswers,
-} from "../../contexts/lesson/unsent-answers.context";
+} from "@/application/contexts/lesson/unsent-answers.context";
 
 /** Saves the answer a custom block recorded and writes it into the lesson. */
 export function useSaveBlockAnswer() {

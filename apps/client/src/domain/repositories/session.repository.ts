@@ -2,12 +2,12 @@ import { DojoId, QueuedMessageId, type Seq, type SessionId } from "@dojo/api-sch
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Transcript } from "../entities/transcript.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
-import type { MessageAlreadySentException } from "../exceptions/message-already-sent.exception";
-import type { NothingToRetryException } from "../exceptions/nothing-to-retry.exception";
-import type { TutorNotWorkingException } from "../exceptions/tutor-not-working.exception";
-import { Message } from "../value-objects/message.vo";
+import type { Transcript } from "@/domain/entities/transcript.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import type { MessageAlreadySentException } from "@/domain/exceptions/message-already-sent.exception";
+import type { NothingToRetryException } from "@/domain/exceptions/nothing-to-retry.exception";
+import type { TutorNotWorkingException } from "@/domain/exceptions/tutor-not-working.exception";
+import { Message } from "@/domain/value-objects/message.vo";
 
 export const SendMessageInput = Schema.Struct({ dojoId: DojoId, message: Message });
 export type SendMessageInput = typeof SendMessageInput.Type;

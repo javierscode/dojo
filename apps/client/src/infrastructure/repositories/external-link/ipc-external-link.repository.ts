@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
-import { type Invoke, send, unexpected } from "../../ipc-transport";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
+import { type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(

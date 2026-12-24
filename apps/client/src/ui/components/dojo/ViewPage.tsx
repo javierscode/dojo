@@ -1,6 +1,6 @@
 import { type ReactNode, useRef } from "react";
-import type { PassageSource } from "../../../domain/value-objects/message.vo";
-import { AskAboutThis } from "../chat/AskAboutThis";
+import type { PassageSource } from "@/domain/value-objects/message.vo";
+import { AskAboutThis } from "@/ui/components/chat/AskAboutThis";
 import { ReadOnlyNote } from "./ReadOnlyNote";
 
 export type ViewPageProps = {

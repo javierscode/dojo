@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Context, Effect, Layer, Option, Ref } from "effect";
-import type { LessonFile } from "../../../domain/entities/lesson-file.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
+import type { LessonFile } from "@/domain/entities/lesson-file.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
 
 export class InMemoryLessonFileStore extends Context.Service<
   InMemoryLessonFileStore,

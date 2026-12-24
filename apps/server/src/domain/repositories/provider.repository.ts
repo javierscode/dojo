@@ -14,12 +14,12 @@ import {
   type Scope,
   type Stream,
 } from "effect";
-import type { ModelInfo } from "../entities/model-info.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { ModelInfo } from "@/domain/entities/model-info.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 import type { McpConnection } from "./mcp-server.repository";
-import type { ConnectionCheck } from "../value-objects/connection-check.vo";
-import type { Credentials } from "../value-objects/credentials.vo";
-import { SessionNativeId } from "../value-objects/session-native-id.vo";
+import type { ConnectionCheck } from "@/domain/value-objects/connection-check.vo";
+import type { Credentials } from "@/domain/value-objects/credentials.vo";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 
 export interface SessionSpec {
   readonly cwd: string;

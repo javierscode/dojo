@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import * as LessonProgressMother from "../entities/lesson-progress.mother";
+import * as LessonProgressMother from "@/domain/entities/lesson-progress.mother";
 import { phase } from "./phase.service";
 
 describe("phase", () => {

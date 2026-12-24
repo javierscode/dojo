@@ -1,7 +1,7 @@
 import type { DojoId } from "@dojo/api-schema";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { FilesRepository } from "../../../domain/repositories/files.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import { FilesRepository } from "@/domain/repositories/files.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 /** The Dojo's mission, which `useDojoEvents` reloads each time the tutor writes it. */
 export function useMission(dojoId: DojoId | null) {

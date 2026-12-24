@@ -2,10 +2,10 @@ import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import { EffortNotSupportedException } from "../../../domain/exceptions/effort-not-supported.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import { EffortNotSupportedException } from "@/domain/exceptions/effort-not-supported.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(

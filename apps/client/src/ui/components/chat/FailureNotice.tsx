@@ -1,7 +1,7 @@
 import type { ConnectionMethod } from "@dojo/api-schema";
 import { Button } from "@dojo/ui/components/button";
 import { CircleAlertIcon } from "lucide-react";
-import type { TranscriptFailure } from "../../../domain/entities/transcript.entity";
+import type { TranscriptFailure } from "@/domain/entities/transcript.entity";
 
 export type FailureNoticeProps = {
   failure: TranscriptFailure;

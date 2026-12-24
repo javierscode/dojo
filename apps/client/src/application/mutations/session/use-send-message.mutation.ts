@@ -1,9 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  type SendMessageInput,
-  SessionRepository,
-} from "../../../domain/repositories/session.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import { type SendMessageInput, SessionRepository } from "@/domain/repositories/session.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 export function useSendMessage() {
   const runtime = useRuntime();

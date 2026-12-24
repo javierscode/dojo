@@ -3,9 +3,9 @@ import { Effect, Schema } from "effect";
 import {
   getResources,
   type ResourcesReading,
-} from "../../../application/use-cases/files/get-resources.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { ResourcesRepository } from "../../../domain/repositories/resources.repository";
+} from "@/application/use-cases/files/get-resources.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { ResourcesRepository } from "@/domain/repositories/resources.repository";
 
 export const getResourcesController = (
   input: unknown,

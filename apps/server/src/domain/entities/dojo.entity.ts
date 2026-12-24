@@ -1,6 +1,6 @@
 import { DojoId, DojoTopic, Effort, ModelId, SessionId } from "@dojo/api-schema";
 import { type DateTime, Option, Schema } from "effect";
-import { SessionNativeId } from "../value-objects/session-native-id.vo";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 import { LessonProposal } from "./lesson-proposal.entity";
 
 /** The session the Dojo talks to now; its native id stays empty until the provider names it. */

@@ -1,9 +1,9 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Schema } from "effect";
-import { useConnection } from "../../../application/use-cases/connection/use-connection.use-case";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import type { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import { useConnection } from "@/application/use-cases/connection/use-connection.use-case";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import type { ProviderRepository } from "@/domain/repositories/provider.repository";
 
 export const useConnectionController = (
   input: unknown,

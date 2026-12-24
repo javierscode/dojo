@@ -1,15 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ModelId } from "@dojo/api-schema";
 import { Effect, Exit, Layer, Option, Ref, Scope, Stream } from "effect";
-import { ModelInfo } from "../../../domain/entities/model-info.entity";
+import { ModelInfo } from "@/domain/entities/model-info.entity";
 import {
   type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
   SessionStarted,
   TextDelta,
-} from "../../../domain/repositories/provider.repository";
-import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+} from "@/domain/repositories/provider.repository";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 import { InMemoryProviderStore, layer } from "./in-memory-provider.repository";
 import { providerRepositoryConformance } from "./provider.repository.conformance";
 

@@ -1,13 +1,13 @@
 import { LessonNumber, SessionId, Verdict } from "@dojo/api-schema";
 import { type DateTime, Effect, Option, Record, Schema } from "effect";
-import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
-import { BlockNotAnswerableException } from "../exceptions/block-not-answerable.exception";
-import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
-import { LessonNotFinishedException } from "../exceptions/lesson-not-finished.exception";
-import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
-import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
-import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
-import type { BlockId } from "../value-objects/block-id.vo";
+import { AnswerFrozenException } from "@/domain/exceptions/answer-frozen.exception";
+import { BlockNotAnswerableException } from "@/domain/exceptions/block-not-answerable.exception";
+import { LessonFinishedException } from "@/domain/exceptions/lesson-finished.exception";
+import { LessonNotFinishedException } from "@/domain/exceptions/lesson-not-finished.exception";
+import { NothingWrittenYetException } from "@/domain/exceptions/nothing-written-yet.exception";
+import { OptionAlreadyPickedException } from "@/domain/exceptions/option-already-picked.exception";
+import { QuizAlreadyDoneException } from "@/domain/exceptions/quiz-already-done.exception";
+import type { BlockId } from "@/domain/value-objects/block-id.vo";
 import type { CustomBlock, QuizBlock, QuizReveal } from "./block.entity";
 
 /** What the learner wrote in a freeform block, frozen once they revealed its solution. */

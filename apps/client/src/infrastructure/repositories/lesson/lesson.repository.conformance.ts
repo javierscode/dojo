@@ -2,10 +2,10 @@ import { DojoId, LessonNumber, SessionId, WebUrl } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import type { Lesson, QuizReveal } from "../../../domain/entities/lesson.entity";
-import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
-import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
-import { LessonRepository } from "../../../domain/repositories/lesson.repository";
+import type { Lesson, QuizReveal } from "@/domain/entities/lesson.entity";
+import type { LessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { LessonNotFoundException } from "@/domain/exceptions/lesson-not-found.exception";
+import { LessonRepository } from "@/domain/repositories/lesson.repository";
 
 /**
  * Each Dojo's lessons as main lists them, its published lessons in full, and what main reveals of

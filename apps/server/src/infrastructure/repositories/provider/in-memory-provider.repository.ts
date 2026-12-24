@@ -11,17 +11,17 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect";
-import type { ModelInfo } from "../../../domain/entities/model-info.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import type { ModelInfo } from "@/domain/entities/model-info.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 import {
   type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
   type TutorMessage,
-} from "../../../domain/repositories/provider.repository";
-import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
-import type { Credentials } from "../../../domain/value-objects/credentials.vo";
-import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+} from "@/domain/repositories/provider.repository";
+import type { ConnectionCheck } from "@/domain/value-objects/connection-check.vo";
+import type { Credentials } from "@/domain/value-objects/credentials.vo";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 
 export type SessionChange =
   | { readonly _tag: "SetModel"; readonly model: ModelId }

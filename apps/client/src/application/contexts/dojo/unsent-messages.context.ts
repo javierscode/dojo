@@ -1,6 +1,6 @@
 import type { DojoId } from "@dojo/api-schema";
 import { createContextSelector, createSelectiveContext } from "react-selective-context";
-import type { Message } from "../../../domain/value-objects/message.vo";
+import type { Message } from "@/domain/value-objects/message.vo";
 
 /**
  * Each Dojo's message written in the composer and not sent yet. It outlives the chat, which remounts

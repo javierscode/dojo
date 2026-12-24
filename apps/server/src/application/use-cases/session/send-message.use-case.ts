@@ -1,10 +1,10 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { toTutorText } from "../../../domain/services/tutor-text.service";
-import type { Message } from "../../../domain/value-objects/message.vo";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { toTutorText } from "@/domain/services/tutor-text.service";
+import type { Message } from "@/domain/value-objects/message.vo";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 export type SendMessageRequest = { readonly dojoId: DojoId; readonly message: Message };
 

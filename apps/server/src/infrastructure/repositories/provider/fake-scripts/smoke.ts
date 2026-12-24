@@ -2,16 +2,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ModelId } from "@dojo/api-schema";
 import { Effect, Layer, Ref } from "effect";
-import { ModelInfo } from "../../../../domain/entities/model-info.entity";
-import { InfrastructureException } from "../../../../domain/exceptions/infrastructure.exception";
-import type { McpConnection } from "../../../../domain/repositories/mcp-server.repository";
+import { ModelInfo } from "@/domain/entities/model-info.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import type { McpConnection } from "@/domain/repositories/mcp-server.repository";
 import {
   type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
   type TutorMessage,
-} from "../../../../domain/repositories/provider.repository";
-import * as InMemoryProviderRepository from "../in-memory-provider.repository";
+} from "@/domain/repositories/provider.repository";
+import * as InMemoryProviderRepository from "@/infrastructure/repositories/provider/in-memory-provider.repository";
 
 /**
  * The tutor `DOJO_FAKE_PROVIDER=1` plays, so the smoke tests and the views fill in without Claude.

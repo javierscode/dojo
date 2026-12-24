@@ -1,8 +1,8 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import { deleteQueuedMessage } from "../../../application/use-cases/session/delete-queued-message.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { deleteQueuedMessage } from "@/application/use-cases/session/delete-queued-message.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
 
 export const deleteQueuedMessageController = (
   input: unknown,
