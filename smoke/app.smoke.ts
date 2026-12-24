@@ -61,4 +61,26 @@ test.describe('Dojo', () => {
       await rm(userData, { recursive: true, force: true })
     }
   })
+
+  test('should quit when the system asks it to', async ({ executablePath }) => {
+    // Given
+    const { app, window, userData } = await launchApp({ executablePath })
+    const main = app.process()
+
+    try {
+      // Still starting, main answers slowly enough to hide a quit that starts inside another.
+      await expect(
+        window.getByRole('heading', { name: 'What do you want to learn?' }),
+      ).toBeVisible()
+
+      // When
+      main.kill('SIGTERM')
+
+      // Then
+      await expect.poll(() => main.exitCode).toEqual(0)
+    } finally {
+      await app.close()
+      await rm(userData, { recursive: true, force: true })
+    }
+  })
 })
