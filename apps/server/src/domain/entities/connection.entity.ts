@@ -2,6 +2,7 @@ import { ApiKey, ConnectionMethod } from "@dojo/api-schema";
 import { Effect, Option, type Redacted, Schema } from "effect";
 import { InvalidApiKeyException } from "../exceptions/invalid-api-key.exception";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
+import type { Credentials } from "../value-objects/credentials.vo";
 
 export class Connection extends Schema.Class<Connection, { readonly brand: unique symbol }>(
   "Connection",
@@ -26,6 +27,15 @@ export class Connection extends Schema.Class<Connection, { readonly brand: uniqu
           new Connection({ inUse: Option.some("api-key"), apiKey: Option.some(apiKey) }),
         )
       : Effect.fail(new InvalidApiKeyException());
+  }
+
+  /** What a session signs in with: the method in use, with the key when it is the API key. */
+  get credentials(): Option.Option<Credentials> {
+    return Option.flatMap(this.inUse, (method): Option.Option<Credentials> =>
+      method === "claude-code"
+        ? Option.some({ method })
+        : Option.map(this.apiKey, (apiKey) => ({ method, apiKey })),
+    );
   }
 
   putInUse(method: ConnectionMethod): Connection {

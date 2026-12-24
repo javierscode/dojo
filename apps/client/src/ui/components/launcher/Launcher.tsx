@@ -1,19 +1,30 @@
+import { Kbd } from "@dojo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { cn } from "@dojo/ui/lib/utils";
 import { ArrowUpIcon } from "lucide-react";
-import { useId } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useId, useState } from "react";
 import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
+import { useCreateDojoForm } from "../../../application/forms/dojo/use-create-dojo.form";
 import { useConnection } from "../../../application/queries/connection/use-connection.query";
+import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
 
 export function Launcher() {
   const headingId = useId();
+  const navigate = useNavigate();
+  const [failed, setFailed] = useState(false);
   const { data: connection } = useConnection();
+  const { data: firstDojo } = useDojos((dojos) => dojos.length === 0);
   const firstRun = useSettingsPanel(
     (panel) => panel.status === "open" && panel.mode === "first-run",
   );
   // Locked until the connection is known, so the box never takes input before Claude is connected,
   // and through the first run, which only Continue ends.
   const locked = connection === undefined || connection.inUse === null || firstRun;
+  const form = useCreateDojoForm({
+    onCreated: (dojo) => void navigate({ to: "/dojos/$dojoId/", params: { dojoId: dojo.id } }),
+    onFailed: () => setFailed(true),
+  });
 
   return (
     <div className="grid min-h-full place-items-center px-10 py-16">
@@ -22,28 +33,81 @@ export function Launcher() {
         <h1 id={headingId} className="mt-5 mb-2 font-serif text-[34px] leading-tight">
           What do you want to learn?
         </h1>
+        {firstDojo === true ? (
+          <p className="text-[15px] text-muted-foreground">
+            Each Dojo is one topic you learn with a tutor.
+          </p>
+        ) : null}
         <p className="mb-6 text-[15px] text-muted-foreground">
-          Each Dojo is one topic you learn with a tutor. Say it in your own words, in any language.
+          Say it in your own words, in any language. Your tutor starts by asking what you want it
+          for.
         </p>
-        <div
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFailed(false);
+            void form.handleSubmit();
+          }}
           className={cn("rounded-xl border border-input bg-card shadow-sm", locked && "opacity-60")}
         >
-          <textarea
-            rows={3}
-            aria-labelledby={headingId}
-            disabled={locked}
-            placeholder={locked ? "Connect Claude first" : "A topic, a skill or a question"}
-            className="block w-full resize-none border-0 bg-transparent px-4 pt-4 pb-1 text-base outline-none disabled:cursor-not-allowed"
-          />
+          <form.Field name="topic">
+            {(field) => (
+              <textarea
+                rows={3}
+                aria-labelledby={headingId}
+                disabled={locked}
+                placeholder={locked ? "Connect Claude first" : "A topic, a skill or a question"}
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+                onKeyDown={(event) => {
+                  // ⇧↵ keeps its new line, and ↵ while an IME composes only confirms the text.
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                    return;
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }}
+                className="block w-full resize-none border-0 bg-transparent px-4 pt-4 pb-1 text-base outline-none disabled:cursor-not-allowed"
+              />
+            )}
+          </form.Field>
           <div className="flex items-center justify-between px-2.5 pb-2.5">
             {locked ? <NoModelChip /> : <span />}
-            <span className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground opacity-30">
-              <ArrowUpIcon className="size-4" />
-            </span>
+            <form.Subscribe selector={(state) => !state.canSubmit || state.isSubmitting}>
+              {(cannotStart) => <StartButton disabled={locked || cannotStart} />}
+            </form.Subscribe>
           </div>
-        </div>
+        </form>
+        {failed ? (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            Dojo couldn't start this one. Try again.
+          </p>
+        ) : null}
       </div>
     </div>
+  );
+}
+
+function StartButton({ disabled }: { disabled: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="submit"
+            aria-label="Start"
+            disabled={disabled}
+            className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-30"
+          />
+        }
+      >
+        <ArrowUpIcon className="size-4" />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        Start
+        <Kbd>↵</Kbd>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

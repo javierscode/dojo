@@ -7,13 +7,31 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
+import { DojoId } from "@dojo/api-schema";
 import { createQueryClient } from "../application/contexts/app/query-client.context";
 import { Connection } from "../domain/entities/connection.entity";
+import { Dojo } from "../domain/entities/dojo.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import { routeTree } from "../routeTree.gen";
 
 const systemMatchMedia = window.matchMedia;
+
+const A = new Dojo({
+  id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
+  name: "A",
+  phase: "planning",
+  turn: "learner",
+});
+
+const B = new Dojo({
+  id: DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d"),
+  name: "B",
+  phase: "planning",
+  turn: "learner",
+});
 
 afterEach(() => {
   cleanup();
@@ -652,24 +670,176 @@ describe("LauncherPage", () => {
       expect(settingsRegions()).toEqual([]);
     });
   });
+
+  describe("given no Dojos", () => {
+    it("should invite the first one in the sidebar and above the launcher", async () => {
+      // Given
+      await renderUnlocked();
+
+      // When
+      const sidebar = screen.getByRole("navigation");
+
+      // Then
+      expect({
+        card: ["New Dojo", "No Dojos yet", "Pick a topic to start", "⌘N"].filter(
+          (text) => within(sidebar).queryByText(text) !== null,
+        ),
+        intro: screen.queryByText("Each Dojo is one topic you learn with a tutor.") !== null,
+        subText:
+          screen.queryByText(
+            "Say it in your own words, in any language. Your tutor starts by asking what you want it for.",
+          ) !== null,
+      }).toEqual({
+        card: ["New Dojo", "No Dojos yet", "Pick a topic to start", "⌘N"],
+        intro: true,
+        subText: true,
+      });
+    });
+
+    it("should start the Dojo on ↵ and open its interview", async () => {
+      // Given
+      const { user, router, storedDojos } = await renderUnlocked();
+      await user.type(launcherBox(), "Rust");
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      const [created] = storedDojos();
+      expect({
+        path: router.state.location.pathname,
+        chat: screen.queryByRole("complementary") !== null,
+        switcher: switcherTexts("R", "Rust", "Planning, tutor is working"),
+      }).toEqual({
+        path: `/dojos/${created?.id}/`,
+        chat: false,
+        switcher: ["R", "Rust", "Planning, tutor is working"],
+      });
+    });
+
+    it("should add a new line on ⇧↵ instead of starting", async () => {
+      // Given
+      const { user, router, storedDojos } = await renderUnlocked();
+      await user.type(launcherBox(), "Rust");
+
+      // When
+      await user.keyboard("{Shift>}{Enter}{/Shift}firmware");
+
+      // Then
+      expect({
+        value: (launcherBox() as HTMLTextAreaElement).value,
+        path: router.state.location.pathname,
+        dojos: storedDojos(),
+      }).toEqual({ value: "Rust\nfirmware", path: "/", dojos: [] });
+    });
+
+    it("should keep Start disabled while the box is empty", async () => {
+      // Given
+      const { user } = await renderUnlocked();
+      await user.type(launcherBox(), "   ");
+
+      // When
+      const start = screen.getByRole("button", { name: "Start" });
+
+      // Then
+      expect(start.hasAttribute("disabled")).toEqual(true);
+    });
+
+    it("should name ↵ in the Start tooltip", async () => {
+      // Given
+      const { user } = await renderUnlocked();
+      await user.type(launcherBox(), "Rust");
+
+      // When
+      await user.hover(screen.getByRole("button", { name: "Start" }));
+
+      // Then
+      const kbd = await screen.findByText("↵", { selector: "kbd" });
+      expect(kbd.parentElement?.textContent).toEqual("Start↵");
+    });
+
+    it("should start the Dojo from the Start button", async () => {
+      // Given
+      const { user, router, storedDojos } = await renderUnlocked();
+      await user.type(launcherBox(), "Rust");
+
+      // When
+      await user.click(screen.getByRole("button", { name: "Start" }));
+
+      // Then
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      expect(router.state.location.pathname).toEqual(`/dojos/${storedDojos()[0]?.id}/`);
+    });
+  });
+
+  describe("given Dojos", () => {
+    it("should open on the newest when the app starts", async () => {
+      // Given
+      const { router } = mount("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        dojos: [B, A],
+      });
+
+      // When
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // Then
+      expect({
+        path: router.state.location.pathname,
+        switcher: switcherTexts("B", "Planning, your turn"),
+      }).toEqual({ path: `/dojos/${B.id}/`, switcher: ["B", "Planning, your turn"] });
+    });
+
+    it("should show the launcher at / after that", async () => {
+      // Given
+      const { router } = mount("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        dojos: [B, A],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // When
+      await act(() => router.navigate({ to: "/" }));
+
+      // Then
+      await screen.findByPlaceholderText("A topic, a skill or a question");
+      const sidebar = screen.getByRole("navigation");
+      expect({
+        path: router.state.location.pathname,
+        card: ["New Dojo", "No Dojos yet", "Pick a topic to start"].filter(
+          (text) => within(sidebar).queryByText(text) !== null,
+        ),
+        intro: screen.queryByText("Each Dojo is one topic you learn with a tutor.") !== null,
+      }).toEqual({ path: "/", card: ["New Dojo", "Pick a topic to start"], intro: false });
+    });
+  });
 });
 
 type FakeConnection = ConstructorParameters<typeof Connection>[0];
 
-async function renderAt(
-  path: string,
-  options: {
-    connection?: FakeConnection;
-    workingApiKeys?: ReadonlyArray<string>;
-    claudeCodeLogin?: boolean;
-    connectionUnreadable?: boolean;
-  } = {},
-) {
+async function renderAt(path: string, options: RenderOptions = {}) {
+  const rendered = mount(path, options);
+  await screen.findByRole("heading", { name: "What do you want to learn?" });
+  return rendered;
+}
+
+type RenderOptions = {
+  connection?: FakeConnection;
+  workingApiKeys?: ReadonlyArray<string>;
+  claudeCodeLogin?: boolean;
+  connectionUnreadable?: boolean;
+  dojos?: ReadonlyArray<Dojo>;
+};
+
+function mount(path: string, options: RenderOptions = {}) {
   const user = userEvent.setup();
-  const { connection, workingApiKeys = [], claudeCodeLogin = false } = options;
+  const { connection, workingApiKeys = [], claudeCodeLogin = false, dojos = [] } = options;
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
+      InMemoryDojoRepository.layer,
+      InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
       // Provided last, so it replaces the working repository while the store stays seedable.
       options.connectionUnreadable === true
@@ -678,28 +848,36 @@ async function renderAt(
     ),
   );
   runtime.runSync(
-    InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-      Effect.all([
-        connection === undefined
-          ? Effect.void
-          : Ref.set(store.connection, new Connection(connection)),
-        Ref.set(store.workingApiKeys, workingApiKeys),
-        Ref.set(store.claudeCodeLogin, claudeCodeLogin),
-      ]),
-    ),
+    Effect.all([
+      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+        Effect.all([
+          connection === undefined
+            ? Effect.void
+            : Ref.set(store.connection, new Connection(connection)),
+          Ref.set(store.workingApiKeys, workingApiKeys),
+          Ref.set(store.claudeCodeLogin, claudeCodeLogin),
+        ]),
+      ),
+      InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos)),
+    ]),
   );
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
+    trailingSlash: "always",
     context: { runtime, queryClient: createQueryClient() },
   });
   render(<RouterProvider router={router} />);
-  await screen.findByRole("heading", { name: "What do you want to learn?" });
   const events = runtime.runSync(
     InMemoryServerEventRepository.InMemoryServerEventStore.useSync((store) => store),
   );
   return {
     user,
+    router,
+    storedDojos: () =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.dojos)),
+      ),
     emit: (event: unknown) => act(() => events.emit("app", event)),
     setClaudeCodeLogin: (found: boolean) =>
       runtime.runSync(
@@ -730,6 +908,16 @@ async function renderUnlocked() {
   const rendered = await renderAt("/", { connection: { inUse: "api-key", hasApiKey: true } });
   await screen.findByPlaceholderText("A topic, a skill or a question");
   return rendered;
+}
+
+function launcherBox() {
+  return screen.getByRole("textbox", { name: "What do you want to learn?" });
+}
+
+// The texts of the switcher card that the sidebar shows, in the order asked.
+function switcherTexts(...texts: ReadonlyArray<string>) {
+  const sidebar = screen.getByRole("navigation");
+  return texts.filter((text) => within(sidebar).queryAllByText(text).length > 0);
 }
 
 function launcherState() {

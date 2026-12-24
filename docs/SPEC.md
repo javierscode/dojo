@@ -38,7 +38,7 @@ The disk is the source of truth ([ADR](adr/2026-12-18-disk-is-the-source-of-trut
   reference/*.md              # agent
   lessons/NNNN-*.md           # agent
   .dojo/                      # app only; the agent may read it
-    dojo.json                 # live session (native id), lesson proposal, last model and effort used, archived flag
+    dojo.json                 # creation time (createdAt), live session (native id), lesson proposal, last model and effort used, archived flag
     lessons/NNNN-*.json       # published flag, finished flag, answers, UI state, quiz history, feedback
     sessions/<id>.jsonl       # normalized transcript per session
 ```

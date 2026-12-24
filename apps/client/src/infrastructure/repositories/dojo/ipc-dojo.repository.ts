@@ -1,0 +1,34 @@
+import * as Api from "@dojo/api-schema";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { Dojo } from "../../../domain/entities/dojo.entity";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
+
+export const layer = (invoke: Invoke) =>
+  Layer.succeed(
+    DojoRepository,
+    DojoRepository.of({
+      list: send(invoke, "dojo.list", {}).pipe(
+        Effect.flatMap((response) =>
+          response.status === 200
+            ? decode(Schema.Array(Api.DojoDto), response.body).pipe(
+                Effect.map((dtos) => dtos.map((dto) => new Dojo(dto))),
+              )
+            : Effect.fail(unexpected(response)),
+        ),
+      ),
+      // Never retried: main may have created the Dojo before a slow answer timed out.
+      create: (input) =>
+        send(invoke, "dojo.create", { topic: input.topic } satisfies Api.CreateDojoRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 201
+              ? decode(Api.DojoDto, response.body).pipe(Effect.map((dto) => new Dojo(dto)))
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
+    }),
+  );

@@ -8,7 +8,8 @@ import {
   type MainState,
   connectionRepositoryConformance,
 } from "./connection.repository.conformance";
-import { type Invoke, layer } from "./ipc-connection.repository";
+import type { Invoke } from "../../ipc-transport";
+import { layer } from "./ipc-connection.repository";
 
 connectionRepositoryConformance((main: MainState) => layer(stubMain(main)));
 
@@ -152,6 +153,8 @@ function stubMain(main: MainState): Invoke {
         connection = { ...connection, inUse: method };
         return { status: 200, body: connection };
       }
+      default:
+        return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
     }
   };
 }

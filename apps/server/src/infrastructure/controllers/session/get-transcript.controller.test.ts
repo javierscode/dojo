@@ -1,0 +1,442 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type DojoDto, DojoId, Seq } from "@dojo/api-schema";
+import { describe, expect, it } from "@effect/vitest";
+import { DateTime, Effect, Layer, Option, Ref } from "effect";
+import { TestClock } from "effect/testing";
+import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
+import { Connection } from "../../../domain/entities/connection.entity";
+import { LiveSession } from "../../../domain/entities/dojo.entity";
+import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
+import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
+import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
+import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { createDojoController } from "../dojo/create-dojo.controller";
+import { getTranscriptController } from "./get-transcript.controller";
+import { sendMessageController } from "./send-message.controller";
+
+const REPLY: ReadonlyArray<ProviderEvent> = [
+  { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+  { _tag: "TextDelta", text: "Hola" },
+  { _tag: "TextDelta", text: ", ¿para qué?" },
+  { _tag: "TurnEnded", reason: "completed" },
+];
+
+const TARTINE = { query: "tartine" };
+// Relative paths resolve against the Dojo's folder, whose id the test only learns later.
+const RESOURCES = { file_path: "RESOURCES.md", content: "- Tartine Bread" };
+const NOTES = { file_path: "NOTES.md", content: "Prefers short lessons." };
+
+const AT = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+
+describe("getTranscriptController", () => {
+  describe("given a Dojo whose tutor streams its first reply", () => {
+    it.effect("should store and push each event in order, recording the native session id", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLY);
+
+        // When
+        const dojoId = yield* createDojo("Rust para firmware");
+        const published = yield* publishedOnce(4);
+
+        // Then
+        const dojos = yield* Ref.get((yield* InMemoryDojoRepository.InMemoryDojoStore).dojos);
+        const lines = yield* Ref.get(
+          (yield* InMemoryTranscriptRepository.InMemoryTranscriptStore).lines,
+        );
+        const sessionId = liveSessionId(dojos[0]?.liveSession);
+        expect({ published, lines, liveSession: dojos[0]?.liveSession }).toEqual({
+          published: [
+            { topic: "dojo", event: { _tag: "SessionStarted", dojoId, seq: 1 } },
+            { topic: "dojo", event: { _tag: "TutorTextDelta", dojoId, seq: 2, text: "Hola" } },
+            {
+              topic: "dojo",
+              event: { _tag: "TutorTextDelta", dojoId, seq: 3, text: ", ¿para qué?" },
+            },
+            { topic: "dojo", event: { _tag: "TurnChanged", dojoId, seq: 4, turn: "learner" } },
+          ],
+          lines: [
+            line(dojoId, sessionId, 1, {
+              _tag: "SessionStarted",
+              nativeId: SessionNativeId.make("n1"),
+            }),
+            line(dojoId, sessionId, 2, { _tag: "TutorTextDelta", text: "Hola" }),
+            line(dojoId, sessionId, 3, { _tag: "TutorTextDelta", text: ", ¿para qué?" }),
+            line(dojoId, sessionId, 4, { _tag: "TurnChanged", turn: "learner" }),
+          ],
+          liveSession: Option.some(
+            new LiveSession({
+              id: sessionId,
+              nativeId: Option.some(SessionNativeId.make("n1")),
+            }),
+          ),
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should read the reply as one tutor message on the learner's turn", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script(REPLY);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(4);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the learner has answered the tutor", () => {
+    it.effect("should read both messages, with the tutor working", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script(REPLY);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(4);
+        yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 6,
+            turn: "tutor",
+            items: [
+              { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
+              { kind: "message", role: "learner", text: "Para un ESP32" },
+            ],
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the app restarts after the tutor replied", () => {
+    it.effect("should read the same conversation from the Dojo's folder", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script(REPLY);
+          const id = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(4);
+          return id;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+          },
+        });
+      }),
+    );
+  });
+
+  describe("given the tutor searches the web while it replies", () => {
+    it.effect("should keep one activity line, done, between its messages", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          { _tag: "TextDelta", text: "Busco guías." },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t1",
+            tool: "WebSearch",
+            input: TARTINE,
+            status: "running",
+          },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t1",
+            tool: "WebSearch",
+            input: TARTINE,
+            status: "done",
+          },
+          { _tag: "TextDelta", text: "Encontré cinco." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const dojoId = yield* createDojo("pan de masa madre");
+        const published = yield* publishedOnce(6);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect({ pushed: published.slice(2, 4), response }).toEqual({
+          pushed: [
+            {
+              topic: "dojo",
+              event: {
+                _tag: "ToolActivityChanged",
+                dojoId,
+                seq: 3,
+                id: "t1",
+                label: "Searched the web for tartine",
+                status: "running",
+              },
+            },
+            {
+              topic: "dojo",
+              event: {
+                _tag: "ToolActivityChanged",
+                dojoId,
+                seq: 4,
+                id: "t1",
+                label: "Searched the web for tartine",
+                status: "done",
+              },
+            },
+          ],
+          response: {
+            status: 200,
+            body: {
+              seq: 6,
+              turn: "learner",
+              items: [
+                { kind: "message", role: "tutor", text: "Busco guías." },
+                {
+                  kind: "activity",
+                  id: "t1",
+                  label: "Searched the web for tartine",
+                  status: "done",
+                },
+                { kind: "message", role: "tutor", text: "Encontré cinco." },
+              ],
+            },
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should label a saved file by what it is when it is done", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t2",
+            tool: "Write",
+            input: RESOURCES,
+            status: "running",
+          },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "t2",
+            tool: "Write",
+            input: RESOURCES,
+            status: "done",
+          },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const dojoId = yield* createDojo("pan de masa madre");
+        yield* publishedOnce(4);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the tutor writes its notes", () => {
+    it.effect("should leave no trace of it in the transcript", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([
+          { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+          { _tag: "ToolActivity", toolUseId: "t3", tool: "Write", input: NOTES, status: "running" },
+          { _tag: "ToolActivity", toolUseId: "t3", tool: "Write", input: NOTES, status: "done" },
+          { _tag: "TextDelta", text: "Listo." },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+        const dojoId = yield* createDojo("pan de masa madre");
+        const published = yield* publishedOnce(3);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect({ pushed: published.map(({ event }) => event), response }).toEqual({
+          pushed: [
+            { _tag: "SessionStarted", dojoId, seq: 1 },
+            { _tag: "TutorTextDelta", dojoId, seq: 2, text: "Listo." },
+            { _tag: "TurnChanged", dojoId, seq: 3, turn: "learner" },
+          ],
+          response: {
+            status: 200,
+            body: {
+              seq: 3,
+              turn: "learner",
+              items: [{ kind: "message", role: "tutor", text: "Listo." }],
+            },
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given an unknown Dojo", () => {
+    it.effect("should fail to read it", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = "9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d";
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo id that is not one", () => {
+    it.effect("should fail to read it", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = "../rust";
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({ status: 400, body: { _tag: "InvalidRequest" } });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+});
+
+function fakes() {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        InMemoryDojoRepository.layer,
+        InMemoryTranscriptRepository.layer,
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+function fsFakes(folder: string) {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+const connect = Effect.fn(function* () {
+  const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+  yield* Ref.set(
+    connections.connection,
+    new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+  );
+});
+
+const script = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>) {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* provider.script(events);
+});
+
+const createDojo = Effect.fn(function* (topic: string) {
+  const response = yield* createDojoController({ topic });
+  return DojoId.make((response.body as DojoDto).id);
+});
+
+// The supervisor consumes the session on a fiber of its own, so the test lets it run.
+const publishedOnce = Effect.fn(function* (count: number) {
+  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if ((yield* Ref.get(store.published)).length >= count) break;
+    yield* Effect.yieldNow;
+  }
+  return yield* Ref.get(store.published);
+});
+
+function liveSessionId(liveSession: Option.Option<LiveSession> | undefined) {
+  return Option.getOrThrow(liveSession ?? Option.none()).id;
+}
+
+function line(
+  dojoId: DojoId,
+  sessionId: LiveSession["id"],
+  seq: number,
+  event: TranscriptEntry["event"],
+) {
+  return {
+    dojoId,
+    sessionId,
+    entry: new TranscriptEntry({
+      seq: Seq.make(seq),
+      at: AT,
+      event,
+    }),
+  };
+}
+
+function temporaryFolder() {
+  return Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-transcript-"))),
+    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+  );
+}

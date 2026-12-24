@@ -1,8 +1,23 @@
+import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type {
+  HookCallback,
+  Options,
+  SDKMessage,
+  SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import { ApiKey } from "@dojo/api-schema";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
-import { Effect, Redacted } from "effect";
-import { ProviderRepository } from "../../../domain/repositories/provider.repository";
-import { layer } from "./claude-provider.repository";
+import { Deferred, Effect, Fiber, Option, Redacted, Stream } from "effect";
+import {
+  type ProviderEvent,
+  ProviderRepository,
+  type SessionSpec,
+} from "../../../domain/repositories/provider.repository";
+import { layer, type StartQuery } from "./claude-provider.repository";
 import { providerRepositoryConformance } from "./provider.repository.conformance";
 
 // These call Anthropic and run the Claude CLI, so they run on demand only, with DOJO_LIVE_TESTS=1.
@@ -57,3 +72,577 @@ describe.runIf(live)("ClaudeProviderRepository", () => {
     );
   });
 });
+
+describe("ClaudeProviderRepository's session", () => {
+  describe("given a plain reply", () => {
+    it.effect("should stream it as text between the start and the end of the turn", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect({
+          first: events[0],
+          between: [...new Set(events.slice(1, -1).map((event) => event._tag))],
+          text: textOf(events),
+          last: events.at(-1),
+          nativeId: yield* session.nativeId,
+        }).toEqual({
+          first: { _tag: "SessionStarted", nativeId: "session-0" },
+          between: ["TextDelta"],
+          text: "A haiku is a short Japanese poem of three lines, traditionally with five, seven, and five on-related sound units (morae), often evoking a moment in nature or a season.",
+          last: { _tag: "TurnEnded", reason: "completed" },
+          nativeId: "session-0",
+        });
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("text-reply")))),
+    );
+  });
+
+  describe("given a Write", () => {
+    it.effect("should show it running with its input, then done", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        const input = {
+          file_path: "/private/tmp/dojo-recording/dojo/essay.md",
+          content: recordedWriteContent("write-file"),
+        };
+        expect(events.filter((event) => event._tag === "ToolActivity")).toEqual([
+          {
+            _tag: "ToolActivity",
+            toolUseId: "toolu_01PKZcTxmYj6AQ7BMzPRcsgi",
+            tool: "Write",
+            input,
+            status: "running",
+          },
+          {
+            _tag: "ToolActivity",
+            toolUseId: "toolu_01PKZcTxmYj6AQ7BMzPRcsgi",
+            tool: "Write",
+            input,
+            status: "done",
+          },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("write-file")))),
+    );
+  });
+
+  describe("given a tool call a hook denied", () => {
+    it.effect("should show it running, then failed", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        const activity = {
+          _tag: "ToolActivity",
+          toolUseId: "toolu_013QEgVAT7YhSbsvyeWRGPtV",
+          tool: "Read",
+          input: { file_path: "/tmp/dojo-recording/outside.txt" },
+        };
+        expect(events.filter((event) => event._tag === "ToolActivity")).toEqual([
+          { ...activity, status: "running" },
+          { ...activity, status: "failed" },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("pre-tool-use-deny")))),
+    );
+  });
+
+  describe("given an interrupted turn", () => {
+    it.effect("should end the turn as interrupted", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.at(-1)).toEqual({ _tag: "TurnEnded", reason: "interrupted" });
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("interrupt")))),
+    );
+  });
+
+  describe("given a message to send", () => {
+    it.effect("should feed it to the streaming prompt", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        yield* session.send({ text: "hi" });
+
+        // Then
+        const prompt = replay.calls.prompt?.[Symbol.asyncIterator]();
+        const first = yield* Effect.promise(async () => prompt?.next());
+        expect(first?.value).toEqual({
+          type: "user",
+          message: { role: "user", content: "hi" },
+          parent_tool_use_id: null,
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a session whose scope ends normally", () => {
+    it.effect("should close the CLI once", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+
+        // When
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const session = yield* provider.open(spec({ cwd: "/d" }));
+            yield* untilTurnEnds(session.events);
+          }),
+        );
+
+        // Then
+        expect(replay.calls.closes).toEqual(1);
+      }),
+    );
+  });
+
+  describe("given a session interrupted mid-stream", () => {
+    it.effect("should close the CLI once", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        const streaming = yield* Deferred.make<void>();
+        const fiber = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const session = yield* provider.open(spec({ cwd: "/d" }));
+            yield* session.events.pipe(
+              Stream.tap(() => Deferred.succeed(streaming, undefined)),
+              Stream.runDrain,
+            );
+          }),
+        ).pipe(Effect.forkChild);
+        yield* Deferred.await(streaming);
+
+        // When
+        yield* Fiber.interrupt(fiber);
+
+        // Then
+        expect(replay.calls.closes).toEqual(1);
+      }),
+    );
+  });
+
+  describe("given API key credentials", () => {
+    it.effect("should start an isolated session with the key", () =>
+      Effect.gen(function* () {
+        // Given
+        vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "token-from-the-shell");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+
+        // When
+        yield* provider.open(
+          spec({
+            cwd: "/d",
+            credentials: {
+              method: "api-key",
+              apiKey: Redacted.make(ApiKey.make("sk-ant-test-0000")),
+            },
+          }),
+        );
+
+        // Then
+        expect(isolationOf(replay.calls.options)).toEqual({
+          cwd: "/d",
+          settingSources: [],
+          strictMcpConfig: true,
+          tools: ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"],
+          permissionMode: "bypassPermissions",
+          allowDangerouslySkipPermissions: true,
+          includePartialMessages: true,
+          systemPrompt: "Teach.",
+          apiKey: "sk-ant-test-0000",
+          authToken: undefined,
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given Claude Code credentials and Anthropic credentials in the environment", () => {
+    it.effect("should start the session without them", () =>
+      Effect.gen(function* () {
+        // Given
+        vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-from-the-shell");
+        vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "token-from-the-shell");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+
+        // When
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // Then
+        const env = replay.calls.options?.env ?? {};
+        expect({
+          apiKey: "ANTHROPIC_API_KEY" in env,
+          authToken: "ANTHROPIC_AUTH_TOKEN" in env,
+        }).toEqual({ apiKey: false, authToken: false });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Read outside the Dojo", () => {
+    it.effect("should deny it from the PreToolUse hook", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: "/d",
+          tool: "Read",
+          input: { file_path: "/etc/hosts" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Dojo's tutor can only read inside its Dojo.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Dojo folder reached through a symlink", () => {
+    it.effect("should let the agent write to the folder's resolved path", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.linkedDojo }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: join(folders.dojo, "lessons", "0001-x.md"), content: "# x" },
+        });
+
+        // Then
+        expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a symlink inside the Dojo that points out of it", () => {
+    it.effect("should deny a Read through it", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Read",
+          input: { file_path: join(folders.dojo, "escape", "secret.txt") },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Dojo's tutor can only read inside its Dojo.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Glob whose pattern climbs out of the Dojo", () => {
+    it.effect("should deny it", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: "/d",
+          tool: "Glob",
+          input: { pattern: "../**/*.md" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Dojo's tutor can only read inside its Dojo.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  // The CLI trims each path and expands a leading `~` before it runs the tool.
+  describe.each([
+    { tool: "Grep", input: { pattern: "ssh", path: "~" } },
+    { tool: "Glob", input: { pattern: "*", path: "~" } },
+    { tool: "Grep", input: { pattern: "ssh", path: "~/.ssh" } },
+    { tool: "Glob", input: { pattern: "*", path: "~/.ssh" } },
+    { tool: "Read", input: { file_path: "~/.ssh/id_ed25519" } },
+    { tool: "Grep", input: { pattern: "ssh", path: " /etc" } },
+    { tool: "Grep", input: { pattern: "ssh", path: " .." } },
+    { tool: "Glob", input: { pattern: "*", path: "  .." } },
+    { tool: "Glob", input: { pattern: "~/.ssh/*" } },
+    { tool: "Glob", input: { pattern: "~/**/*" } },
+    { tool: "Glob", input: { pattern: " /etc/*" } },
+    { tool: "Glob", input: { pattern: " ../**/*.md" } },
+  ])("given a $tool with $input that the CLI reads outside the Dojo", ({ tool, input }) => {
+    it.effect("should deny it", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, { cwd: "/d", tool, input });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Dojo's tutor can only read inside its Dojo.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Grep whose path inside the Dojo starts with a space", () => {
+    it.effect("should allow it", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: "/d",
+          tool: "Grep",
+          input: { pattern: "x", path: " lessons" },
+        });
+
+        // Then
+        expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Write under .dojo/", () => {
+    it.effect("should deny it", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: "/d" }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: "/d",
+          tool: "Write",
+          input: { file_path: "/d/.dojo/dojo.json", content: "{}" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason:
+              "Dojo's tutor can only write inside its Dojo, and never under .dojo/.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+});
+
+const fixturesFolder = fileURLToPath(new URL("./fixtures/", import.meta.url));
+
+const layerWith = (replay: Replay) => layer({ claudeExecutable: undefined, query: replay.start });
+
+const spec = (overrides: Partial<SessionSpec> & Pick<SessionSpec, "cwd">): SessionSpec => ({
+  credentials: { method: "claude-code" },
+  systemPrompt: "Teach.",
+  model: Option.none(),
+  effort: Option.none(),
+  resume: Option.none(),
+  ...overrides,
+});
+
+const untilTurnEnds = <E>(events: Stream.Stream<ProviderEvent, E>) =>
+  events.pipe(
+    Stream.takeUntil((event) => event._tag === "TurnEnded"),
+    Stream.runCollect,
+  );
+
+const textOf = (events: ReadonlyArray<ProviderEvent>) =>
+  events.flatMap((event) => (event._tag === "TextDelta" ? [event.text] : [])).join("");
+
+interface Replay {
+  readonly start: StartQuery;
+  readonly calls: {
+    prompt: AsyncIterable<SDKUserMessage> | undefined;
+    options: Options | undefined;
+    closes: number;
+  };
+}
+
+// Plays a recorded session, then waits, as the CLI does, until it is closed.
+function replayOf(scenario: string): Replay {
+  const messages = readFixture(scenario);
+  const calls: Replay["calls"] = { prompt: undefined, options: undefined, closes: 0 };
+  const start: StartQuery = ({ prompt, options }) => {
+    calls.prompt = prompt;
+    calls.options = options;
+    let closed = false;
+    const waiting: Array<() => void> = [];
+    return {
+      close: () => {
+        calls.closes += 1;
+        closed = true;
+        for (const wake of waiting.splice(0)) wake();
+      },
+      [Symbol.asyncIterator]: () => {
+        let next = 0;
+        return {
+          next: () => {
+            const message = messages[next];
+            if (!closed && message !== undefined) {
+              next += 1;
+              return Promise.resolve({ done: false, value: message });
+            }
+            return new Promise<IteratorResult<SDKMessage>>((resolve) => {
+              const end = () => resolve({ done: true, value: undefined });
+              if (closed) end();
+              else waiting.push(end);
+            });
+          },
+          return: () => Promise.resolve({ done: true, value: undefined }),
+        };
+      },
+    };
+  };
+  return { start, calls };
+}
+
+function readFixture(scenario: string): ReadonlyArray<SDKMessage> {
+  return readFileSync(`${fixturesFolder}${scenario}.jsonl`, "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as SDKMessage);
+}
+
+function recordedWriteContent(scenario: string): string {
+  for (const message of readFixture(scenario)) {
+    if (message.type !== "assistant") continue;
+    for (const block of message.message.content) {
+      if (block.type === "tool_use" && block.name === "Write") {
+        return (block.input as { content: string }).content;
+      }
+    }
+  }
+  return "";
+}
+
+function isolationOf(options: Options | undefined) {
+  return {
+    cwd: options?.cwd,
+    settingSources: options?.settingSources,
+    strictMcpConfig: options?.strictMcpConfig,
+    tools: options?.tools,
+    permissionMode: options?.permissionMode,
+    allowDangerouslySkipPermissions: options?.allowDangerouslySkipPermissions,
+    includePartialMessages: options?.includePartialMessages,
+    systemPrompt: options?.systemPrompt,
+    apiKey: options?.env?.["ANTHROPIC_API_KEY"],
+    authToken: options?.env?.["ANTHROPIC_AUTH_TOKEN"],
+  };
+}
+
+function preToolUse(
+  options: Options | undefined,
+  call: { cwd: string; tool: string; input: Record<string, unknown> },
+) {
+  const hooks: ReadonlyArray<HookCallback> = (options?.hooks?.PreToolUse ?? []).flatMap(
+    (matcher) => matcher.hooks,
+  );
+  return Effect.promise(async () => {
+    const outputs = [];
+    for (const hook of hooks) {
+      outputs.push(
+        await hook(
+          {
+            hook_event_name: "PreToolUse",
+            session_id: "session-0",
+            transcript_path: "",
+            cwd: call.cwd,
+            tool_name: call.tool,
+            tool_input: call.input,
+            tool_use_id: "toolu_test",
+          },
+          "toolu_test",
+          { signal: new AbortController().signal },
+        ),
+      );
+    }
+    return outputs.length === 1 ? outputs[0] : outputs;
+  });
+}
+
+// A Dojo folder in the temporary directory, which on macOS is itself behind a symlink, with a
+// second link to it and a link inside it that points out.
+const temporaryFolders = Effect.acquireRelease(
+  Effect.promise(async () => {
+    const base = await mkdtemp(join(tmpdir(), "dojo-policy-"));
+    const dojo = join(base, "dojo");
+    const outside = join(base, "outside");
+    await mkdir(dojo);
+    await mkdir(outside);
+    await symlink(dojo, join(base, "linked-dojo"));
+    await symlink(outside, join(dojo, "escape"));
+    return { base, dojo: await realpath(dojo), linkedDojo: join(base, "linked-dojo") };
+  }),
+  (folders) => Effect.promise(() => rm(folders.base, { recursive: true, force: true })),
+);

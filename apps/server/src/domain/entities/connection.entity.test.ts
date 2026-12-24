@@ -44,6 +44,56 @@ describe("Connection", () => {
       }),
     );
   });
+
+  describe("given the Claude Code login in use", () => {
+    it("should sign sessions in with it", () => {
+      // Given
+      const connection = new Connection({
+        inUse: Option.some("claude-code"),
+        apiKey: Option.some(key("sk-ant-good")),
+      });
+
+      // When
+      const credentials = connection.credentials;
+
+      // Then
+      expect(credentials).toEqual(Option.some({ method: "claude-code" }));
+    });
+  });
+
+  describe("given the API key in use", () => {
+    it("should sign sessions in with the key", () => {
+      // Given
+      const connection = new Connection({
+        inUse: Option.some("api-key"),
+        apiKey: Option.some(key("sk-ant-good")),
+      });
+
+      // When
+      const credentials = connection.credentials;
+
+      // Then
+      expect(
+        Option.map(credentials, (c) => (c.method === "api-key" ? Redacted.value(c.apiKey) : c)),
+      ).toEqual(Option.some("sk-ant-good"));
+    });
+  });
+
+  describe("given no connection in use", () => {
+    it("should have nothing to sign sessions in with", () => {
+      // Given
+      const connection = new Connection({
+        inUse: Option.none(),
+        apiKey: Option.some(key("sk-ant-good")),
+      });
+
+      // When
+      const credentials = connection.credentials;
+
+      // Then
+      expect(credentials).toEqual(Option.none());
+    });
+  });
 });
 
 function key(value: string) {

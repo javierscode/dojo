@@ -1,10 +1,48 @@
-import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  type HookCallback,
+  type Options,
+  query,
+  type SDKMessage,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import Anthropic, { AuthenticationError } from "@anthropic-ai/sdk";
 import type { ApiKey } from "@dojo/api-schema";
-import { Effect, Layer, Redacted } from "effect";
+import {
+  type Cause,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  Queue,
+  Redacted,
+  Schema,
+  type Scope,
+  Stream,
+} from "effect";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import {
+  type ProviderEvent,
+  ProviderRepository,
+  type ProviderSession,
+  type SessionSpec,
+  SessionStarted,
+  TextDelta,
+  ToolActivity,
+  TurnEnded,
+} from "../../../domain/repositories/provider.repository";
+import { decide, readTools } from "../../../domain/services/path-policy.service";
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
+import type { Credentials } from "../../../domain/value-objects/credentials.vo";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+
+/** Starts the CLI: the SDK's `query`, or a replay of recorded messages in tests. */
+export type StartQuery = (params: {
+  prompt: AsyncIterable<SDKUserMessage>;
+  options: Options;
+}) => AsyncIterable<SDKMessage> & { close(): void };
 
 /**
  * Claude through Anthropic's API and the Claude Agent SDK.
@@ -12,9 +50,10 @@ import type { ConnectionCheck } from "../../../domain/value-objects/connection-c
  * The SDK's terms ask third-party products not to offer the claude.ai login without Anthropic's
  * approval. Dojo is personal and not distributed, so it keeps the Claude Code login.
  *
- * `claudeExecutable` is the Claude CLI's path, or undefined to let the SDK find it.
+ * `claudeExecutable` is the Claude CLI's path, or undefined to let the SDK find it. `query`
+ * defaults to the SDK's.
  */
-export const layer = (options: { claudeExecutable: string | undefined }) =>
+export const layer = (options: { claudeExecutable: string | undefined; query?: StartQuery }) =>
   Layer.succeed(
     ProviderRepository,
     ProviderRepository.of({
@@ -22,8 +61,246 @@ export const layer = (options: { claudeExecutable: string | undefined }) =>
         credentials.method === "api-key"
           ? checkApiKey(credentials.apiKey)
           : checkClaudeCodeLogin(options.claudeExecutable),
+      open: (spec) => openSession(options.query ?? query, options.claudeExecutable, spec),
     }),
   );
+
+const tools = ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"];
+
+// A background fiber drains the CLI into a queue, so the session's id resolves and the CLI keeps
+// running whether or not anyone is reading the events yet.
+const openSession = (
+  start: StartQuery,
+  claudeExecutable: string | undefined,
+  spec: SessionSpec,
+): Effect.Effect<ProviderSession, InfrastructureException, Scope.Scope> =>
+  Effect.gen(function* () {
+    const prompts = yield* Queue.unbounded<SDKUserMessage, Cause.Done>();
+    const events = yield* Queue.unbounded<ProviderEvent, InfrastructureException | Cause.Done>();
+    const nativeId = yield* Deferred.make<SessionNativeId, InfrastructureException>();
+    const cli = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () =>
+          start({
+            prompt: Stream.toAsyncIterable(Stream.fromQueue(prompts)),
+            options: sessionOptions(spec, claudeExecutable),
+          }),
+        catch: (cause) => new InfrastructureException({ cause }),
+      }),
+      (cli) => Effect.sync(() => cli.close()),
+    );
+    const normalize = normalizer();
+    yield* Stream.fromAsyncIterable(cli, (cause) => new InfrastructureException({ cause })).pipe(
+      Stream.runForEach((message) =>
+        Effect.forEach(
+          normalize(message),
+          (event) =>
+            event._tag === "SessionStarted"
+              ? Deferred.succeed(nativeId, event.nativeId).pipe(
+                  Effect.andThen(Queue.offer(events, event)),
+                )
+              : Queue.offer(events, event),
+          { discard: true },
+        ),
+      ),
+      Effect.matchEffect({
+        onFailure: (error) =>
+          Deferred.fail(nativeId, error).pipe(Effect.andThen(Queue.fail(events, error))),
+        onSuccess: () =>
+          Deferred.fail(
+            nativeId,
+            new InfrastructureException({
+              cause: new Error("The Claude session ended before it started."),
+            }),
+          ).pipe(Effect.andThen(Queue.end(events))),
+      }),
+      Effect.forkScoped,
+    );
+    return {
+      nativeId: Deferred.await(nativeId),
+      events: Stream.fromQueue(events),
+      send: (message) => Queue.offer(prompts, userMessage(message.text)).pipe(Effect.asVoid),
+    };
+  });
+
+function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined): Options {
+  return {
+    cwd: spec.cwd,
+    settingSources: [],
+    // Without it, the Claude Code login brings the learner's claude.ai connectors in as tools,
+    // which the path policy knows nothing about.
+    strictMcpConfig: true,
+    tools,
+    permissionMode: "bypassPermissions",
+    allowDangerouslySkipPermissions: true,
+    includePartialMessages: true,
+    env: credentialsEnv(spec.credentials),
+    systemPrompt: spec.systemPrompt,
+    hooks: { PreToolUse: [{ hooks: [keepInside(spec.cwd)], onFailure: "block" }] },
+    ...Option.match(spec.model, { onNone: () => ({}), onSome: (model) => ({ model }) }),
+    ...Option.match(spec.effort, { onNone: () => ({}), onSome: (effort) => ({ effort }) }),
+    ...Option.match(spec.resume, { onNone: () => ({}), onSome: (resume) => ({ resume }) }),
+    ...(claudeExecutable === undefined ? {} : { pathToClaudeCodeExecutable: claudeExecutable }),
+  };
+}
+
+// A Finder-launched app has no shell environment, so the credentials are passed explicitly. An
+// auth token would win over either credential, so it never passes through.
+function credentialsEnv(credentials: Credentials): Record<string, string | undefined> {
+  const env = withoutAnthropicCredentials(process.env);
+  return credentials.method === "api-key"
+    ? { ...env, ANTHROPIC_API_KEY: Redacted.value(credentials.apiKey) }
+    : env;
+}
+
+function userMessage(text: string): SDKUserMessage {
+  return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+}
+
+const ToolInput = Schema.Record(Schema.String, Schema.Unknown);
+
+// Maps the main agent's SDK messages to provider events, remembering each tool call until its
+// result arrives. Subagents' messages carry a parent_tool_use_id and are left out.
+function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
+  let sessionId: string | undefined;
+  const calls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  return (message) => {
+    switch (message.type) {
+      case "system": {
+        if (message.subtype !== "init" || message.session_id === sessionId) return [];
+        sessionId = message.session_id;
+        return [SessionStarted.make({ nativeId: SessionNativeId.make(message.session_id) })];
+      }
+      case "stream_event": {
+        const event = message.event;
+        if (message.parent_tool_use_id !== null || event.type !== "content_block_delta") return [];
+        if (event.delta.type !== "text_delta" || event.delta.text.length === 0) return [];
+        return [TextDelta.make({ text: event.delta.text })];
+      }
+      case "assistant": {
+        if (message.parent_tool_use_id !== null) return [];
+        return message.message.content.flatMap((block) => {
+          if (block.type !== "tool_use") return [];
+          const call = {
+            tool: block.name,
+            input: Option.getOrElse(Schema.decodeUnknownOption(ToolInput)(block.input), () => ({})),
+          };
+          calls.set(block.id, call);
+          return [ToolActivity.make({ toolUseId: block.id, ...call, status: "running" })];
+        });
+      }
+      case "user": {
+        const content = message.message.content;
+        if (message.parent_tool_use_id !== null || typeof content === "string") return [];
+        return content.flatMap((block) => {
+          const call = block.type === "tool_result" ? calls.get(block.tool_use_id) : undefined;
+          if (block.type !== "tool_result" || call === undefined) return [];
+          calls.delete(block.tool_use_id);
+          const status = block.is_error === true ? "failed" : "done";
+          return [ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status })];
+        });
+      }
+      case "result":
+        return [TurnEnded.make({ reason: turnEndReason(message) })];
+      default:
+        return [];
+    }
+  };
+}
+
+function turnEndReason(result: Extract<SDKMessage, { type: "result" }>): TurnEnded["reason"] {
+  if (result.subtype === "success" && !result.is_error) return "completed";
+  const reason = result.terminal_reason;
+  return reason === "aborted_streaming" || reason === "aborted_tools" ? "interrupted" : "failed";
+}
+
+const PathFields = Schema.Struct({
+  file_path: Schema.optional(Schema.String),
+  notebook_path: Schema.optional(Schema.String),
+  path: Schema.optional(Schema.String),
+  pattern: Schema.optional(Schema.String),
+});
+
+// The CLI reports and writes paths with symlinks resolved (/private/tmp for /tmp), so both the
+// folder and each target are resolved before the policy compares them. Anything the hook cannot
+// work out is denied, because a hook that throws lets the tool run.
+function keepInside(cwd: string): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const tool = input.tool_name;
+    const allowed = await targetsOf(tool, input.tool_input)
+      .then(async (targets) => {
+        const root = await realPathOf(resolve(cwd));
+        for (const target of targets) {
+          const path = await realPathOf(resolve(root, target));
+          if (decide({ root, tool, path }) === "deny") return false;
+        }
+        return true;
+      })
+      .catch(() => false);
+    if (allowed) return {};
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: readTools.has(tool)
+          ? "Dojo's tutor can only read inside its Dojo."
+          : "Dojo's tutor can only write inside its Dojo, and never under .dojo/.",
+      },
+    };
+  };
+}
+
+// Glob's pattern can carry its own folder (`../**/*.md`), so its fixed part counts as a target.
+async function targetsOf(tool: string, toolInput: unknown): Promise<ReadonlyArray<string>> {
+  const fields = Schema.decodeUnknownSync(PathFields)(toolInput);
+  const path = asTheCliReads(fields.path);
+  const pattern = tool === "Glob" ? asTheCliReads(fields.pattern) : undefined;
+  return [
+    asTheCliReads(fields.file_path),
+    asTheCliReads(fields.notebook_path),
+    path,
+    pattern === undefined ? undefined : underBase(path ?? ".", fixedPrefix(pattern)),
+  ].filter((target) => target !== undefined);
+}
+
+// The CLI trims each path and expands a leading `~` before the tool runs, so read literally
+// `~` and ` ..` would look like folders inside the Dojo. A pattern gets the same treatment,
+// which can only make the hook stricter.
+function asTheCliReads(field: string | undefined): string | undefined {
+  const trimmed = field?.trim();
+  if (trimmed === "~") return homedir();
+  if (trimmed?.startsWith("~/")) return join(homedir(), trimmed.slice(2));
+  return trimmed;
+}
+
+function underBase(base: string, prefix: string): string {
+  return isAbsolute(prefix) ? prefix : join(base, prefix);
+}
+
+function fixedPrefix(pattern: string): string {
+  const segments = pattern.split("/");
+  const firstWild = segments.findIndex((segment) => /[*?[\]{}]/.test(segment));
+  const fixed = firstWild === -1 ? segments.slice(0, -1) : segments.slice(0, firstWild);
+  return fixed.join("/") || (pattern.startsWith("/") ? "/" : ".");
+}
+
+// A file the agent is about to create does not exist yet, so the nearest folder that does is
+// resolved and the rest is kept as written.
+async function realPathOf(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if (parent === path || !isMissing(error)) throw error;
+    return join(await realPathOf(parent), basename(path));
+  }
+}
+
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
 
 // models.list() is free and answers 401 to a key Anthropic does not accept. The SDK does not
 // retry, so the check answers within the renderer's 10 s timeout.

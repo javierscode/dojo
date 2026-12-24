@@ -12,7 +12,7 @@ Tested through the `createDojo` and `listDojos` controllers with fakes (`in-memo
   - its `received` is `[{ text: "Today is 2026-12-20. This is the learner's first session, so there are no earlier lessons.\nThe learner wants to learn: Rust para firmware" }]`.
 - [ ] An empty topic creates nothing. Example: `{ topic: "   " }` gives `{ status: 400, body: { _tag: "InvalidRequest" } }`, and the Dojo and provider stores stay empty.
 - [ ] Dojos list newest first. Example: after creating "A", then "B" one second later, `listDojosController({})` gives `{ status: 200, body: [{ name: "B", … }, { name: "A", … }] }`.
-- [ ] The file-system adapter keeps `dojo.json` versioned. Example: saving a Dojo writes `<root>/<id>/.dojo/dojo.json` with `"version": 1`, and listing a folder whose `dojo.json` has `"version": 2` fails with `InfrastructureException`.
+- [ ] The file-system adapter keeps `dojo.json` versioned. Example: saving a Dojo writes `<root>/<id>/.dojo/dojo.json` with `"version": 1`, and listing skips, with a warning in the log, a folder whose `dojo.json` has `"version": 2` or is not JSON, and still lists the other Dojos.
 - [ ] The launcher creates the Dojo and opens it. Example: at `/` with no Dojos, typing "Rust" and pressing ↵:
   - navigates to `/dojos/<id>/`;
   - shows the interview in the centre with the composer placeholder "Answer your tutor…" and no chat column;

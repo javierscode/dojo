@@ -1,0 +1,69 @@
+import { Effect, Layer, ManagedRuntime, Option, Ref } from "effect";
+import { describe, expect, it } from "vitest";
+import * as SessionSupervisor from "../../application/supervisors/session/session.supervisor";
+import { Connection } from "../../domain/entities/connection.entity";
+import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
+import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "../repositories/transcript/in-memory-transcript.repository";
+import { registerDojoRoutes } from "./dojo.routes";
+
+describe("dojoRoutes", () => {
+  describe("given a valid request", () => {
+    it("should reach createDojoController on dojo.create", async () => {
+      // Given
+      const { registry, runtime } = registered();
+
+      // When
+      const response = await registry
+        .invoke("dojo.create", { topic: "Rust" })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({
+        status: 201,
+        body: { id: expect.any(String), name: "Rust", phase: "planning", turn: "tutor" },
+      });
+    });
+
+    it("should reach listDojosController on dojo.list", async () => {
+      // Given
+      const { registry, runtime } = registered();
+
+      // When
+      const response = await registry.invoke("dojo.list", {}).finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 200, body: [] });
+    });
+  });
+});
+
+function registered() {
+  const registry = createInMemoryIpcRegistry();
+  const runtime = ManagedRuntime.make(
+    SessionSupervisor.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          InMemoryDojoRepository.layer,
+          InMemoryProviderRepository.layer,
+          InMemoryConnectionRepository.layer,
+          InMemoryTranscriptRepository.layer,
+          InMemoryClientEventRepository.layer,
+        ),
+      ),
+    ),
+  );
+  runtime.runSync(
+    InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+      Ref.set(
+        store.connection,
+        new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
+      ),
+    ).pipe(Effect.asVoid),
+  );
+  registerDojoRoutes(registry, runtime);
+  return { registry, runtime };
+}

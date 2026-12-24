@@ -1,0 +1,147 @@
+import type * as Api from "@dojo/api-schema";
+import { DojoId, Seq } from "@dojo/api-schema";
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import { TestClock } from "effect/testing";
+import { SessionRepository } from "../../../domain/repositories/session.repository";
+import type { Invoke } from "../../ipc-transport";
+import { layer } from "./ipc-session.repository";
+import { type MainState, sessionRepositoryConformance } from "./session.repository.conformance";
+
+sessionRepositoryConformance((main: MainState) => layer(stubMain(main)));
+
+const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+describe("IpcSessionRepository", () => {
+  describe("given a message in several segments", () => {
+    it.effect("should send their text joined, as one message", () =>
+      Effect.gen(function* () {
+        // Given
+        const bodies: Array<unknown> = [];
+        const sessions = yield* SessionRepository.pipe(
+          Effect.provide(
+            layer(async (_channel, body) => {
+              bodies.push(body);
+              return {
+                status: 200,
+                body: { seq: Seq.make(6) } satisfies Api.SendMessageResponseDto,
+              };
+            }),
+          ),
+        );
+
+        // When
+        yield* sessions.send({
+          dojoId: RUST,
+          message: [
+            { _tag: "Text", text: "a\n" },
+            { _tag: "Text", text: "b" },
+          ],
+        });
+
+        // Then
+        expect(bodies).toEqual([{ dojoId: RUST, text: "a\nb" }]);
+      }),
+    );
+  });
+
+  describe("given main never answers a send", () => {
+    it.effect("should fail to send once, so a slow send never reaches the tutor twice", () =>
+      Effect.gen(function* () {
+        // Given
+        let attempts = 0;
+        const sessions = yield* SessionRepository.pipe(
+          Effect.provide(
+            layer(() => {
+              attempts += 1;
+              return new Promise(() => {});
+            }),
+          ),
+        );
+
+        // When
+        const fiber = yield* Effect.forkChild(
+          Effect.flip(sessions.send({ dojoId: RUST, message: [{ _tag: "Text", text: "x" }] })),
+        );
+        yield* TestClock.adjust("1 minute");
+        const error = yield* Fiber.join(fiber);
+
+        // Then
+        expect({ attempts, error: error._tag }).toEqual({
+          attempts: 1,
+          error: "InfrastructureException",
+        });
+      }),
+    );
+  });
+
+  describe("given main never answers a transcript read", () => {
+    it.effect("should fail to read after 3 attempts", () =>
+      Effect.gen(function* () {
+        // Given
+        let attempts = 0;
+        const sessions = yield* SessionRepository.pipe(
+          Effect.provide(
+            layer(() => {
+              attempts += 1;
+              return new Promise(() => {});
+            }),
+          ),
+        );
+
+        // When
+        const fiber = yield* Effect.forkChild(Effect.flip(sessions.transcript(RUST)));
+        yield* TestClock.adjust("1 minute");
+        const error = yield* Fiber.join(fiber);
+
+        // Then
+        expect({ attempts, error: error._tag }).toEqual({
+          attempts: 3,
+          error: "InfrastructureException",
+        });
+      }),
+    );
+  });
+});
+
+// Main's side of the channels, answering with the API's DTOs.
+function stubMain(main: MainState): Invoke {
+  const transcripts = new Map<string, Api.TranscriptDto>(
+    [...main.transcripts].map(([id, transcript]) => [
+      id,
+      { seq: transcript.seq, turn: transcript.turn, items: transcript.items },
+    ]),
+  );
+  return async (channel, body) => {
+    switch (channel) {
+      case "session.getTranscript": {
+        const { dojoId } = body as Api.GetTranscriptRequestDto;
+        const transcript = transcripts.get(dojoId);
+        return transcript === undefined
+          ? { status: 404, body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto }
+          : { status: 200, body: transcript };
+      }
+      case "session.send": {
+        const { dojoId, text } = body as Api.SendMessageRequestDto;
+        const transcript = transcripts.get(dojoId);
+        if (transcript === undefined)
+          return { status: 404, body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto };
+        if (transcript.turn === "tutor")
+          return {
+            status: 409,
+            body: { _tag: "TutorStillWorking" } satisfies Api.TutorStillWorkingErrorDto,
+          };
+        const seq = Seq.make(transcript.seq + 2);
+        transcripts.set(dojoId, {
+          seq,
+          turn: "tutor",
+          items: [...transcript.items, { kind: "message", role: "learner", text }],
+        });
+        return { status: 200, body: { seq } satisfies Api.SendMessageResponseDto };
+      }
+      default:
+        return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };
+    }
+  };
+}
