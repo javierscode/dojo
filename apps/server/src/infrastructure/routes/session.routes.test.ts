@@ -30,7 +30,14 @@ describe("sessionRoutes", () => {
       // Then
       expect(response).toEqual({
         status: 200,
-        body: { seq: 0, turn: "tutor", items: [], queued: [], tutorWriting: false },
+        body: {
+          seq: 0,
+          turn: "tutor",
+          items: [],
+          queued: [],
+          tutorWriting: false,
+          previous: null,
+        },
       });
     });
 

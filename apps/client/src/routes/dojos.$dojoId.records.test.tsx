@@ -43,6 +43,14 @@ const RECORDS: ReadonlyArray<LearningRecord> = [
   record(1, "understood", 1, "Qué es un owner"),
 ];
 
+// Lesson 1 added 7 and 8.
+const BY_LESSON: ReadonlyArray<LearningRecord> = [
+  record(8, "understood", 1, "Distingue mover de prestar"),
+  record(7, "corrected", 1, "Asignar un String no lo copia"),
+  record(6, "understood", 2, "Pila y heap"),
+  record(3, "prior", null, "Domina punteros y malloc en C"),
+];
+
 describe("RecordsPage", () => {
   describe("given eight learning records", () => {
     it("should offer a chip per kind, with its count, and All pressed", async () => {
@@ -133,6 +141,38 @@ describe("RecordsPage", () => {
 
       // Then
       expect(screen.getByRole("main").textContent?.endsWith(NOTE)).toEqual(true);
+    });
+  });
+
+  describe("given records from lessons 1 and 2, opened for lesson 1", () => {
+    it("should show only lesson 1's records, with a chip naming the lesson", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/records/?lesson=1`, { records: BY_LESSON });
+
+      // Then
+      const chip = await screen.findByRole("button", { name: "Lesson 1" });
+      expect({ chip: chip.textContent, cards: cardTitles() }).toEqual({
+        chip: "Lesson 1",
+        cards: ["Distingue mover de prestar", "Asignar un String no lo copia"],
+      });
+    });
+
+    it("should show every record once the learner clears the lesson's chip", async () => {
+      // Given
+      const { user, search } = renderAt(`/dojos/${RUST}/records/?lesson=1`, {
+        records: BY_LESSON,
+      });
+      const chip = await screen.findByRole("button", { name: "Lesson 1" });
+
+      // When
+      await user.click(chip);
+
+      // Then
+      await waitFor(() => expect(cardTitles()).toHaveLength(4));
+      expect({
+        chip: screen.queryByRole("button", { name: "Lesson 1" }),
+        search: search(),
+      }).toEqual({ chip: null, search: {} });
     });
   });
 
@@ -305,5 +345,9 @@ function renderAt(path: string, main: { records: ReadonlyArray<LearningRecord> }
   });
   const user = userEvent.setup();
   render(<RouterProvider router={router} />);
-  return { user, path: () => router.state.location.pathname };
+  return {
+    user,
+    path: () => router.state.location.pathname,
+    search: () => router.state.location.search,
+  };
 }

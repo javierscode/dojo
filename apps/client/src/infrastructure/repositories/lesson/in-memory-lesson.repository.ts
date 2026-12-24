@@ -167,6 +167,15 @@ export const layer = Layer.effect(
           const last = (yield* Ref.get(store.published)).get(dojoId)?.at(-1);
           if (last?.feedback == null) return yield* refused("No lesson reviewed");
           const number = LessonNumber.make(last.number + 1);
+          // The new lesson's session goes live, which closes the reviewed one.
+          yield* Ref.update(store.published, (published) =>
+            new Map(published).set(
+              dojoId,
+              (published.get(dojoId) ?? []).map((lesson) =>
+                lesson === last ? { ...lesson, closed: true } : lesson,
+              ),
+            ),
+          );
           yield* Ref.update(store.lessons, (lessons) =>
             new Map(lessons).set(dojoId, [
               ...(lessons.get(dojoId) ?? []),

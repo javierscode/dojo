@@ -1,4 +1,4 @@
-import { type DojoDto, DojoId, LessonNumber, ModelId } from "@dojo/api-schema";
+import { type DojoDto, DojoId, LessonNumber, ModelId, type SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Context, DateTime, Effect, Layer, Option, Ref, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
@@ -12,7 +12,6 @@ import {
   type ProviderEvent,
   ProviderRepository,
 } from "../../../domain/repositories/provider.repository";
-import type { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";

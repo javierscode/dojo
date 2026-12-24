@@ -1,4 +1,6 @@
+import type { DojoId, SessionId } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
 import { useUnsentMessages } from "../../../application/contexts/dojo/unsent-messages.context";
@@ -15,11 +17,21 @@ import { useConnection } from "../../../application/queries/connection/use-conne
 import { useModels } from "../../../application/queries/connection/use-models.query";
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
+import type { PreviousSession } from "../../../domain/entities/transcript.entity";
 import { open } from "../../../domain/states/settings-panel.state";
 import { DojoStatus } from "../dojo/DojoStatus";
 import { ChatThread } from "./ChatThread";
+import { ClosedConversationBar } from "./ClosedConversationBar";
 import { Composer } from "./Composer";
 import { ModelChip } from "./ModelChip";
+
+/** A finished lesson's session, shown read-only while a later lesson's is live. */
+export type ClosedSession = {
+  sessionId: SessionId;
+  /** The lesson whose session is live. */
+  liveNumber: number;
+  onBack: () => void;
+};
 
 export type TutorChatProps = {
   dojo: Dojo;
@@ -27,11 +39,16 @@ export type TutorChatProps = {
   placement: "centre" | "column";
   /** Slides the interview out of the centre as the mission moves it aside. */
   leaving?: boolean;
+  /** Shows that session instead of the live one, with the closed bar in place of the composer. */
+  closed?: ClosedSession | null;
 };
 
 /** The conversation with the tutor, with its composer. */
-export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) {
-  const { data: transcript } = useTranscript(dojo.id);
+export function TutorChat({ dojo, placement, leaving = false, closed = null }: TutorChatProps) {
+  const { data: live } = useTranscript(dojo.id);
+  const { data: earlier } = useTranscript(dojo.id, closed?.sessionId);
+  const transcript = closed === null ? live : earlier;
+  const previousMessages = useMessageCount(dojo.id, live?.previous ?? null);
   const sendMessage = useSendMessage();
   const { data: models = [] } = useModels();
   const setModelAndEffort = useSetModelAndEffort();
@@ -39,16 +56,17 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
   const stopTurn = useStopTurn();
   const retryTurn = useRetryTurn();
   // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
-  const turn = transcript?.turn ?? dojo.turn;
+  const turn = live?.turn ?? dojo.turn;
   const inUse = useConnection().data?.inUse ?? null;
   const reconnect = useReconnect();
-  const authFailureAt = transcript?.authFailureAt ?? null;
+  const authFailureAt = live?.authFailureAt ?? null;
   const blocked = authFailureAt !== null && authFailureAt !== reconnect.reconnectedAt;
   const centre = placement === "centre";
   // The thread slides into the column as the mission moves the interview aside.
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
   const unsent = useUnsentMessages((unsent) => unsent);
-  const thread = usePinnedToBottom(transcript);
+  const thread = usePinnedToBottom(transcript, closed?.sessionId ?? "live");
+  const navigate = useNavigate();
   return (
     <div
       data-leaving={leaving ? "" : undefined}
@@ -74,7 +92,9 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
               "animate-in fill-mode-backwards delay-80 duration-280 ease-out fade-in slide-in-from-left-6",
           )}
         >
-          {transcript === undefined ? null : (
+          {transcript === undefined ? null : closed !== null ? (
+            <ChatThread transcript={transcript} />
+          ) : (
             <ChatThread
               transcript={transcript}
               onDeleteQueued={(id) => deleteQueued.mutate({ dojoId: dojo.id, id })}
@@ -82,39 +102,61 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
               inUse={inUse}
               reconnectedAt={reconnect.reconnectedAt}
               onReconnect={() => reconnect.start(authFailureAt)}
+              previousMessages={previousMessages}
+              onOpenPrevious={(lesson) =>
+                void navigate({
+                  to: "/dojos/$dojoId/lessons/$number/",
+                  params: { dojoId: dojo.id, number: String(lesson) },
+                })
+              }
             />
           )}
         </div>
       </div>
       <div className={cn(centre ? "mx-auto w-full max-w-[68ch] px-6 pb-5" : "p-3 pt-1")}>
-        <Composer
-          // Each Dojo opens its own unsent text.
-          key={dojo.id}
-          label="Message your tutor"
-          placeholder={blocked ? "Reconnect to keep talking" : "Answer your tutor…"}
-          canSend={!sendMessage.isPending}
-          working={turn === "tutor"}
-          disabled={blocked}
-          initialText={unsent.get(dojo.id) ?? ""}
-          onTextChange={(text) => unsent.set(dojo.id, text)}
-          onSend={(message) => {
-            thread.pin();
-            sendMessage.mutate({ dojoId: dojo.id, message });
-          }}
-          onStop={() => stopTurn.mutate(dojo.id)}
-          chip={
-            <ModelChip
-              models={models}
-              model={dojo.model}
-              effort={dojo.effort}
-              working={turn === "tutor"}
-              onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
-            />
-          }
-        />
+        {closed !== null ? (
+          <ClosedConversationBar
+            liveNumber={closed.liveNumber}
+            turn={turn}
+            onBack={closed.onBack}
+          />
+        ) : (
+          <Composer
+            // Each Dojo opens its own unsent text.
+            key={dojo.id}
+            label="Message your tutor"
+            placeholder={blocked ? "Reconnect to keep talking" : "Answer your tutor…"}
+            canSend={!sendMessage.isPending}
+            working={turn === "tutor"}
+            disabled={blocked}
+            initialText={unsent.get(dojo.id) ?? ""}
+            onTextChange={(text) => unsent.set(dojo.id, text)}
+            onSend={(message) => {
+              thread.pin();
+              sendMessage.mutate({ dojoId: dojo.id, message });
+            }}
+            onStop={() => stopTurn.mutate(dojo.id)}
+            chip={
+              <ModelChip
+                models={models}
+                model={dojo.model}
+                effort={dojo.effort}
+                working={turn === "tutor"}
+                onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
+              />
+            }
+          />
+        )}
       </div>
     </div>
   );
+}
+
+// Counted from the transcript the lesson's closed view opens, so opening it reads nothing again.
+function useMessageCount(dojoId: DojoId, previous: PreviousSession | null): number | null {
+  const { data } = useTranscript(dojoId, previous?.sessionId);
+  if (previous === null || data === undefined) return null;
+  return data.items.filter((item) => item.kind === "message").length;
 }
 
 // Only a passing check takes the panel out of reconnect, so once it closes, the failure the
@@ -139,15 +181,21 @@ function useReconnect() {
 const FOLLOWING_WITHIN_PX = 48;
 
 // Keeps the thread at its newest item while the learner follows it, and leaves them where they
-// are once they scroll up. Jumps rather than scrolls smoothly, so reduced motion needs no case.
-function usePinnedToBottom(content: unknown) {
+// are once they scroll up; another session opens at its end. Jumps rather than scrolls smoothly,
+// so reduced motion needs no case.
+function usePinnedToBottom(content: unknown, session: string) {
   const ref = useRef<HTMLDivElement>(null);
   // Only the learner's scrolling unpins: content growing below them does not fire a scroll.
   const pinned = useRef(true);
+  const shown = useRef(session);
 
   useLayoutEffect(() => {
+    if (shown.current !== session) {
+      shown.current = session;
+      pinned.current = true;
+    }
     if (pinned.current && ref.current !== null) toBottom(ref.current);
-  }, [content]);
+  }, [content, session]);
 
   useEffect(() => {
     const scroll = ref.current;

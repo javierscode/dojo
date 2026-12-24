@@ -1,22 +1,26 @@
-import type { DojoId } from "@dojo/api-schema";
+import type { DojoId, SessionId } from "@dojo/api-schema";
 import { useQuery } from "@tanstack/react-query";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { SessionRepository } from "../../../domain/repositories/session.repository";
 import { useRuntime } from "../../contexts/app/runtime.context";
 
-/** The Dojo's conversation, which `useDojoEvents` keeps current between fetches. */
-export function useTranscript(dojoId: DojoId) {
+/**
+ * The Dojo's live conversation, which `useDojoEvents` keeps current between fetches, or with
+ * `sessionId`, an earlier session's, which never changes once closed.
+ */
+export function useTranscript(dojoId: DojoId, sessionId?: SessionId) {
   const runtime = useRuntime();
   return useQuery({
-    queryKey: ["transcript", dojoId],
+    queryKey: ["transcript", dojoId, sessionId ?? "live"],
     queryFn: ({ signal }) =>
       runtime.runPromise(
-        SessionRepository.use((sessions) => sessions.transcript(dojoId)),
+        SessionRepository.use((sessions) => sessions.transcript(dojoId, sessionId)),
         { signal },
       ),
     // A refetch read before the last pushed events must not undo them.
     structuralSharing: (current, fetched) =>
       newest(current as Transcript | undefined, fetched as Transcript),
+    staleTime: sessionId === undefined ? 0 : Infinity,
     retry: false,
   });
 }

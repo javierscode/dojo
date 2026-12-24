@@ -1,13 +1,22 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type DojoDto, DojoId, type SendMessageQueuedResponseDto, Seq } from "@dojo/api-schema";
+import {
+  type DojoDto,
+  DojoId,
+  LessonNumber,
+  type SendMessageQueuedResponseDto,
+  Seq,
+  SessionId,
+} from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
+import * as DojoMother from "../../../domain/entities/dojo.mother";
+import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
@@ -120,6 +129,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -151,6 +161,7 @@ describe("getTranscriptController", () => {
             ],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -184,6 +195,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -213,6 +225,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola" }],
             queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
             tutorWriting: true,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -247,6 +260,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
             queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -280,6 +294,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -317,6 +332,7 @@ describe("getTranscriptController", () => {
               ],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
           closed: [true],
@@ -353,6 +369,7 @@ describe("getTranscriptController", () => {
             ],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }),
@@ -390,6 +407,7 @@ describe("getTranscriptController", () => {
               ],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
           closed: [true],
@@ -472,6 +490,7 @@ describe("getTranscriptController", () => {
               ],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
         });
@@ -515,6 +534,7 @@ describe("getTranscriptController", () => {
             items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
             queued: [],
             tutorWriting: false,
+            previous: null,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -554,9 +574,140 @@ describe("getTranscriptController", () => {
               items: [{ kind: "message", role: "tutor", text: "Listo." }],
               queued: [],
               tutorWriting: false,
+              previous: null,
             },
           },
         });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1's session and a later live one", () => {
+    it.effect("should read lesson 1's session on the learner's turn, with a row for each day", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedSessions();
+
+        // When
+        const response = yield* getTranscriptController({ dojoId: RUST, sessionId: S1 });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 6,
+            turn: "learner",
+            items: [
+              { kind: "date", at: "2026-12-20T12:00:00.000Z" },
+              { kind: "message", role: "tutor", text: "Te propongo moves." },
+              { kind: "message", role: "learner", text: "Vale." },
+              { kind: "date", at: "2026-12-21T12:00:00.000Z" },
+              { kind: "event", text: "Lesson 1 finished" },
+              { kind: "message", role: "tutor", text: "Hoy has entendido los moves." },
+            ],
+            queued: [],
+            tutorWriting: false,
+            previous: null,
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect(
+      "should read the live session without a session id, naming lesson 1's before it",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          yield* seedSessions();
+
+          // When
+          const response = yield* getTranscriptController({ dojoId: RUST });
+
+          // Then
+          expect(response).toEqual({
+            status: 200,
+            body: {
+              seq: 7,
+              turn: "learner",
+              items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
+              queued: [],
+              tutorWriting: true,
+              previous: { sessionId: S1, lesson: 1 },
+            },
+          });
+        }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given sessions for lessons 1 and 2, and the live one of lesson 3", () => {
+    it.effect("should name only lesson 2's session before it", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedThreeLessons();
+
+        // When
+        const response = yield* getTranscriptController({ dojoId: RUST });
+
+        // Then
+        expect((response.body as { previous: unknown }).previous).toEqual({
+          sessionId: S2,
+          lesson: 2,
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the Dojo's first session, which published lesson 1", () => {
+    it.effect("should name no session before it", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedFirstSession();
+
+        // When
+        const response = yield* getTranscriptController({ dojoId: RUST });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 1,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Te propongo moves." }],
+            queued: [],
+            tutorWriting: true,
+            previous: null,
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a session of another Dojo", () => {
+    it.effect("should fail to read it as not found", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedSessions();
+
+        // When
+        const response = yield* getTranscriptController({ dojoId: RUST, sessionId: ELSEWHERE });
+
+        // Then
+        expect(response).toEqual({ status: 404, body: { _tag: "SessionNotFound" } });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a session id that is not one", () => {
+    it.effect("should fail as an invalid request", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedSessions();
+
+        // When
+        const response = yield* getTranscriptController({ dojoId: RUST, sessionId: "../s1" });
+
+        // Then
+        expect(response).toEqual({ status: 400, body: { _tag: "InvalidRequest" } });
       }).pipe(Effect.provide(fakes())),
     );
   });
@@ -591,6 +742,122 @@ describe("getTranscriptController", () => {
     );
   });
 });
+
+const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+const S1 = SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f");
+const S2 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
+const ELSEWHERE = SessionId.make("7d0b9e3a-4f5c-4d8e-9a0b-3c4d5e6f7a8b");
+
+// Lesson 1's session over two days, then lesson 2's, live; another Dojo's session in between.
+const seedSessions = Effect.fn(function* () {
+  yield* InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+    Ref.set(store.dojos, [
+      DojoMother.create({
+        id: RUST,
+        liveSession: Option.some(new LiveSession({ id: S2, nativeId: Option.none() })),
+      }),
+    ]),
+  );
+  yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
+    Ref.set(
+      store.progress,
+      new Map([[RUST, [LessonProgressMother.create({ sessionId: S1, finished: true })]]]),
+    ),
+  );
+  const other = DojoId.make("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+  yield* InMemoryTranscriptRepository.InMemoryTranscriptStore.use((store) =>
+    Ref.set(store.lines, [
+      stored(RUST, S1, 1, "2026-12-20T12:00:00Z", {
+        _tag: "TutorTextDelta",
+        text: "Te propongo moves.",
+      }),
+      stored(RUST, S1, 2, "2026-12-20T12:01:00Z", { _tag: "TurnChanged", turn: "learner" }),
+      stored(RUST, S1, 3, "2026-12-20T12:05:00Z", { _tag: "LearnerMessage", text: "Vale." }),
+      stored(RUST, S1, 4, "2026-12-21T12:00:00Z", {
+        _tag: "LessonFinished",
+        number: LessonNumber.make(1),
+        text: "{}",
+      }),
+      stored(other, ELSEWHERE, 1, "2026-12-21T12:00:00Z", {
+        _tag: "TutorTextDelta",
+        text: "Hola.",
+      }),
+      stored(RUST, S1, 5, "2026-12-21T12:02:00Z", {
+        _tag: "TutorTextDelta",
+        text: "Hoy has entendido los moves.",
+      }),
+      stored(RUST, S1, 6, "2026-12-21T12:03:00Z", { _tag: "TurnChanged", turn: "learner" }),
+      stored(RUST, S2, 7, "2026-12-21T12:10:00Z", {
+        _tag: "TutorTextDelta",
+        text: "Te propongo borrowing.",
+      }),
+    ]),
+  );
+});
+
+const S3 = SessionId.make("8e1c0f4b-5a6d-4e9f-8b1c-4d5e6f7a8b9c");
+
+const seedThreeLessons = Effect.fn(function* () {
+  yield* seedDojo(S3, [
+    LessonProgressMother.create({ number: LessonNumber.make(1), sessionId: S1, finished: true }),
+    LessonProgressMother.create({ number: LessonNumber.make(2), sessionId: S2, finished: true }),
+    LessonProgressMother.create({ number: LessonNumber.make(3), sessionId: S3 }),
+  ]);
+  const at = "2026-12-20T12:00:00Z";
+  yield* seedLines([
+    stored(RUST, S1, 1, at, { _tag: "TutorTextDelta", text: "Te propongo moves." }),
+    stored(RUST, S2, 2, at, { _tag: "TutorTextDelta", text: "Te propongo borrowing." }),
+    stored(RUST, S2, 3, at, { _tag: "LearnerMessage", text: "Vale." }),
+    stored(RUST, S3, 4, at, { _tag: "TutorTextDelta", text: "Te propongo lifetimes." }),
+  ]);
+});
+
+const seedFirstSession = Effect.fn(function* () {
+  yield* seedDojo(S1, [LessonProgressMother.create({ sessionId: S1 })]);
+  yield* seedLines([
+    stored(RUST, S1, 1, "2026-12-20T12:00:00Z", {
+      _tag: "TutorTextDelta",
+      text: "Te propongo moves.",
+    }),
+  ]);
+});
+
+const seedDojo = Effect.fn(function* (
+  live: SessionId,
+  lessons: ReadonlyArray<ReturnType<typeof LessonProgressMother.create>>,
+) {
+  yield* InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+    Ref.set(store.dojos, [
+      DojoMother.create({
+        id: RUST,
+        liveSession: Option.some(new LiveSession({ id: live, nativeId: Option.none() })),
+      }),
+    ]),
+  );
+  yield* InMemoryLessonProgressRepository.InMemoryLessonProgressStore.use((store) =>
+    Ref.set(store.progress, new Map([[RUST, lessons]])),
+  );
+});
+
+const seedLines = Effect.fn(function* (lines: ReadonlyArray<ReturnType<typeof stored>>) {
+  yield* InMemoryTranscriptRepository.InMemoryTranscriptStore.use((store) =>
+    Ref.set(store.lines, lines),
+  );
+});
+
+function stored(
+  dojoId: DojoId,
+  sessionId: SessionId,
+  seq: number,
+  at: string,
+  event: TranscriptEntry["event"],
+) {
+  return {
+    dojoId,
+    sessionId,
+    entry: new TranscriptEntry({ seq: Seq.make(seq), at: DateTime.makeUnsafe(at), event }),
+  };
+}
 
 function fakes() {
   return SessionSupervisor.layer.pipe(

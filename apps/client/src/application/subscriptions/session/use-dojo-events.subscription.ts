@@ -17,7 +17,7 @@ export function useDojoEvents(dojoId: DojoId | null) {
   // A layout effect runs before any query below starts fetching in its own effects.
   useLayoutEffect(() => {
     if (dojoId === null) return;
-    const key = ["transcript", dojoId];
+    const key = ["transcript", dojoId, "live"];
     let pending: Array<TranscriptEvent> = [];
     let frame: number | null = null;
 
@@ -113,8 +113,12 @@ function keysOf(dojoId: DojoId, file: Api.DojoFile): ReadonlyArray<ReadonlyArray
       return [["mission", dojoId], ["dojos"]];
     case "resources":
       return [["resources", dojoId]];
+    // A finished lesson counts the records that name it.
     case "learning-records":
-      return [["learning-records", dojoId]];
+      return [
+        ["learning-records", dojoId],
+        ["lesson", dojoId],
+      ];
     case "references":
       return [["references", dojoId]];
   }

@@ -15,8 +15,9 @@ Tested through the `getTranscript` and `getLesson` controllers with fakes, and p
 - [ ] An earlier session's transcript reads back. Example: with lesson 1's session `s1` and the live session `s2`, `getTranscriptController({ dojoId, sessionId: "s1" })` gives `{ status: 200, body: { seq, turn: "learner", items: [...] } }` with `s1`'s items. A `sessionId` of another Dojo gives `{ status: 404, body: { _tag: "SessionNotFound" } }`.
 - [ ] The lesson DTO carries what the closing section needs. Example: `getLessonController({ dojoId, number: 1 })` for a finished lesson gives:
   - `finishedAt: "2026-12-20T10:00:00.000Z"` and `sessionId: "s1"`;
-  - `summary: "Hoy has entendido los moves…"`, the last tutor message after `give_feedback`;
+  - `summary: "Hoy has entendido los moves…"`, all the tutor says in its first turn after `give_feedback`, one message per paragraph;
   - `addedRecords: [7, 8]`, the records whose `lesson` is 1.
+- [ ] The summary stops at the end of that turn. Example: "Resumen.", a saved record, "Todo guardado.", then the learner's "¡Gracias!" and the tutor's "De nada." give `summary: "Resumen.\n\nTodo guardado."`.
 - [ ] No summary, no summary block. Example: a session with no tutor message after `give_feedback` gives `summary: null`, and the page has no "Your tutor's summary".
 - [ ] The finished lesson reads as finished. Example: `/dojos/$dojoId/lessons/1` shows:
   - the "Finished" label;

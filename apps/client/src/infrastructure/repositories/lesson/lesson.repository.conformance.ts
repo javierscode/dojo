@@ -1,4 +1,4 @@
-import { DojoId, LessonNumber, WebUrl } from "@dojo/api-schema";
+import { DojoId, LessonNumber, SessionId, WebUrl } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -75,6 +75,11 @@ const OWNERSHIP: Lesson = {
     { _tag: "Custom", id: "order", answer: true },
   ],
   feedback: null,
+  finishedAt: null,
+  sessionId: SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f"),
+  closed: false,
+  summary: null,
+  addedRecords: [],
 };
 
 const REVIEWED: Lesson = {
@@ -365,7 +370,7 @@ export const lessonRepositoryConformance = (
     });
 
     describe("given lesson 1 with the tutor's feedback", () => {
-      it.effect("should start lesson 2 and list it as being agreed", () =>
+      it.effect("should start lesson 2, list it as being agreed and close lesson 1", () =>
         Effect.gen(function* () {
           // Given
           const lessons = yield* LessonRepository;
@@ -374,9 +379,14 @@ export const lessonRepositoryConformance = (
           const number = yield* lessons.startNext({ dojoId: RUST });
 
           // Then
-          expect({ number, listed: yield* lessons.list(RUST) }).toEqual({
+          expect({
+            number,
+            listed: yield* lessons.list(RUST),
+            closed: (yield* lessons.get(RUST, LessonNumber.make(1))).closed,
+          }).toEqual({
             number: 2,
             listed: [PUBLISHED, { number: 2, status: "agreeing" }],
+            closed: true,
           });
         }).pipe(
           Effect.provide(

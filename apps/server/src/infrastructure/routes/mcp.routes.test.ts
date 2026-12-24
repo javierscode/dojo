@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { DojoId, DojoTopic, LessonNumber } from "@dojo/api-schema";
+import { DojoId, DojoTopic, LessonNumber, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit, Layer, Option, Ref, Scope, SubscriptionRef } from "effect";
 import { type Dojo, LiveSession } from "../../domain/entities/dojo.entity";
@@ -14,7 +14,6 @@ import type { LessonProgress } from "../../domain/entities/lesson-progress.entit
 import { DojoRepository } from "../../domain/repositories/dojo.repository";
 import { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
 import { McpServerRepository } from "../../domain/repositories/mcp-server.repository";
-import { SessionId } from "../../domain/value-objects/session-id.vo";
 import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryReferenceRepository from "../repositories/files/in-memory-reference.repository";

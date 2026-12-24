@@ -1,12 +1,11 @@
 import { appendFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DojoId, QueuedMessageId, Seq } from "@dojo/api-schema";
+import { DojoId, QueuedMessageId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import * as TranscriptEntryMother from "../../../domain/entities/transcript-entry.mother";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as FsDojoRepository from "../dojo/fs-dojo.repository";
 import { layer } from "./fs-transcript.repository";

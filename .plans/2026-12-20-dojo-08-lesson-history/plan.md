@@ -23,7 +23,7 @@ This is the eighth of eleven stacked plans. Its branch starts from plan 07's (`l
 ## Constraints
 
 - `session.getTranscript` gains an optional `sessionId`. Without it, it reads the live session, as before. With it, it reads that session, which must belong to the Dojo.
-- The tutor's summary is the last tutor message the session holds after its `give_feedback` call. A session with no tutor message after it has no summary, and the "Your tutor's summary" block is left out.
+- The tutor's summary is all the tutor says in the first turn it speaks in after its `give_feedback` call, one message per paragraph, sign-off included. That turn ends when the turn passes to the learner or a learner's message reaches the tutor, so a reply to the learner's "Thanks!" is never the summary. A session with no tutor message after `give_feedback` has no summary, and the "Your tutor's summary" block is left out.
 - The learning records a lesson added are the records whose `lesson` is that lesson's number.
 - Dates show as "<day> <Month>" in English ("20 December"), in the Mac's local time zone.
 - Strings come from `docs/prototypes/past-lessons.html` and `docs/prototypes/lesson-cycle.html`.

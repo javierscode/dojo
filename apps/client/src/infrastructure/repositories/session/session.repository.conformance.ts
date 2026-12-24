@@ -1,4 +1,4 @@
-import { DojoId, QueuedMessageId, Seq } from "@dojo/api-schema";
+import { DojoId, LessonNumber, QueuedMessageId, Seq, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -6,8 +6,11 @@ import type * as Layer from "effect/Layer";
 import { Transcript } from "../../../domain/entities/transcript.entity";
 import { SessionRepository } from "../../../domain/repositories/session.repository";
 
-/** What main holds: each Dojo's transcript. */
-export type MainState = { transcripts: ReadonlyMap<DojoId, Transcript> };
+/** What main holds: each Dojo's live transcript, and its earlier sessions' by id. */
+export type MainState = {
+  transcripts: ReadonlyMap<DojoId, Transcript>;
+  sessions?: ReadonlyMap<DojoId, ReadonlyMap<SessionId, Transcript>>;
+};
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
@@ -16,6 +19,26 @@ const ASKED = new Transcript({
   turn: "learner",
   items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
   queued: [],
+});
+
+const S1 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
+
+const LESSON_1 = new Transcript({
+  seq: Seq.make(3),
+  turn: "learner",
+  items: [
+    { kind: "date", at: "2026-12-20T09:30:00.000Z" },
+    { kind: "message", role: "tutor", text: "Te propongo moves." },
+  ],
+  queued: [],
+});
+
+const AFTER_LESSON_1 = new Transcript({
+  seq: Seq.make(12),
+  turn: "learner",
+  items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
+  queued: [],
+  previous: { sessionId: S1, lesson: LessonNumber.make(1) },
 });
 
 const WORKING = new Transcript({
@@ -59,6 +82,56 @@ export const sessionRepositoryConformance = (
 
           // Then
           expect(transcript).toEqual(ASKED);
+        }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
+      );
+    });
+
+    describe("given a Dojo whose live session follows lesson 1's", () => {
+      it.effect("should read it with lesson 1's session before it", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          const transcript = yield* sessions.transcript(RUST);
+
+          // Then
+          expect(transcript.previous).toEqual({ sessionId: S1, lesson: 1 });
+        }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, AFTER_LESSON_1]]) }))),
+      );
+    });
+
+    describe("given a Dojo with an earlier session", () => {
+      it.effect("should read that session's transcript by its id", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          const transcript = yield* sessions.transcript(RUST, S1);
+
+          // Then
+          expect(transcript).toEqual(LESSON_1);
+        }).pipe(
+          Effect.provide(
+            given({
+              transcripts: new Map([[RUST, ASKED]]),
+              sessions: new Map([[RUST, new Map([[S1, LESSON_1]])]]),
+            }),
+          ),
+        ),
+      );
+
+      it.effect("should fail to read a session it doesn't hold", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          const error = yield* Effect.flip(sessions.transcript(RUST, S1));
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
       );
     });

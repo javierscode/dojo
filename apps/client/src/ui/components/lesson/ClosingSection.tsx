@@ -1,8 +1,13 @@
+import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Button } from "@dojo/ui/components/button";
 import { Kbd } from "@dojo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { cn } from "@dojo/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
+import { NotebookPenIcon } from "lucide-react";
 import { TurnMarker } from "../dojo/TurnMarker";
+import { formatDay } from "../shared/format-day";
+import { Markdown } from "../shared/Markdown";
 import { VerdictChips, type VerdictChipsProps } from "./VerdictChips";
 
 export type ClosingSectionProps =
@@ -23,6 +28,16 @@ export type ClosingSectionProps =
       tutorWorking: boolean;
       /** None while the next lesson is starting. */
       onNext?: (() => void) | undefined;
+    } & VerdictChipsProps)
+  | ({
+      stage: "finished";
+      dojoId: DojoId;
+      number: LessonNumber;
+      /** ISO instant. */
+      finishedAt: string | null;
+      summary: string | null;
+      /** How many learning records the lesson added. */
+      addedRecords: number;
     } & VerdictChipsProps);
 
 const CARD =
@@ -30,9 +45,45 @@ const CARD =
 
 /**
  * Where a lesson ends: how much is answered and "I'm done", then how the review goes, then the
- * verdicts and "Next lesson".
+ * verdicts and "Next lesson". Once a later lesson has started, what the lesson left behind.
  */
 export function ClosingSection(props: ClosingSectionProps) {
+  if (props.stage === "finished")
+    return (
+      <section data-slot="closing-section" className={CARD}>
+        <h2 className="text-base font-semibold">
+          {props.finishedAt === null ? "Finished" : `Finished on ${formatDay(props.finishedAt)}`}
+        </h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Answers are frozen. Later warm-ups bring back what you missed.
+        </p>
+        <div className="mt-4">
+          <VerdictChips verdicts={props.verdicts} onSelect={props.onSelect} />
+        </div>
+        {props.summary === null ? null : (
+          <div className="mt-5 border-t pt-4">
+            <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
+              Your tutor's summary
+            </h3>
+            <Markdown className="font-serif text-base leading-relaxed">{props.summary}</Markdown>
+          </div>
+        )}
+        {props.addedRecords === 0 ? null : (
+          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+            <NotebookPenIcon aria-hidden="true" className="size-4" />
+            Added {props.addedRecords} learning {props.addedRecords === 1 ? "record" : "records"}
+            <Link
+              to="/dojos/$dojoId/records/"
+              params={{ dojoId: props.dojoId }}
+              search={{ lesson: props.number }}
+              className="ml-1 font-medium text-primary hover:underline"
+            >
+              See them
+            </Link>
+          </p>
+        )}
+      </section>
+    );
   if (props.stage === "ready")
     return (
       <section data-slot="closing-section" className={CARD}>

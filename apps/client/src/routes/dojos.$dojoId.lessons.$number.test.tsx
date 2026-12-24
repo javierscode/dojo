@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, LessonNumber, Seq, WebUrl } from "@dojo/api-schema";
+import { DojoId, LessonNumber, Seq, SessionId, WebUrl } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -20,6 +20,7 @@ import type {
 } from "../domain/entities/lesson.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
+import { SessionRepository } from "../domain/repositories/session.repository";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
@@ -32,6 +33,7 @@ import { routeTree } from "../routeTree.gen";
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -102,6 +104,11 @@ const LESSON: Lesson = {
     { _tag: "Custom", id: "stack", answer: false },
   ],
   feedback: null,
+  finishedAt: null,
+  sessionId: SessionId.make("5b8f7c1e-2d3a-4b6c-9e8f-1a2b3c4d5e6f"),
+  closed: false,
+  summary: null,
+  addedRecords: [],
 };
 
 const WRITING = "Your tutor is writing. You can answer once it is published.";
@@ -218,6 +225,82 @@ const REVIEWED: Lesson = {
 };
 
 const NOT_ANSWERED = "Not answered. Your tutor takes it up in a later lesson.";
+
+const S1 = SessionId.make("6c9a8d2f-3e4b-4c7d-8f9a-2b3c4d5e6f7a");
+
+const S2 = SessionId.make("7d0b9e3a-4f5c-4d8e-9a0b-3c4d5e6f7a8b");
+
+const SUMMARY = "Hoy has entendido los moves…";
+
+// Lesson 1 reviewed and summed up in session S1, and lesson 2 being agreed in the live session.
+const PAST: Lesson = {
+  ...REVIEWED,
+  finishedAt: "2026-12-20T10:00:00.000Z",
+  sessionId: S1,
+  closed: true,
+  summary: SUMMARY,
+  addedRecords: [7, 8],
+};
+
+const AGREEING: LessonSummary = { number: LessonNumber.make(2), status: "agreeing" };
+
+const LESSON_1_SESSION = new Transcript({
+  seq: Seq.make(9),
+  turn: "learner",
+  items: [
+    { kind: "date", at: "2026-12-20T09:30:00.000Z" },
+    { kind: "message", role: "tutor", text: "Te propongo moves." },
+    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "event", text: "Lesson 1 finished" },
+    { kind: "activity", id: "t1", label: "Feedback saved", status: "done" },
+    { kind: "message", role: "tutor", text: SUMMARY },
+  ],
+  queued: [],
+});
+
+const LIVE = new Transcript({
+  seq: Seq.make(12),
+  turn: "learner",
+  items: [{ kind: "message", role: "tutor", text: "Te propongo borrowing." }],
+  queued: [],
+  previous: { sessionId: S1, lesson: LessonNumber.make(1) },
+});
+
+// Lesson 1's session holds 3 of the learner's and the tutor's messages.
+const FOLD_ROW = "Lesson 1 conversation · 3 messages";
+
+const LESSON_2_SESSION = new Transcript({
+  seq: Seq.make(11),
+  turn: "learner",
+  items: [
+    { kind: "date", at: "2026-12-20T11:00:00.000Z" },
+    { kind: "message", role: "tutor", text: "Te propongo borrowing." },
+    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "activity", id: "t2", label: "Wrote lesson 2", status: "done" },
+    { kind: "message", role: "tutor", text: "Lista." },
+    { kind: "failure", failure: "connection", retryAt: null },
+    { kind: "message", role: "learner", text: "Gracias." },
+  ],
+  queued: [],
+});
+
+const AUTH_FAILED = new Transcript({
+  ...LIVE,
+  items: [...LIVE.items, { kind: "failure", failure: "auth", retryAt: null }],
+});
+
+const LONG_LIVE = new Transcript({
+  ...LIVE,
+  items: [
+    ...LIVE.items,
+    { kind: "message", role: "learner", text: "¿Con structs?" },
+    { kind: "message", role: "tutor", text: "Sí, y con slices." },
+    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "message", role: "tutor", text: "Empezamos." },
+  ],
+});
+
+const CLOSED_ON_YOUR_TURN = "This conversation is closed. Lesson 2's chat is live, your turn.";
 
 const SUMMED_UP = ["Feedback is in", "Your tutor also summed it up in the chat."];
 
@@ -1255,6 +1338,28 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 1 with feedback, its conversation in the live chat", () => {
+    it("should fold that conversation into one row in the new session's chat on Next lesson", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { setLive } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...answerable(REVIEWED),
+        live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+        sessions: new Map([[S1, LESSON_1_SESSION]]),
+      });
+      const closing = await findClosing();
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
+      setLive(LIVE);
+
+      // When
+      await user.click(nextLesson(closing));
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      await waitFor(() => expect(threadOf(chatOf())).toEqual([FOLD_ROW, "Te propongo borrowing."]));
+    });
+  });
+
   describe("given lesson 1 with feedback on only one of its answered blocks", () => {
     it("should show no footer on the answered block the tutor said nothing about", async () => {
       // When
@@ -1303,6 +1408,350 @@ describe("LessonPage", () => {
           next: true,
         },
         done: SUMMED_UP,
+      });
+    });
+  });
+
+  describe("given lesson 1 finished and summed up, with lesson 2 being agreed", () => {
+    it("should read as finished, with its verdicts, summary and records", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+
+      // Then
+      const closing = await findPastClosing();
+      const main = screen.getByRole("main");
+      expect({
+        label: main.querySelector('[data-slot="lesson-label"]')?.textContent,
+        footers: footers(),
+        enabledControls: enabledAnswerControls(),
+        closing: closingText(closing),
+        summaryHeading: within(closing).queryByRole("heading", { name: "Your tutor's summary" })
+          ?.textContent,
+        chips: chipsOf(closing),
+        records: within(closing).getByRole("link", { name: "See them" }).getAttribute("href"),
+      }).toEqual({
+        label: "Lesson 1Finished",
+        footers: ["Correct. Bien.", "Partial. Falta el lifetime.", NOT_ANSWERED],
+        enabledControls: [],
+        closing: [
+          "Finished on 20 December",
+          "Answers are frozen. Later warm-ups bring back what you missed.",
+          SUMMARY,
+          "Added 2 learning recordsSee them",
+        ],
+        summaryHeading: "Your tutor's summary",
+        chips: ["1 correct", "1 partial", "1 blank"],
+        records: `/dojos/${RUST}/records/?lesson=1`,
+      });
+    });
+
+    it("should show lesson 1's conversation read-only in the chat, with a closed bar", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+
+      // Then
+      const chat = await findChatHeaded("Lesson 1 conversation");
+      expect({
+        readOnly: within(chat).queryByText("Read-only") !== null,
+        thread: threadOf(chat),
+        composer: within(chat).queryByRole("textbox", { name: "Message your tutor" }),
+        bar: barOf(chat),
+      }).toEqual({
+        readOnly: true,
+        thread: [
+          "20 December",
+          "Te propongo moves.",
+          "Vale.",
+          "Lesson 1 finished",
+          "Feedback saved",
+          SUMMARY,
+        ],
+        composer: null,
+        bar: { text: CLOSED_ON_YOUR_TURN, back: "Back to live chat" },
+      });
+    });
+
+    it("should reopen lesson 2 with the live chat when the learner goes back to it", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { location } = renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      const chat = await findChatHeaded("Lesson 1 conversation");
+
+      // When
+      await user.click(within(chat).getByRole("button", { name: "Back to live chat" }));
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+      await within(chat).findByRole("textbox", { name: "Message your tutor" });
+      expect({
+        path: location(),
+        header: chatHeaderOf(chat),
+        thread: threadOf(chat),
+        bar: chat.querySelector('[data-slot="closed-conversation-bar"]'),
+      }).toEqual({
+        path: `/dojos/${RUST}/lessons/2/`,
+        header: "TutorPlanningYour turn",
+        thread: [FOLD_ROW, "Te propongo borrowing."],
+        bar: null,
+      });
+    });
+  });
+
+  describe("given lesson 1's session of 3 messages, with lesson 2 being agreed", () => {
+    it("should start lesson 2's chat with lesson 1's conversation folded into one row", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/2/`, past(PAST));
+      const chat = await findChatHeaded("Tutor");
+      const fold = await within(chat).findByRole("button", { name: FOLD_ROW });
+
+      // When
+      await user.hover(fold);
+
+      // Then
+      expect({
+        first: within(chat).getByRole("log", { name: "Conversation" }).firstElementChild === fold,
+        tooltip: (await tooltip()).textContent,
+      }).toEqual({ first: true, tooltip: "Open lesson 1 and its conversation" });
+    });
+
+    it("should open lesson 1 with its conversation read-only from the fold row", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { location } = renderAt(`/dojos/${RUST}/lessons/2/`, past(PAST));
+      const chat = await findChatHeaded("Tutor");
+
+      // When
+      await user.click(await within(chat).findByRole("button", { name: FOLD_ROW }));
+
+      // Then
+      await findChatHeaded("Lesson 1 conversation");
+      await waitFor(() => expect(threadOf(chat)).toContain(SUMMARY));
+      expect({
+        path: location(),
+        readOnly: within(chat).queryByText("Read-only") !== null,
+        composer: within(chat).queryByRole("textbox", { name: "Message your tutor" }),
+        thread: threadOf(chat),
+      }).toEqual({
+        path: `/dojos/${RUST}/lessons/1/`,
+        readOnly: true,
+        composer: null,
+        thread: [
+          "20 December",
+          "Te propongo moves.",
+          "Vale.",
+          "Lesson 1 finished",
+          "Feedback saved",
+          SUMMARY,
+        ],
+      });
+    });
+  });
+
+  describe("given lessons 1 and 2 finished, with lesson 3 being agreed", () => {
+    it("should fold only lesson 2's session into lesson 3's chat", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/3/`, {
+        lessons: [
+          PUBLISHED,
+          { ...PUBLISHED, number: LessonNumber.make(2) },
+          { number: LessonNumber.make(3), status: "agreeing" },
+        ],
+        live: new Transcript({
+          ...LIVE,
+          previous: { sessionId: S2, lesson: LessonNumber.make(2) },
+        }),
+        sessions: new Map([
+          [S1, LESSON_1_SESSION],
+          [S2, LESSON_2_SESSION],
+        ]),
+      });
+
+      // Then
+      const chat = await findChatHeaded("Tutor");
+      await within(chat).findByRole("button", { name: /messages$/ });
+      expect(
+        within(within(chat).getByRole("log", { name: "Conversation" }))
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Lesson 2 conversation · 4 messages"]);
+    });
+  });
+
+  describe("given lesson 1 with feedback, and the new session's events arriving before its snapshot", () => {
+    it("should start the new session's chat with the fold row and each new event once, without lesson 1's", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { setLive, holdLive, emit } = renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...answerable(REVIEWED),
+        live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+        sessions: new Map([[S1, LESSON_1_SESSION]]),
+      });
+      const closing = await findClosing();
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false));
+      setLive(LIVE);
+      const snapshot = holdLive();
+
+      // When
+      await user.click(nextLesson(closing));
+      await snapshot.reached;
+      await waitFor(() => expect(within(chatOf()).queryByRole("log")).toBeNull());
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(13), turn: "tutor" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(14), text: "¿Empezamos?" });
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: RUST,
+        seq: Seq.make(12),
+        text: "Te propongo borrowing.",
+      });
+      snapshot.release();
+
+      // Then
+      await waitFor(() =>
+        expect(threadOf(chatOf())).toEqual([FOLD_ROW, "Te propongo borrowing.", "¿Empezamos?"]),
+      );
+    });
+  });
+
+  describe("given lesson 2's chat stopped on an auth failure, with lesson 1 finished", () => {
+    it("should keep the composer open after a reconnect, through lesson 1's conversation and back", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/2/`, {
+        ...past(PAST),
+        live: AUTH_FAILED,
+        claudeCodeLogin: true,
+      });
+      const chat = await findChatHeaded("Tutor");
+      await user.click(await within(chat).findByRole("button", { name: "Reconnect" }));
+      const panel = await screen.findByRole("region", { name: "Reconnect Claude" });
+      await user.click(within(panel).getByRole("button", { name: "Check again" }));
+      await within(chat).findByText("Reconnected with your Claude Code login");
+
+      // When
+      await user.click(await within(chat).findByRole("button", { name: FOLD_ROW }));
+      await findChatHeaded("Lesson 1 conversation");
+      await user.click(within(chat).getByRole("button", { name: "Back to live chat" }));
+
+      // Then
+      const composer = await within(chat).findByRole("textbox", { name: "Message your tutor" });
+      expect({
+        editable: composer.getAttribute("contenteditable"),
+        reconnect: within(chat).queryByRole("button", { name: "Reconnect" }) !== null,
+        reconnected: within(chat).queryByText("Reconnected with your Claude Code login") !== null,
+      }).toEqual({ editable: "true", reconnect: false, reconnected: true });
+    });
+  });
+
+  describe("given lesson 2's chat longer than the column, with lesson 1 finished", () => {
+    it("should open each session at its end, wherever the learner had scrolled to", async () => {
+      // Given
+      layOutThreads();
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/2/`, { ...past(PAST), live: LONG_LIVE });
+      const chat = await findChatHeaded("Tutor");
+      const fold = await within(chat).findByRole("button", { name: FOLD_ROW });
+      scrollTo(threadScroll(chat), 0);
+
+      // When
+      await user.click(fold);
+      await findChatHeaded("Lesson 1 conversation");
+      await waitFor(() => expect(threadOf(chat)).toContain(SUMMARY));
+      const closed = hiddenBelow(threadScroll(chat));
+      scrollTo(threadScroll(chat), 0);
+      await user.click(within(chat).getByRole("button", { name: "Back to live chat" }));
+      await within(chat).findByRole("textbox", { name: "Message your tutor" });
+
+      // Then
+      expect({ closed, live: hiddenBelow(threadScroll(chat)) }).toEqual({ closed: 0, live: 0 });
+    });
+  });
+
+  describe("given the Dojo's first session", () => {
+    it("should start the chat with its first message", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...answerable(LESSON),
+        live: new Transcript({ ...LESSON_1_SESSION, items: LESSON_1_SESSION.items.slice(1) }),
+      });
+
+      // Then
+      const chat = await findChatHeaded("Tutor");
+      const log = within(chat).getByRole("log", { name: "Conversation" });
+      expect({
+        first: log.firstElementChild?.textContent,
+        rows: within(log).queryAllByRole("button"),
+      }).toEqual({ first: "Te propongo moves.", rows: [] });
+    });
+  });
+
+  describe("given lesson 1 finished, with lesson 2 live and its tutor working", () => {
+    it("should say in the closed bar that the tutor is working", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, {
+        ...past(PAST),
+        live: new Transcript({ ...LIVE, turn: "tutor" }),
+      });
+
+      // Then
+      const chat = await findChatHeaded("Lesson 1 conversation");
+      await waitFor(() =>
+        expect(barOf(chat).text).toEqual(
+          "This conversation is closed. Lesson 2's chat is live, tutor is working.",
+        ),
+      );
+    });
+  });
+
+  describe("given lesson 1 finished and summed up in Markdown", () => {
+    it("should render the summary's Markdown, not its marks", async () => {
+      // When
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        past({
+          ...PAST,
+          summary: "Hoy has entendido **los moves**.\n\n- `String` se mueve\n- `i32` se copia",
+        }),
+      );
+
+      // Then
+      const closing = await findPastClosing();
+      expect({
+        closing: closingText(closing),
+        strong: [...closing.querySelectorAll("strong")].map((node) => node.textContent),
+        items: [...closing.querySelectorAll("li")].map((node) => node.textContent),
+        code: [...closing.querySelectorAll("li code")].map((node) => node.textContent),
+      }).toEqual({
+        closing: [
+          "Finished on 20 December",
+          "Answers are frozen. Later warm-ups bring back what you missed.",
+          "Hoy has entendido los moves.",
+          "Added 2 learning recordsSee them",
+        ],
+        strong: ["los moves"],
+        items: ["String se mueve", "i32 se copia"],
+        code: ["String", "i32"],
+      });
+    });
+  });
+
+  describe("given lesson 1 finished with no summary from the tutor", () => {
+    it("should leave the summary out of the closing section", async () => {
+      // When
+      renderAt(`/dojos/${RUST}/lessons/1/`, past({ ...PAST, summary: null }));
+
+      // Then
+      const closing = await findPastClosing();
+      expect({
+        closing: closingText(closing),
+        summaryHeading: within(closing).queryByText("Your tutor's summary"),
+      }).toEqual({
+        closing: [
+          "Finished on 20 December",
+          "Answers are frozen. Later warm-ups bring back what you missed.",
+          "Added 2 learning recordsSee them",
+        ],
+        summaryHeading: null,
       });
     });
   });
@@ -1586,6 +2035,98 @@ function answerable(lesson: Lesson) {
   };
 }
 
+function past(lesson: Lesson) {
+  return {
+    ...answerable(lesson),
+    lessons: [PUBLISHED, AGREEING],
+    live: LIVE,
+    sessions: new Map([[S1, LESSON_1_SESSION]]),
+  };
+}
+
+function findPastClosing() {
+  return waitFor(() => {
+    const closing = document.querySelector<HTMLElement>('[data-slot="closing-section"]');
+    expect(closing?.querySelector("h2")?.textContent).toEqual("Finished on 20 December");
+    return closing as HTMLElement;
+  });
+}
+
+// Every quiz option, field and button inside the lesson's practice panels the learner could use.
+function enabledAnswerControls() {
+  return [
+    ...screen
+      .getByRole("main")
+      .querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLTextAreaElement>(
+        '[data-slot="practice-panel"] :is(button, input, textarea)',
+      ),
+  ]
+    .filter((control) => !control.disabled && !("readOnly" in control && control.readOnly))
+    .map((control) => control.textContent || control.getAttribute("aria-label"));
+}
+
+function chatOf() {
+  return screen.getByRole("complementary", { name: "Chat" });
+}
+
+function chatHeaderOf(chat: HTMLElement) {
+  return chat.querySelector('[data-slot="chat-header"]')?.textContent;
+}
+
+// Once its header names it and its thread has loaded.
+function findChatHeaded(text: string) {
+  return waitFor(() => {
+    const chat = chatOf();
+    expect(chatHeaderOf(chat)).toContain(text);
+    within(chat).getByRole("log", { name: "Conversation" });
+    return chat;
+  });
+}
+
+function threadOf(chat: HTMLElement) {
+  return [...within(chat).getByRole("log", { name: "Conversation" }).children].map(
+    (item) => item.textContent,
+  );
+}
+
+function barOf(chat: HTMLElement) {
+  const bar = chat.querySelector<HTMLElement>('[data-slot="closed-conversation-bar"]');
+  return {
+    text: bar?.querySelector("p")?.textContent,
+    back: bar === null ? undefined : within(bar).getByRole("button").textContent,
+  };
+}
+
+// happy-dom lays nothing out, so each thread shows 300px, and each item takes 100px plus 1px per
+// character.
+function layOutThreads() {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return Array.from(this.querySelectorAll("[role='log'] > *")).reduce(
+      (height, item) => height + 100 + (item.textContent?.length ?? 0),
+      0,
+    );
+  });
+}
+
+function threadScroll(chat: HTMLElement) {
+  const scroll = within(chat)
+    .getByRole("log", { name: "Conversation" })
+    .closest<HTMLElement>("[data-slot='thread-scroll']");
+  if (scroll === null) throw new Error("The conversation is not in a scrolling thread");
+  return scroll;
+}
+
+// How much of the thread lies below what it shows; a browser clamps an overshoot to 0.
+function hiddenBelow(scroll: HTMLElement) {
+  return Math.max(0, scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop);
+}
+
+function scrollTo(scroll: HTMLElement, top: number) {
+  scroll.scrollTop = top;
+  fireEvent.scroll(scroll);
+}
+
 async function findQuiz(index: number) {
   await screen.findByRole("heading", { level: 1, name: "Ownership and borrowing" });
   const quizzes = screen
@@ -1713,13 +2254,49 @@ function renderAt(
     published?: ReadonlyArray<Lesson>;
     quizKeys?: ReadonlyMap<string, QuizReveal>;
     solutions?: ReadonlyMap<string, string>;
+    live?: Transcript;
+    sessions?: ReadonlyMap<SessionId, Transcript>;
+    claudeCodeLogin?: boolean;
   },
 ) {
+  // While held, main reads the live transcript only once released.
+  let hold: { reached: () => void; released: Promise<void> } | null = null;
+  const holdLive = () => {
+    const reached = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    hold = { reached: reached.resolve, released: released.promise };
+    return {
+      reached: reached.promise,
+      release: () => {
+        hold = null;
+        released.resolve();
+      },
+    };
+  };
+  const heldSessions = Layer.effect(
+    SessionRepository,
+    Effect.gen(function* () {
+      const sessions = yield* SessionRepository;
+      return SessionRepository.of({
+        ...sessions,
+        transcript: (dojoId, sessionId) =>
+          Effect.suspend(() => {
+            const current = sessionId === undefined ? hold : null;
+            if (current === null) return sessions.transcript(dojoId, sessionId);
+            current.reached();
+            return Effect.andThen(
+              Effect.promise(() => current.released),
+              sessions.transcript(dojoId, sessionId),
+            );
+          }),
+      });
+    }),
+  ).pipe(Layer.provideMerge(InMemorySessionRepository.layer));
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
       InMemoryDojoRepository.layer,
-      InMemorySessionRepository.layer,
+      heldSessions,
       InMemoryServerEventRepository.layer,
       InMemoryFilesRepository.layer,
       InMemoryLessonRepository.layer,
@@ -1738,6 +2315,12 @@ function renderAt(
         Ref.set(store.published, new Map([[RUST, lessons]])),
       ),
     );
+  const setLive = (transcript: Transcript) =>
+    runtime.runSync(
+      InMemorySessionRepository.InMemorySessionStore.use((store) =>
+        Ref.set(store.transcripts, new Map([[RUST, transcript]])),
+      ),
+    );
   const setPhase = (phase: Dojo["phase"]) =>
     runtime.runSync(
       InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
@@ -1747,7 +2330,10 @@ function renderAt(
   runtime.runSync(
     Effect.all([
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-        Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+        Effect.all([
+          Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+          Ref.set(store.claudeCodeLogin, main.claudeCodeLogin ?? false),
+        ]),
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
         Ref.set(store.dojos, [
@@ -1761,12 +2347,19 @@ function renderAt(
         ]),
       ),
       InMemorySessionRepository.InMemorySessionStore.use((store) =>
-        Ref.set(
-          store.transcripts,
-          new Map([
-            [RUST, new Transcript({ seq: Seq.make(1), turn: "learner", items: [], queued: [] })],
-          ]),
-        ),
+        Effect.all([
+          Ref.set(
+            store.transcripts,
+            new Map([
+              [
+                RUST,
+                main.live ??
+                  new Transcript({ seq: Seq.make(1), turn: "learner", items: [], queued: [] }),
+              ],
+            ]),
+          ),
+          Ref.set(store.sessions, new Map([[RUST, main.sessions ?? new Map()]])),
+        ]),
       ),
     ]),
   );
@@ -1822,6 +2415,8 @@ function renderAt(
     setLessons,
     setPublished,
     setPhase,
+    setLive,
+    holdLive,
     picks,
     saved,
     setUnreadable,

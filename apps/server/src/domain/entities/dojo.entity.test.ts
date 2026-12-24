@@ -1,7 +1,6 @@
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, SessionId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import { SessionId } from "../value-objects/session-id.vo";
 import { Dojo, LiveSession } from "./dojo.entity";
 
 describe("Dojo", () => {

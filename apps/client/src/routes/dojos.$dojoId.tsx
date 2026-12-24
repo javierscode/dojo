@@ -1,5 +1,6 @@
-import { DojoId } from "@dojo/api-schema";
-import { createFileRoute, Outlet, useMatch } from "@tanstack/react-router";
+import { DojoId, type LessonNumber } from "@dojo/api-schema";
+import { createFileRoute, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
+import { HistoryIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { SelectiveProvider } from "react-selective-context";
@@ -18,11 +19,13 @@ import { useLearningRecords } from "../application/queries/files/use-learning-re
 import { useMission } from "../application/queries/files/use-mission.query";
 import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
+import { useLesson } from "../application/queries/lesson/use-lesson.query";
 import { useLessons } from "../application/queries/lesson/use-lessons.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
 import { useTranscript } from "../application/queries/session/use-transcript.query";
 import type { Dojo } from "../domain/entities/dojo.entity";
-import { TutorChat } from "../ui/components/chat/TutorChat";
+import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
+import { type ClosedSession, TutorChat } from "../ui/components/chat/TutorChat";
 import { DojoSidebar } from "../ui/components/dojo/DojoSidebar";
 import { DojoStatus } from "../ui/components/dojo/DojoStatus";
 import { AppShell } from "../ui/components/shell/AppShell";
@@ -56,6 +59,7 @@ function DojoFrame() {
   const { data: references } = useReferences(id);
   const { data: lessons = [] } = useLessons(id);
   const leaving = useMoveOnArrival(id, dojo?.missionSaved);
+  const closed = useClosedSession(id, lessons);
   const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
     return (
@@ -92,23 +96,63 @@ function DojoFrame() {
   return (
     <AppShell
       sidebar={sidebar}
-      chatHeader={<ChatHeader dojo={dojo} />}
-      chat={<TutorChat dojo={dojo} placement="column" />}
+      chatHeader={<ChatHeader dojo={dojo} closed={closed} />}
+      chat={<TutorChat dojo={dojo} placement="column" closed={closed} />}
     >
       <Outlet />
     </AppShell>
   );
 }
 
-function ChatHeader({ dojo }: { dojo: Dojo }) {
+function ChatHeader({ dojo, closed }: { dojo: Dojo; closed: ClosedLessonSession | null }) {
   // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
   const turn = useTranscript(dojo.id).data?.turn ?? dojo.turn;
+  if (closed !== null)
+    return (
+      <>
+        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <HistoryIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+          <span className="truncate">Lesson {closed.number} conversation</span>
+        </span>
+        <span className="rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+          Read-only
+        </span>
+      </>
+    );
   return (
     <>
       <span className="truncate text-sm font-medium">Tutor</span>
       <DojoStatus phase={dojo.phase} turn={turn} />
     </>
   );
+}
+
+type ClosedLessonSession = ClosedSession & { readonly number: LessonNumber };
+
+// The chat follows the centre: a closed lesson shows its session, and every other page the live
+// one. The live lesson is the newest, agreed or not.
+function useClosedSession(
+  id: DojoId | null,
+  lessons: ReadonlyArray<LessonSummary>,
+): ClosedLessonSession | null {
+  const navigate = useNavigate();
+  const match = useMatch({ from: "/dojos/$dojoId/lessons/$number", shouldThrow: false });
+  const liveNumber = Math.max(0, ...lessons.map((lesson) => lesson.number));
+  const centre = lessons.find(
+    (lesson) => String(lesson.number) === match?.params.number && lesson.status === "published",
+  );
+  const { data: lesson } = useLesson(id, centre?.number ?? null);
+  if (id === null || lesson === undefined || !lesson.closed) return null;
+  return {
+    number: lesson.number,
+    sessionId: lesson.sessionId,
+    liveNumber,
+    onBack: () =>
+      void navigate({
+        to: "/dojos/$dojoId/lessons/$number/",
+        params: { dojoId: id, number: String(liveNumber) },
+      }),
+  };
 }
 
 /** How long the interview takes to slide out of the centre, matched by `TutorChat`'s exit. */

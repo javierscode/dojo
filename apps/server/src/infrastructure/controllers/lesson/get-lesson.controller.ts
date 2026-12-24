@@ -1,13 +1,15 @@
 import * as Api from "@dojo/api-schema";
-import { Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import {
   getLesson,
-  type LessonReading,
+  type LessonPageReading,
 } from "../../../application/use-cases/lesson/get-lesson.use-case";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
 import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
 import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import type { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { blockView } from "../../../domain/services/block-view.service";
 
 export const getLessonController = (
@@ -15,7 +17,12 @@ export const getLessonController = (
 ): Effect.Effect<
   { status: number; body: unknown },
   never,
-  DojoRepository | LessonFileRepository | LessonProgressRepository | ReferenceRepository
+  | DojoRepository
+  | LessonFileRepository
+  | LessonProgressRepository
+  | ReferenceRepository
+  | TranscriptRepository
+  | LearningRecordRepository
 > =>
   decodeRequest(input).pipe(
     Effect.flatMap(getLesson),
@@ -55,7 +62,14 @@ export const getLessonController = (
 
 const decodeRequest = Schema.decodeUnknownEffect(Api.GetLessonRequestDto);
 
-function toLessonDto({ number, lesson, progress }: LessonReading): Api.LessonDto {
+function toLessonDto({
+  number,
+  lesson,
+  progress,
+  closed,
+  summary,
+  addedRecords,
+}: LessonPageReading): Api.LessonDto {
   const { frontmatter } = lesson;
   return {
     number,
@@ -69,5 +83,10 @@ function toLessonDto({ number, lesson, progress }: LessonReading): Api.LessonDto
       onNone: () => null,
       onSome: (feedback) => feedback.items,
     }),
+    finishedAt: Option.getOrNull(Option.map(progress.finishedAt, DateTime.formatIso)),
+    sessionId: progress.sessionId,
+    closed,
+    summary: Option.getOrNull(summary),
+    addedRecords,
   };
 }
