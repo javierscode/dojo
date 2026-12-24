@@ -7,10 +7,11 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
-import { DojoId } from "@dojo/api-schema";
+import { DojoId, ModelId } from "@dojo/api-schema";
 import { createQueryClient } from "../application/contexts/app/query-client.context";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import { Model } from "../domain/entities/model.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
@@ -32,6 +33,21 @@ const B = new Dojo({
   phase: "planning",
   turn: "learner",
 });
+
+const MODELS = [
+  new Model({
+    id: ModelId.make("sonnet"),
+    name: "Sonnet 5.5",
+    description: "Balanced",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  }),
+  new Model({
+    id: ModelId.make("haiku"),
+    name: "Haiku 5.5",
+    description: "Fastest",
+    efforts: [],
+  }),
+];
 
 afterEach(() => {
   cleanup();
@@ -773,6 +789,47 @@ describe("LauncherPage", () => {
     });
   });
 
+  describe("given a connection and the models Claude offers", () => {
+    it("should show the first model on the chip, at Default effort", async () => {
+      // Given
+      await renderAt("/", {
+        connection: { inUse: "claude-code", hasApiKey: false },
+        models: MODELS,
+      });
+
+      // When
+      const chip = await screen.findByRole("button", { name: "Sonnet 5.5" });
+
+      // Then
+      expect({ chip: chip.getAttribute("aria-haspopup"), noModel: launcherState().chip }).toEqual({
+        chip: "dialog",
+        noModel: null,
+      });
+    });
+
+    it("should start the Dojo with the model and effort on the chip", async () => {
+      // Given
+      const { user, storedDojos } = await renderAt("/", {
+        connection: { inUse: "claude-code", hasApiKey: false },
+        models: MODELS,
+      });
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      await user.click(within(menu).getByRole("radio", { name: "High" }));
+      await user.keyboard("{Escape}");
+      await screen.findByRole("button", { name: "Sonnet 5.5 High" });
+
+      // When
+      await user.type(launcherBox(), "Rust{Enter}");
+
+      // Then
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      expect(
+        storedDojos().map((dojo) => ({ name: dojo.name, model: dojo.model, effort: dojo.effort })),
+      ).toEqual([{ name: "Rust", model: "sonnet", effort: "high" }]);
+    });
+  });
+
   describe("given Dojos", () => {
     it("should open on the newest when the app starts", async () => {
       // Given
@@ -830,11 +887,18 @@ type RenderOptions = {
   claudeCodeLogin?: boolean;
   connectionUnreadable?: boolean;
   dojos?: ReadonlyArray<Dojo>;
+  models?: ReadonlyArray<Model>;
 };
 
 function mount(path: string, options: RenderOptions = {}) {
   const user = userEvent.setup();
-  const { connection, workingApiKeys = [], claudeCodeLogin = false, dojos = [] } = options;
+  const {
+    connection,
+    workingApiKeys = [],
+    claudeCodeLogin = false,
+    dojos = [],
+    models = [],
+  } = options;
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
@@ -856,6 +920,7 @@ function mount(path: string, options: RenderOptions = {}) {
             : Ref.set(store.connection, new Connection(connection)),
           Ref.set(store.workingApiKeys, workingApiKeys),
           Ref.set(store.claudeCodeLogin, claudeCodeLogin),
+          Ref.set(store.models, models),
         ]),
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos)),

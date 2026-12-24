@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type DojoDto, DojoId, Seq } from "@dojo/api-schema";
+import { type DojoDto, DojoId, type SendMessageQueuedResponseDto, Seq } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
@@ -35,6 +35,18 @@ const RESOURCES = { file_path: "RESOURCES.md", content: "- Tartine Bread" };
 const NOTES = { file_path: "NOTES.md", content: "Prefers short lessons." };
 
 const AT = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+
+const SIX_PM = new Date(2026, 11, 20, 18, 0);
+
+function usageLimitUntil(retryAt: Date): ProviderEvent {
+  return {
+    _tag: "TurnEnded",
+    reason: "failed",
+    kind: "usage-limit",
+    message: "You've hit your limit · resets 6pm",
+    retryAt: Option.some(retryAt),
+  };
+}
 
 describe("getTranscriptController", () => {
   describe("given a Dojo whose tutor streams its first reply", () => {
@@ -102,6 +114,7 @@ describe("getTranscriptController", () => {
             seq: 4,
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+            queued: [],
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -131,6 +144,7 @@ describe("getTranscriptController", () => {
               { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
               { kind: "message", role: "learner", text: "Para un ESP32" },
             ],
+            queued: [],
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -162,9 +176,209 @@ describe("getTranscriptController", () => {
             seq: 4,
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+            queued: [],
           },
         });
       }),
+    );
+  });
+
+  describe("given a message queued while the tutor writes", () => {
+    it.effect("should read it as queued, apart from the conversation", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script(REPLY.slice(0, 2));
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        const id = (sent.body as Partial<SendMessageQueuedResponseDto>).queued?.id;
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 3,
+            turn: "tutor",
+            items: [{ kind: "message", role: "tutor", text: "Hola" }],
+            queued: [{ id, text: "Y en no_std?" }],
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the app quit with a message still queued", () => {
+    it.effect("should still show it queued on the next launch", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const { dojoId, id } = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script(REPLY.slice(0, 2));
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(2);
+          const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          return { dojoId, id: (sent.body as Partial<SendMessageQueuedResponseDto>).queued?.id };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
+            queued: [{ id, text: "Y en no_std?" }],
+          },
+        });
+      }),
+    );
+  });
+
+  describe("given the app quit during the tutor's turn", () => {
+    it.effect("should read where the turn stopped on the next launch, on the learner's turn", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script(REPLY.slice(0, 2));
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(2);
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 3,
+            turn: "learner",
+            items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
+            queued: [],
+          },
+        });
+      }),
+    );
+  });
+
+  describe("given the tutor's turn fails on a usage limit until 18:00", () => {
+    it.effect("should end the conversation with the failure, and close the session", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script([...REPLY.slice(0, 2), usageLimitUntil(SIX_PM)]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(4);
+
+        // When
+        const response = yield* getTranscriptController({ dojoId });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          closed: (yield* provider.sessions).map((session) => session.closed),
+        }).toEqual({
+          response: {
+            status: 200,
+            body: {
+              seq: 4,
+              turn: "learner",
+              items: [
+                { kind: "message", role: "tutor", text: "Hola" },
+                { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
+              ],
+              queued: [],
+            },
+          },
+          closed: [true],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should read the failure again after a restart", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([...REPLY.slice(0, 2), usageLimitUntil(SIX_PM)]);
+          const id = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(4);
+          return id;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const response = yield* getTranscriptController({ dojoId }).pipe(
+          Effect.provide(fsFakes(folder)),
+        );
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "learner",
+            items: [
+              { kind: "message", role: "tutor", text: "Hola" },
+              { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
+            ],
+            queued: [],
+          },
+        });
+      }),
+    );
+  });
+
+  describe("given the tutor's session ends mid-turn without a word", () => {
+    it.effect("should end the conversation with a crash, and close the session", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect();
+        yield* script(REPLY.slice(0, 2));
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.end;
+        yield* publishedOnce(4);
+
+        // Then
+        expect({
+          response: yield* getTranscriptController({ dojoId }),
+          closed: (yield* provider.sessions).map((session) => session.closed),
+        }).toEqual({
+          response: {
+            status: 200,
+            body: {
+              seq: 4,
+              turn: "learner",
+              items: [
+                { kind: "message", role: "tutor", text: "Hola" },
+                { kind: "failure", failure: "crash", retryAt: null },
+              ],
+              queued: [],
+            },
+          },
+          closed: [true],
+        });
+      }).pipe(Effect.provide(fakes())),
     );
   });
 
@@ -240,6 +454,7 @@ describe("getTranscriptController", () => {
                 },
                 { kind: "message", role: "tutor", text: "Encontré cinco." },
               ],
+              queued: [],
             },
           },
         });
@@ -281,6 +496,7 @@ describe("getTranscriptController", () => {
             seq: 4,
             turn: "learner",
             items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
+            queued: [],
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -318,6 +534,7 @@ describe("getTranscriptController", () => {
               seq: 3,
               turn: "learner",
               items: [{ kind: "message", role: "tutor", text: "Listo." }],
+              queued: [],
             },
           },
         });

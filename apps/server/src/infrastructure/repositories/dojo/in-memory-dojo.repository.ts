@@ -38,6 +38,14 @@ export const layer = Layer.effect(
             ? dojos.map((stored) => (stored.id === dojo.id ? dojo : stored))
             : [...dojos, dojo],
         ),
+      // A Ref applies each change whole, so changes to one Dojo never interleave.
+      update: (id, f) =>
+        Ref.modify(store.dojos, (dojos) => {
+          const stored = dojos.find((dojo) => dojo.id === id);
+          if (stored === undefined) return [Option.none(), dojos];
+          const updated = f(stored);
+          return [Option.some(updated), dojos.map((dojo) => (dojo.id === id ? updated : dojo))];
+        }),
       folder: (id) => join(store.root, id),
     });
   }),
@@ -49,6 +57,7 @@ export const layerFailing = Layer.succeed(
     list: Effect.fail(failure()),
     get: () => Effect.fail(failure()),
     save: () => Effect.fail(failure()),
+    update: () => Effect.fail(failure()),
     folder: (id) => join(ROOT, id),
   }),
 );

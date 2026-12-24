@@ -1,4 +1,4 @@
-import { DojoId, DojoTopic } from "@dojo/api-schema";
+import { DojoId, DojoTopic, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, type Layer, Option } from "effect";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
@@ -68,6 +68,107 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
           expect({ found, listed: yield* dojos.list }).toEqual({
             found: Option.some(DojoMother.create({ id: RUST, liveSession: Option.some(live) })),
             listed: [DojoMother.create({ id: RUST, liveSession: Option.some(live) })],
+          });
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given a Dojo saved with a model and effort", () => {
+      it.effect("should get both back", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const chosen = DojoMother.create({
+            id: RUST,
+            model: Option.some(ModelId.make("sonnet")),
+            effort: Option.some("xhigh"),
+          });
+          yield* dojos.save(chosen);
+
+          // When
+          const found = yield* dojos.get(RUST);
+
+          // Then
+          expect(found).toEqual(Option.some(chosen));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given a saved Dojo to update", () => {
+      it.effect("should save the change and give it back", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          yield* dojos.save(DojoMother.create({ id: RUST }));
+
+          // When
+          const updated = yield* dojos.update(RUST, (dojo) =>
+            dojo.withModelAndEffort(ModelId.make("sonnet"), Option.some("high")),
+          );
+
+          // Then
+          const expected = DojoMother.create({
+            id: RUST,
+            model: Option.some(ModelId.make("sonnet")),
+            effort: Option.some("high"),
+          });
+          expect({ updated, found: yield* dojos.get(RUST) }).toEqual({
+            updated: Option.some(expected),
+            found: Option.some(expected),
+          });
+        }).pipe(Effect.provide(layer)),
+      );
+
+      it.effect("should keep both of two changes made at once", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const live = new LiveSession({
+            id: SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e"),
+            nativeId: Option.some(SessionNativeId.make("native-1")),
+          });
+          yield* dojos.save(DojoMother.create({ id: RUST }));
+
+          // When
+          yield* Effect.all(
+            [
+              dojos.update(RUST, (dojo) =>
+                dojo.withModelAndEffort(ModelId.make("sonnet"), Option.none()),
+              ),
+              dojos.update(RUST, (dojo) => dojo.withLiveSession(live)),
+            ],
+            { concurrency: "unbounded" },
+          );
+
+          // Then
+          expect(yield* dojos.get(RUST)).toEqual(
+            Option.some(
+              DojoMother.create({
+                id: RUST,
+                model: Option.some(ModelId.make("sonnet")),
+                liveSession: Option.some(live),
+              }),
+            ),
+          );
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given no Dojo to update", () => {
+      it.effect("should ignore the change and give none back", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+
+          // When
+          const updated = yield* dojos.update(RUST, (dojo) =>
+            dojo.withModelAndEffort(ModelId.make("sonnet"), Option.none()),
+          );
+
+          // Then
+          expect({ updated, listed: yield* dojos.list }).toEqual({
+            updated: Option.none(),
+            listed: [],
           });
         }).pipe(Effect.provide(layer)),
       );

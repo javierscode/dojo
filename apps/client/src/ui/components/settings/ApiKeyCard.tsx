@@ -8,11 +8,13 @@ import type { ConnectionCheckState } from "../../../domain/states/connection-che
 export type ApiKeyCardProps = {
   /** The last check of the API key, from this form or from re-applying the stored key. */
   check: ConnectionCheckState;
+  /** The key in use stopped working, and no check has run since. */
+  rejected: boolean;
   onSaved: () => void;
   onFailed: (error: DefaultError) => void;
 };
 
-export function ApiKeyCard({ check, onSaved, onFailed }: ApiKeyCardProps) {
+export function ApiKeyCard({ check, rejected, onSaved, onFailed }: ApiKeyCardProps) {
   const form = useApiKeyForm({ onSaved, onFailed });
 
   return (
@@ -45,12 +47,12 @@ export function ApiKeyCard({ check, onSaved, onFailed }: ApiKeyCardProps) {
           )}
         </form.Subscribe>
       </div>
-      <CheckResult check={check} />
+      <CheckResult check={check} rejected={rejected} />
     </form>
   );
 }
 
-function CheckResult({ check }: { check: ConnectionCheckState }) {
+function CheckResult({ check, rejected }: { check: ConnectionCheckState; rejected: boolean }) {
   if (check.status === "passed" && check.method === "api-key") {
     return (
       <p
@@ -64,6 +66,15 @@ function CheckResult({ check }: { check: ConnectionCheckState }) {
   }
   return (
     <>
+      {rejected ? (
+        <p
+          role="status"
+          className="mt-2 flex items-center gap-2 text-sm font-medium text-(--destructive-ink)"
+        >
+          <CircleAlertIcon className="size-4" />
+          The API key was rejected
+        </p>
+      ) : null}
       {check.status === "failed" && check.method === "api-key" ? (
         <p
           role="status"

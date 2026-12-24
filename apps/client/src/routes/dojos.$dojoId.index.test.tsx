@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, Seq } from "@dojo/api-schema";
+import { DojoId, ModelId, QueuedMessageId, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -8,9 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import { Model } from "../domain/entities/model.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
@@ -22,10 +23,25 @@ afterEach(cleanup);
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
+const SONNET = new Model({
+  id: ModelId.make("sonnet"),
+  name: "Sonnet 5.5",
+  description: "Balanced",
+  efforts: ["low", "medium", "high", "xhigh", "max"],
+});
+
+const HAIKU = new Model({
+  id: ModelId.make("haiku"),
+  name: "Haiku 5.5",
+  description: "Fastest",
+  efforts: [],
+});
+
 const ASKED = new Transcript({
   seq: Seq.make(4),
   turn: "learner",
   items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
+  queued: [],
 });
 
 describe("InterviewPage", () => {
@@ -36,7 +52,9 @@ describe("InterviewPage", () => {
         dojos: [
           new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
 
       // When
@@ -84,7 +102,9 @@ describe("InterviewPage", () => {
         dojos: [
           new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
 
@@ -174,7 +194,9 @@ describe("InterviewPage", () => {
         dojos: [
           new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await focusedComposer();
       emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(1), turn: "learner" });
@@ -205,7 +227,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
 
@@ -221,7 +245,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
       emit(searched(1, "running"));
@@ -238,7 +264,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
       emit(searched(1, "running"));
@@ -257,7 +285,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [new Dojo({ id: RUST, name: "pan", phase: "planning", turn: "tutor" })],
-        transcripts: [[RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [] })]],
+        transcripts: [
+          [RUST, new Transcript({ seq: Seq.make(0), turn: "tutor", items: [], queued: [] })],
+        ],
       });
       await screen.findByRole("textbox", { name: "Message your tutor" });
 
@@ -291,6 +321,7 @@ describe("InterviewPage", () => {
                 { kind: "activity", id: "t1", label: "Resources saved", status: "done" },
                 { kind: "message", role: "tutor", text: "He reunido cinco recursos." },
               ],
+              queued: [],
             }),
           ],
         ],
@@ -345,23 +376,750 @@ describe("InterviewPage", () => {
       await waitFor(() => expect(pageState().status).toEqual("Tutor is working"));
       expect({
         ...pageState(),
-        send: screen.getByRole("button", { name: "Send" }).hasAttribute("disabled"),
+        stop: screen.queryByRole("button", { name: "Stop" }) !== null,
       }).toEqual({
         thread: ["Hola, ¿para qué?", "Para un ESP32"],
         status: "Tutor is working",
         switcher: ["Planning, tutor is working"],
         spinner: true,
-        send: true,
+        stop: true,
+      });
+    });
+  });
+
+  describe("given a Dojo on Sonnet 5.5 at High", () => {
+    it("should name both on the chip, with its tooltip", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      const chip = await screen.findByRole("button", { name: "Sonnet 5.5 High" });
+
+      // When
+      await user.hover(chip);
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Change model and effort");
+    });
+
+    it("should open the menu with the models and the effort row", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      expect(menuState(menu)).toEqual({
+        models: [
+          { name: "Sonnet 5.5", description: "Balanced", checked: true },
+          { name: "Haiku 5.5", description: "Fastest", checked: false },
+        ],
+        efforts: [
+          { name: "Low", checked: false },
+          { name: "Med", checked: false },
+          { name: "High", checked: true },
+          { name: "X-High", checked: false },
+          { name: "Max", checked: false },
+        ],
+        note: "Careful lessons and feedback",
+        reset: "Reset to default",
+        working: false,
+        footer: "More providers later",
+      });
+    });
+
+    it("should scroll the chosen model into view when the menu opens", async () => {
+      // Given
+      const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      expect(scrolled.mock.contexts).toEqual([
+        within(menu).getByRole("radio", { name: /Sonnet 5\.5/ }),
+      ]);
+      scrolled.mockRestore();
+    });
+
+    it("should name each level and what it is for in its tooltip", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.hover(within(menu).getByRole("radio", { name: "X-High" }));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Extra high: Harder topics, slower");
+    });
+
+    it("should send a picked level and keep the menu open, until Esc closes it", async () => {
+      // Given
+      const { user, choices } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.click(within(menu).getByRole("radio", { name: "X-High" }));
+
+      // Then
+      await within(menu).findByText("Harder topics, slower");
+      const open = menuState(screen.getByRole("dialog", { name: "Claude" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect({
+        choices: choices(),
+        checked: open.efforts.find((effort) => effort.checked)?.name,
+        chip: screen.getByRole("button", { name: "Sonnet 5.5 Extra high" }) !== null,
+      }).toEqual({
+        choices: [{ dojoId: RUST, model: "sonnet", effort: "xhigh" }],
+        checked: "X-High",
+        chip: true,
+      });
+    });
+
+    it("should go back to Default on Reset to default", async () => {
+      // Given
+      const { user, choices } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.click(within(menu).getByRole("button", { name: "Reset to default" }));
+
+      // Then
+      await screen.findByRole("button", { name: "Sonnet 5.5" });
+      expect({
+        choices: choices(),
+        menu: menuState(screen.getByRole("dialog", { name: "Claude" })),
+      }).toEqual({
+        choices: [{ dojoId: RUST, model: "sonnet", effort: null }],
+        menu: expect.objectContaining({
+          efforts: expect.not.arrayContaining([expect.objectContaining({ checked: true })]),
+          note: "The model decides",
+          reset: "Default, the model decides",
+        }),
+      });
+    });
+
+    it("should hide the effort row once a model without effort is picked", async () => {
+      // Given
+      const { user, choices } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("learner"));
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+
+      // When
+      await user.click(within(menu).getByRole("radio", { name: /Haiku 5\.5/ }));
+
+      // Then
+      await screen.findByRole("button", { name: "Haiku 5.5" });
+      expect({
+        choices: choices(),
+        menu: menuState(screen.getByRole("dialog", { name: "Claude" })),
+      }).toEqual({
+        choices: [{ dojoId: RUST, model: "haiku", effort: null }],
+        menu: {
+          models: [
+            { name: "Sonnet 5.5", description: "Balanced", checked: false },
+            { name: "Haiku 5.5", description: "Fastest", checked: true },
+          ],
+          efforts: [],
+          note: null,
+          reset: null,
+          working: false,
+          footer: "More providers later",
+        },
+      });
+    });
+  });
+
+  describe("given a Dojo on Sonnet at High whose models Claude couldn't list", () => {
+    it("should name the stored model in a chip that opens no menu", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, { ...onSonnetHigh("learner"), models: [] });
+      const model = await screen.findByText("sonnet");
+
+      // When
+      await user.click(model);
+
+      // Then
+      expect({
+        chip: model.parentElement?.textContent,
+        buttons: screen.queryAllByRole("button", { name: /sonnet/i }),
+        menu: screen.queryByRole("dialog"),
+      }).toEqual({ chip: "sonnetHigh", buttons: [], menu: null });
+    });
+  });
+
+  describe("given a first list of models that fails", () => {
+    it("should list them again and show the chip", async () => {
+      // Given
+      const main = { ...onSonnetHigh("learner"), failedModelLists: 1 };
+
+      // When
+      renderAt(`/dojos/${RUST}/`, main);
+
+      // Then
+      expect(await screen.findByRole("button", { name: "Sonnet 5.5 High" })).not.toBeNull();
+    });
+  });
+
+  describe("given the tutor works while the menu is open", () => {
+    it("should say a change applies from the tutor's next turn", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, onSonnetHigh("tutor"));
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5 High" }));
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Claude" });
+      expect(menuState(menu).working).toEqual(true);
+    });
+  });
+  describe("given the tutor is working", () => {
+    it("should queue a message sent meanwhile, with a delete button", async () => {
+      // Given
+      const { user, sent } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.keyboard("a{Enter}");
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+      await user.hover(screen.getByRole("button", { name: "Delete" }));
+      expect({
+        sent: await sent(),
+        thread: threadTexts(),
+        queued: queuedMessages(),
+        tooltip: (await screen.findByText("Delete", { selector: "[data-slot=tooltip-content]" }))
+          .textContent,
+      }).toEqual({
+        sent: [{ dojoId: RUST, message: [{ _tag: "Text", text: "a" }] }],
+        thread: ["Busco guías."],
+        queued: [{ text: "a", status: "Queued", deletable: true }],
+        tooltip: "Delete",
+      });
+    });
+
+    it("should turn the send button into Stop, naming ⌘. in its tooltip", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.hover(screen.getByRole("button", { name: "Stop" }));
+
+      // Then
+      const kbd = await screen.findByText("⌘.", { selector: "kbd" });
+      expect({
+        send: screen.queryByRole("button", { name: "Send" }) !== null,
+        tooltip: kbd.parentElement?.textContent,
+      }).toEqual({ send: false, tooltip: "Stop⌘." });
+    });
+
+    it("should stop the turn on ⌘.", async () => {
+      // Given
+      const { user, stops } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.keyboard("{Meta>}.{/Meta}");
+
+      // Then
+      await waitFor(async () => expect(await stops()).toEqual([RUST]));
+    });
+
+    it("should stop the turn from the Stop button", async () => {
+      // Given
+      const { user, stops } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await focusedComposer();
+
+      // When
+      await user.click(screen.getByRole("button", { name: "Stop" }));
+
+      // Then
+      await waitFor(async () => expect(await stops()).toEqual([RUST]));
+    });
+  });
+
+  describe("given a message queued", () => {
+    it("should remove it from the thread once deleted", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, QUEUED]],
+      });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      await user.click(screen.getByRole("button", { name: "Delete" }));
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+      expect(threadTexts()).toEqual(["Busco guías."]);
+    });
+
+    it("should show it as the learner's once it went", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), id: QUEUED_A.id, text: "a" });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+      emit({ _tag: "QueuedMessageSent", dojoId: RUST, seq: Seq.make(4), id: QUEUED_A.id });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(5), turn: "tutor" });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+      expect(threadTexts()).toEqual(["Busco guías.", "a"]);
+    });
+
+    it("should drop it once main says it was deleted", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, QUEUED]],
+      });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      emit({ _tag: "QueuedMessageDeleted", dojoId: RUST, seq: Seq.make(3), id: QUEUED_A.id });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+    });
+  });
+});
+
+describe("InterviewPage's failed turns", () => {
+  describe("given the tutor's turn fails on a usage limit until 18:00", () => {
+    it("should say so in plain words, with Try again", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "usage-limit", SIX_PM.toISOString());
+
+      // Then
+      await screen.findByText("You've hit your usage limit until 18:00");
+      expect(failureState()).toEqual({
+        thread: ["Busco guías."],
+        tryAgain: true,
+        composer: "true",
+      });
+    });
+  });
+
+  describe.each([
+    ["connection", "Lost connection"],
+    ["crash", "Your tutor stopped unexpectedly"],
+  ] as const)("given the tutor's turn fails as %s", (failure, line) => {
+    it(`should say "${line}", with Try again and the composer enabled`, async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, failure, null);
+
+      // Then
+      await screen.findByText(line);
+      expect(failureState()).toEqual({
+        thread: ["Busco guías."],
+        tryAgain: true,
+        composer: "true",
+      });
+    });
+  });
+
+  describe("given the tutor's turn fails to authenticate", () => {
+    it("should leave Try again out, for Reconnect", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "auth", null);
+
+      // Then
+      await screen.findByText("Your tutor can't connect to Claude");
+      expect(failureState().tryAgain).toEqual(false);
+    });
+
+    it("should block the composer and offer Reconnect, with the Claude Code login in use", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "auth", null);
+
+      // Then
+      await screen.findByText("Your tutor can't connect to Claude");
+      expect(reconnectState()).toEqual({
+        detail: "The Claude Code login on this Mac has expired. Your answers are saved.",
+        reconnect: true,
+        composer: "false",
+        placeholder: "Reconnect to keep talking",
+      });
+    });
+
+    it("should say the key was rejected, with the API key in use", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+        connection: new Connection({ inUse: "api-key", hasApiKey: true }),
+      });
+      await screen.findByText("Busco guías.");
+
+      // When
+      failWith(emit, "auth", null);
+
+      // Then
+      await screen.findByText("Your tutor can't connect to Claude");
+      expect(reconnectState()).toEqual({
+        detail: "The API key was rejected. Your answers are saved.",
+        reconnect: true,
+        composer: "false",
+        placeholder: "Reconnect to keep talking",
+      });
+    });
+  });
+
+  describe("given a turn that failed to authenticate", () => {
+    it("should open the panel on the problem on Reconnect, which Esc leaves open", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, AUTH_FAILED]],
+      });
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Reconnect" }));
+      await screen.findByRole("region", { name: "Reconnect Claude" });
+      await user.keyboard("{Escape}");
+
+      // Then
+      const panel = screen.getByRole("region", { name: "Reconnect Claude" });
+      expect({
+        description: hasText(
+          panel,
+          "Your tutor stopped mid-conversation. Fix the connection and it picks up where it left off.",
+        ),
+        problem: hasText(panel, "The login on this Mac has expired"),
+        steps: hasText(panel, "Open Terminal, run claude and sign in again, then check."),
+        checkAgain: within(panel).queryByRole("button", { name: "Check again" }) !== null,
+      }).toEqual({ description: true, problem: true, steps: true, checkAgain: true });
+    });
+
+    it("should close the panel once the check passes, and let the learner go on", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, AUTH_FAILED]],
+        claudeCodeLogin: true,
+      });
+      await user.click(await screen.findByRole("button", { name: "Reconnect" }));
+      const panel = await screen.findByRole("region", { name: "Reconnect Claude" });
+
+      // When
+      await user.click(within(panel).getByRole("button", { name: "Check again" }));
+
+      // Then
+      await screen.findByText("Reconnected with your Claude Code login");
+      expect({
+        panel: screen.queryByRole("region", { name: "Reconnect Claude" }) !== null,
+        reconnect: screen.queryByRole("button", { name: "Reconnect" }) !== null,
+        composer: composerState(),
+      }).toEqual({
+        panel: false,
+        reconnect: false,
+        composer: { editable: "true", placeholder: "Answer your tutor…" },
+      });
+    });
+  });
+
+  describe("given a turn that failed", () => {
+    it("should ask main to retry it on Try again", async () => {
+      // Given
+      const { user, retries } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, FAILED]],
+      });
+
+      // When
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+      // Then
+      await waitFor(async () => expect(await retries()).toEqual([RUST]));
+    });
+
+    it("should leave Try again out once the learner wrote after it", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, FAILED]],
+      });
+      await screen.findByRole("button", { name: "Try again" });
+
+      // When
+      emit({ _tag: "LearnerMessage", dojoId: RUST, seq: Seq.make(5), text: "¿Sigues?" });
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(6), turn: "tutor" });
+
+      // Then
+      await screen.findByText("¿Sigues?");
+      expect({ line: screen.queryByText("Lost connection") !== null, ...failureState() }).toEqual({
+        line: true,
+        thread: ["Busco guías.", "¿Sigues?"],
+        tryAgain: false,
+        composer: "true",
       });
     });
   });
 });
+
+describe("InterviewPage after Dojo quit mid-turn", () => {
+  describe("given a transcript whose tutor's turn Dojo stopped when it quit", () => {
+    it("should say so after what the tutor wrote, with no Try again", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...WORKING_DOJO, turn: "learner" })],
+        transcripts: [[RUST, STOPPED_ON_QUIT]],
+      });
+
+      // When
+      const line = await screen.findByText("Stopped when Dojo quit");
+
+      // Then
+      expect({
+        after: Boolean(
+          screen.getByText("Busco guías.").compareDocumentPosition(line) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+        ...failureState(),
+      }).toEqual({
+        after: true,
+        thread: ["Busco guías."],
+        tryAgain: false,
+        composer: "true",
+      });
+    });
+  });
+});
+
+const STOPPED_ON_QUIT = new Transcript({
+  seq: Seq.make(2),
+  turn: "learner",
+  items: [{ kind: "message", role: "tutor", text: "Busco guías." }, { kind: "stopped-on-quit" }],
+  queued: [],
+});
+
+const SIX_PM = new Date(2026, 11, 20, 18, 0);
+
+const AUTH_FAILED = new Transcript({
+  seq: Seq.make(4),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Busco guías." },
+    { kind: "failure", failure: "auth", retryAt: null },
+  ],
+  queued: [],
+});
+
+// The auth failure's second line, whether it offers Reconnect, and what the composer says.
+function reconnectState() {
+  const { editable, placeholder } = composerState();
+  return {
+    detail:
+      [
+        "The Claude Code login on this Mac has expired. Your answers are saved.",
+        "The API key was rejected. Your answers are saved.",
+      ].find((text) => screen.queryByText(text) !== null) ?? null,
+    reconnect: screen.queryByRole("button", { name: "Reconnect" }) !== null,
+    composer: editable,
+    placeholder,
+  };
+}
+
+// Whether the composer takes text, and the placeholder it shows.
+function composerState() {
+  const composer = screen.getByRole("textbox", { name: "Message your tutor" });
+  return {
+    editable: composer.getAttribute("contenteditable"),
+    placeholder:
+      ["Reconnect to keep talking", "Answer your tutor…"].find(
+        (text) => screen.queryByText(text) !== null,
+      ) ?? null,
+  };
+}
+
+// Some element inside reads exactly this, even across inline code.
+function hasText(container: HTMLElement, text: string) {
+  return [...container.querySelectorAll("*")].some((element) => element.textContent === text);
+}
+
+const FAILED = new Transcript({
+  seq: Seq.make(4),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Busco guías." },
+    { kind: "failure", failure: "connection", retryAt: null },
+  ],
+  queued: [],
+});
+
+// Main ends the tutor's turn in WRITING with a failure.
+function failWith(
+  emit: (event: Api.DojoEventDto) => void,
+  failure: Api.TurnFailure,
+  retryAt: string | null,
+) {
+  emit({ _tag: "TurnFailed", dojoId: RUST, seq: Seq.make(2), failure, retryAt });
+  emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+}
+
+// The conversation's messages, whether it offers Try again, and whether the composer takes text.
+function failureState() {
+  return {
+    thread: threadTexts(),
+    tryAgain: screen.queryByRole("button", { name: "Try again" }) !== null,
+    composer: screen
+      .getByRole("textbox", { name: "Message your tutor" })
+      .getAttribute("contenteditable"),
+  };
+}
+
+const WORKING_DOJO = new Dojo({
+  id: RUST,
+  name: "Rust para firmware",
+  phase: "planning",
+  turn: "tutor",
+});
+
+const WRITING = new Transcript({
+  seq: Seq.make(1),
+  turn: "tutor",
+  items: [{ kind: "message", role: "tutor", text: "Busco guías." }],
+  queued: [],
+});
+
+const QUEUED_A = { id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"), text: "a" };
+
+const QUEUED = new Transcript({
+  seq: Seq.make(2),
+  turn: "tutor",
+  items: [{ kind: "message", role: "tutor", text: "Busco guías." }],
+  queued: [QUEUED_A],
+});
+
+function onSonnetHigh(turn: "learner" | "tutor") {
+  return {
+    dojos: [
+      new Dojo({
+        id: RUST,
+        name: "Rust para firmware",
+        phase: "planning",
+        turn,
+        model: ModelId.make("sonnet"),
+        effort: "high",
+      }),
+    ],
+    transcripts: [
+      [RUST, new Transcript({ seq: Seq.make(4), turn, items: [], queued: [] })],
+    ] as const,
+    models: [SONNET, HAIKU],
+  };
+}
+
+// Base UI gives a tooltip no role, so it is found by the slot its content carries.
+function tooltip() {
+  return waitFor(() => {
+    const content = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]');
+    expect(content).not.toBeNull();
+    return content as HTMLElement;
+  });
+}
+
+const WORKING = "Your tutor is working. A change applies from its next turn.";
+const NOTES = [
+  "Quick answers, less thinking",
+  "A good balance for chatting",
+  "Careful lessons and feedback",
+  "Harder topics, slower",
+  "The most thorough, the slowest",
+  "The model decides",
+];
+
+// The menu's models, effort segments, the chosen level's note, the reset button, whether it says
+// the change waits for the next turn, and its footer.
+function menuState(menu: HTMLElement) {
+  const inMenu = within(menu);
+  const models = inMenu.queryByRole("radiogroup", { name: "Model" });
+  const efforts = inMenu.queryByRole("radiogroup", { name: "Effort" });
+  const reset = inMenu.queryByRole("button", { name: /default/i });
+  return {
+    models: (models === null ? [] : within(models).getAllByRole("radio")).map((radio) => ({
+      name: radio.querySelector("[data-model-name]")?.textContent,
+      description: radio.querySelector("[data-model-description]")?.textContent,
+      checked: radio.getAttribute("aria-checked") === "true",
+    })),
+    efforts: (efforts === null ? [] : within(efforts).getAllByRole("radio")).map((radio) => ({
+      name: radio.textContent,
+      checked: radio.getAttribute("aria-checked") === "true",
+    })),
+    note: NOTES.find((note) => inMenu.queryByText(note) !== null) ?? null,
+    reset: reset?.textContent ?? null,
+    working: inMenu.queryByText(WORKING) !== null,
+    footer: inMenu.queryByText("More providers later")?.textContent ?? null,
+  };
+}
 
 function renderAt(
   path: string,
   main: {
     dojos: ReadonlyArray<Dojo>;
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
+    models?: ReadonlyArray<Model>;
+    failedModelLists?: number;
+    connection?: Connection;
+    claudeCodeLogin?: boolean;
   },
 ) {
   const runtime = ManagedRuntime.make(
@@ -375,7 +1133,15 @@ function renderAt(
   runtime.runSync(
     Effect.all([
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-        Ref.set(store.connection, new Connection({ inUse: "claude-code", hasApiKey: false })),
+        Effect.all([
+          Ref.set(
+            store.connection,
+            main.connection ?? new Connection({ inUse: "claude-code", hasApiKey: false }),
+          ),
+          Ref.set(store.models, main.models ?? []),
+          Ref.set(store.failedModelLists, main.failedModelLists ?? 0),
+          Ref.set(store.claudeCodeLogin, main.claudeCodeLogin ?? false),
+        ]),
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, main.dojos)),
       InMemorySessionRepository.InMemorySessionStore.use((store) =>
@@ -383,7 +1149,8 @@ function renderAt(
       ),
     ]),
   );
-  const queryClient = new QueryClient();
+  // The models' one retry would otherwise wait a second.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -408,6 +1175,19 @@ function renderAt(
     sent: () =>
       runtime.runPromise(
         InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),
+      ),
+    // Each model and effort the page sent to main.
+    choices: () =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.choices)),
+      ),
+    stops: () =>
+      runtime.runPromise(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.stops)),
+      ),
+    retries: () =>
+      runtime.runPromise(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.retries)),
       ),
   };
 }
@@ -453,6 +1233,19 @@ function activityLines() {
       text: line.textContent,
       spinning: within(line).queryByRole("progressbar") !== null,
       ...(line.dataset.status === "failed" ? { muted: true } : {}),
+    }));
+}
+
+// Each queued message's text, its status, and whether it can still be deleted.
+function queuedMessages() {
+  const list = screen.queryByRole("list", { name: "Queued messages" });
+  if (list === null) return [];
+  return within(list)
+    .queryAllByRole("listitem")
+    .map((item) => ({
+      text: within(item).getByRole("article").textContent,
+      status: within(item).queryByText("Queued")?.textContent,
+      deletable: within(item).queryByRole("button", { name: "Delete" }) !== null,
     }));
 }
 

@@ -1,19 +1,39 @@
-import { DojoId, type Seq } from "@dojo/api-schema";
+import { DojoId, QueuedMessageId, type Seq } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Transcript } from "../entities/transcript.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { MessageAlreadySentException } from "../exceptions/message-already-sent.exception";
+import type { NothingToRetryException } from "../exceptions/nothing-to-retry.exception";
+import type { TutorNotWorkingException } from "../exceptions/tutor-not-working.exception";
 import { Message } from "../value-objects/message.vo";
 
 export const SendMessageInput = Schema.Struct({ dojoId: DojoId, message: Message });
 export type SendMessageInput = typeof SendMessageInput.Type;
 
+export const DeleteQueuedMessageInput = Schema.Struct({ dojoId: DojoId, id: QueuedMessageId });
+export type DeleteQueuedMessageInput = typeof DeleteQueuedMessageInput.Type;
+
+/** A message in the Dojo's transcript as of `seq`, or one waiting for the tutor's turn to end. */
+export type SendOutcome =
+  | { readonly _tag: "Sent"; readonly seq: Seq }
+  | { readonly _tag: "Queued"; readonly id: QueuedMessageId };
+
 export class SessionRepository extends Context.Service<
   SessionRepository,
   {
     readonly transcript: (dojoId: DojoId) => Effect.Effect<Transcript, InfrastructureException>;
-    /** Gives the Dojo's `seq` once the message is in its transcript. */
-    readonly send: (input: SendMessageInput) => Effect.Effect<Seq, InfrastructureException>;
+    readonly send: (input: SendMessageInput) => Effect.Effect<SendOutcome, InfrastructureException>;
+    readonly deleteQueued: (
+      input: DeleteQueuedMessageInput,
+    ) => Effect.Effect<void, MessageAlreadySentException | InfrastructureException>;
+    readonly stop: (
+      dojoId: DojoId,
+    ) => Effect.Effect<void, TutorNotWorkingException | InfrastructureException>;
+    /** Asks the tutor to continue the turn that failed last. */
+    readonly retry: (
+      dojoId: DojoId,
+    ) => Effect.Effect<void, NothingToRetryException | InfrastructureException>;
   }
 >()("client/domain/repositories/SessionRepository") {}

@@ -5,9 +5,9 @@ import {
   getTranscript,
   type TranscriptSnapshot,
 } from "../../../application/use-cases/session/get-transcript.use-case";
-import type { TranscriptEvent } from "../../../domain/entities/transcript-entry.entity";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import type { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
+import { conversationOf } from "../../../domain/services/conversation.service";
 
 export const getTranscriptController = (
   input: unknown,
@@ -43,17 +43,5 @@ export const getTranscriptController = (
 const decodeRequest = Schema.decodeUnknownEffect(Api.GetTranscriptRequestDto);
 
 function toTranscriptDto({ entries, turn }: TranscriptSnapshot): Api.TranscriptDto {
-  return {
-    seq: entries.at(-1)?.seq ?? Api.Seq.make(0),
-    turn,
-    items: entries.reduce<Api.TranscriptDto["items"]>(
-      (items, { event }) => Api.applyToTranscriptItems(items, toItemsEvent(event)),
-      [],
-    ),
-  };
-}
-
-// Main stores a tool's activity under the name the client receives it by.
-function toItemsEvent(event: TranscriptEvent): Api.TranscriptItemsEvent {
-  return event._tag === "ToolActivity" ? { ...event, _tag: "ToolActivityChanged" } : event;
+  return { seq: entries.at(-1)?.seq ?? Api.Seq.make(0), turn, ...conversationOf(entries) };
 }

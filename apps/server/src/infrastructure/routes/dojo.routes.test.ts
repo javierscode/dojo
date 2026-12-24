@@ -24,7 +24,14 @@ describe("dojoRoutes", () => {
       // Then
       expect(response).toEqual({
         status: 201,
-        body: { id: expect.any(String), name: "Rust", phase: "planning", turn: "tutor" },
+        body: {
+          id: expect.any(String),
+          name: "Rust",
+          phase: "planning",
+          turn: "tutor",
+          model: null,
+          effort: null,
+        },
       });
     });
 
@@ -37,6 +44,23 @@ describe("dojoRoutes", () => {
 
       // Then
       expect(response).toEqual({ status: 200, body: [] });
+    });
+
+    it("should reach setModelAndEffortController on dojo.setModelAndEffort", async () => {
+      // Given
+      const { registry, runtime } = registered();
+
+      // When
+      const response = await registry
+        .invoke("dojo.setModelAndEffort", {
+          dojoId: "0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f",
+          model: "sonnet",
+          effort: null,
+        })
+        .finally(() => runtime.dispose());
+
+      // Then
+      expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
     });
   });
 });

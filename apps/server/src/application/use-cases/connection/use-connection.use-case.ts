@@ -4,6 +4,7 @@ import { Connection } from "../../../domain/entities/connection.entity";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 import { ProviderRepository } from "../../../domain/repositories/provider.repository";
 import { NoApiKeyException } from "../../exceptions/connection/no-api-key.exception";
+import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
 
 export type UseConnectionRequest = { readonly method: ConnectionMethod };
 
@@ -15,6 +16,7 @@ export const useConnection = Effect.fn("useConnection")(function* (request: UseC
       ? yield* putStoredKeyInUse(yield* connections.get)
       : (yield* readOrEmpty).putInUse(request.method);
   yield* connections.save(next);
+  yield* (yield* SessionSupervisor).connectionChanged;
   return next;
 });
 

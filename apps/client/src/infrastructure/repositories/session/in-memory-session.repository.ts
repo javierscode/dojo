@@ -1,10 +1,13 @@
-import { type DojoId, Seq } from "@dojo/api-schema";
+import { type DojoId, QueuedMessageId, Seq } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import { MessageAlreadySentException } from "../../../domain/exceptions/message-already-sent.exception";
+import { NothingToRetryException } from "../../../domain/exceptions/nothing-to-retry.exception";
+import { TutorNotWorkingException } from "../../../domain/exceptions/tutor-not-working.exception";
 import {
   type SendMessageInput,
   SessionRepository,
@@ -16,6 +19,10 @@ export class InMemorySessionStore extends Context.Service<
   {
     readonly transcripts: Ref.Ref<ReadonlyMap<DojoId, Transcript>>;
     readonly sent: Ref.Ref<ReadonlyArray<SendMessageInput>>;
+    /** Each Dojo whose turn was stopped, once per stop. */
+    readonly stops: Ref.Ref<ReadonlyArray<DojoId>>;
+    /** Each Dojo whose failed turn was retried, once per retry. */
+    readonly retries: Ref.Ref<ReadonlyArray<DojoId>>;
   }
 >()("client/infrastructure/repositories/session/InMemorySessionStore") {}
 
@@ -25,6 +32,8 @@ const storeLayer = Layer.effect(
     return InMemorySessionStore.of({
       transcripts: yield* Ref.make<ReadonlyMap<DojoId, Transcript>>(new Map()),
       sent: yield* Ref.make<ReadonlyArray<SendMessageInput>>([]),
+      stops: yield* Ref.make<ReadonlyArray<DojoId>>([]),
+      retries: yield* Ref.make<ReadonlyArray<DojoId>>([]),
     });
   }),
 );
@@ -38,28 +47,60 @@ export const layer = Layer.effect(
         const found = transcripts.get(dojoId);
         return found === undefined ? Effect.fail(unknownDojo()) : Effect.succeed(found);
       });
+    const save = (dojoId: DojoId, transcript: Transcript) =>
+      Ref.update(store.transcripts, (transcripts) => new Map(transcripts).set(dojoId, transcript));
     return SessionRepository.of({
       transcript,
-      // Main answers 409 during the tutor's turn, which the renderer takes as a failure.
       send: (input) =>
         Effect.gen(function* () {
           const before = yield* transcript(input.dojoId);
-          if (before.turn === "tutor")
-            return yield* new InfrastructureException({
-              cause: new Error("The tutor is still working."),
-            });
-          const after = before
-            .apply({
-              _tag: "LearnerMessage",
-              seq: Seq.make(before.seq + 1),
-              text: input.message.map((segment) => segment.text).join(""),
-            })
-            .apply({ _tag: "TurnChanged", seq: Seq.make(before.seq + 2), turn: "tutor" });
-          yield* Ref.update(store.transcripts, (transcripts) =>
-            new Map(transcripts).set(input.dojoId, after),
-          );
+          const text = input.message.map((segment) => segment.text).join("");
           yield* Ref.update(store.sent, (sent) => [...sent, input]);
-          return after.seq;
+          if (before.turn === "tutor") {
+            const id = QueuedMessageId.make(crypto.randomUUID());
+            yield* save(
+              input.dojoId,
+              before.apply({ _tag: "MessageQueued", seq: Seq.make(before.seq + 1), id, text }),
+            );
+            return { _tag: "Queued" as const, id };
+          }
+          const after = before
+            .apply({ _tag: "LearnerMessage", seq: Seq.make(before.seq + 1), text })
+            .apply({ _tag: "TurnChanged", seq: Seq.make(before.seq + 2), turn: "tutor" });
+          yield* save(input.dojoId, after);
+          return { _tag: "Sent" as const, seq: after.seq };
+        }),
+      deleteQueued: (input) =>
+        Effect.gen(function* () {
+          const before = yield* transcript(input.dojoId);
+          if (!before.queued.some((message) => message.id === input.id))
+            return yield* new MessageAlreadySentException();
+          yield* save(
+            input.dojoId,
+            before.apply({
+              _tag: "QueuedMessageDeleted",
+              seq: Seq.make(before.seq + 1),
+              id: input.id,
+            }),
+          );
+        }),
+      // Main answers at once; the interrupted turn ends through the events it pushes later.
+      stop: (dojoId) =>
+        Effect.gen(function* () {
+          const current = yield* transcript(dojoId);
+          if (current.turn !== "tutor") return yield* new TutorNotWorkingException();
+          yield* Ref.update(store.stops, (stops) => [...stops, dojoId]);
+        }),
+      retry: (dojoId) =>
+        Effect.gen(function* () {
+          const before = yield* transcript(dojoId);
+          if (before.turn === "tutor" || before.items.at(-1)?.kind !== "failure")
+            return yield* new NothingToRetryException();
+          yield* Ref.update(store.retries, (retries) => [...retries, dojoId]);
+          yield* save(
+            dojoId,
+            before.apply({ _tag: "TurnChanged", seq: Seq.make(before.seq + 1), turn: "tutor" }),
+          );
         }),
     });
   }),

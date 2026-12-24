@@ -1,16 +1,30 @@
-import { type DojoDto, DojoId, Seq } from "@dojo/api-schema";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type DojoDto,
+  DojoId,
+  ModelId,
+  QueuedMessageId,
+  type SendMessageQueuedResponseDto,
+  Seq,
+} from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
+import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { sendMessageController } from "./send-message.controller";
@@ -74,32 +88,425 @@ describe("sendMessageController", () => {
   });
 
   describe("given the tutor's turn is still open", () => {
-    it.effect("should fail to send, reaching neither the tutor nor the transcript", () =>
+    it.effect("should queue the message, keeping it from the tutor", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(OPEN_TURN);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+
+        // Then
+        const id = queuedIdOf(response);
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        const clientEvents = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
+        expect({
+          response,
+          received: (yield* provider.sessions).map((session) => session.received),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry),
+          pushed: (yield* Ref.get(clientEvents.published)).slice(2),
+        }).toEqual({
+          response: { status: 202, body: { queued: { id } } },
+          received: [[KICKOFF]],
+          transcript: [
+            entry(1, { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }),
+            entry(2, { _tag: "TutorTextDelta", text: "Hola" }),
+            entry(3, { _tag: "MessageQueued", id, text: "Y en no_std?" }),
+          ],
+          pushed: [
+            {
+              topic: "dojo",
+              event: { _tag: "MessageQueued", dojoId, seq: 3, id, text: "Y en no_std?" },
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given two messages queued during the tutor's turn", () => {
+    it.effect("should send both, in order and as one turn, when the turn ends", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(OPEN_TURN);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const a = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+        const b = queuedIdOf(yield* sendMessageController({ dojoId, text: "b" }));
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* publishedOnce(8);
+
+        // Then
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          received: (yield* provider.sessions).map((session) => session.received),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry).slice(4),
+        }).toEqual({
+          received: [[KICKOFF, { text: "a" }, { text: "b" }]],
+          transcript: [
+            entry(5, { _tag: "TurnChanged", turn: "learner" }),
+            entry(6, { _tag: "QueuedMessageSent", id: a }),
+            entry(7, { _tag: "QueuedMessageSent", id: b }),
+            entry(8, { _tag: "TurnChanged", turn: "tutor" }),
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the tutor's last turn failed", () => {
+    it.effect("should resume the failed session and send the message there", () =>
       Effect.gen(function* () {
         // Given
         yield* TestClock.setTime(AT.epochMilliseconds);
         yield* connect();
         yield* script([
           { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
-          { _tag: "TextDelta", text: "Hola" },
+          {
+            _tag: "TurnEnded",
+            reason: "failed",
+            kind: "crash",
+            message: "The CLI stopped.",
+            retryAt: Option.none(),
+          },
         ]);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(2);
+        yield* publishedOnce(3);
 
         // When
         const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
 
         // Then
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          sessions: (yield* provider.sessions).map(({ spec, received, closed }) => ({
+            resume: spec.resume,
+            received,
+            closed,
+          })),
+        }).toEqual({
+          response: { status: 200, body: { seq: 5 } },
+          sessions: [
+            { resume: Option.none(), received: [KICKOFF], closed: true },
+            { resume: Option.some("n1"), received: [{ text: "Para un ESP32" }], closed: false },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message queued during a turn that then failed", () => {
+    it.effect("should send it with the learner's next message as one turn", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(OPEN_TURN);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(2);
+        const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        yield* provider.emit([
+          {
+            _tag: "TurnEnded",
+            reason: "failed",
+            kind: "crash",
+            message: "The CLI stopped.",
+            retryAt: Option.none(),
+          },
+        ]);
+        yield* publishedOnce(5);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "b" });
+
+        // Then
         const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
         expect({
           response,
-          received: (yield* provider.sessions).map((session) => session.received),
-          seqs: (yield* Ref.get(transcript.lines)).map((line) => line.entry.seq),
+          sends: (yield* provider.sessions).map((session) => session.sends),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry).slice(5),
         }).toEqual({
-          response: { status: 409, body: { _tag: "TutorStillWorking" } },
-          received: [[KICKOFF]],
-          seqs: [1, 2],
+          response: { status: 200, body: { seq: 8 } },
+          sends: [[[KICKOFF]], [[{ text: "a" }, { text: "b" }]]],
+          transcript: [
+            entry(6, { _tag: "QueuedMessageSent", id: queued }),
+            entry(7, { _tag: "LearnerMessage", text: "b" }),
+            entry(8, { _tag: "TurnChanged", turn: "tutor" }),
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a closed session Claude never named", () => {
+    it.effect("should start a fresh one with the topic and the conversation so far", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script([{ _tag: "TextDelta", text: "Hola" }, CRASHED]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(3);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          sessions: (yield* provider.sessions).map(({ spec, sends, closed }) => ({
+            resume: spec.resume,
+            sends,
+            closed,
+          })),
+        }).toEqual({
+          response: { status: 200, body: { seq: 5 } },
+          sessions: [
+            { resume: Option.none(), sends: [[KICKOFF]], closed: true },
+            {
+              resume: Option.none(),
+              sends: [
+                [
+                  REJOIN,
+                  { text: "Earlier conversation:\n\nTutor: Hola" },
+                  { text: "Para un ESP32" },
+                ],
+              ],
+              closed: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo with a session from before the app launched", () => {
+    it.effect("should resume it by its native id on the first send, with the stored model", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([
+            { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+            { _tag: "TextDelta", text: "Hola, ¿para qué?" },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(3);
+          const dojos = yield* DojoRepository;
+          const dojo = Option.getOrThrow(yield* dojos.get(dojoId));
+          yield* dojos.save(dojo.withModelAndEffort(ModelId.make("sonnet"), Option.some("high")));
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { openedAtLaunch, response, sessions } = yield* Effect.gen(function* () {
+          yield* connect();
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          const openedAtLaunch = (yield* provider.sessions).length;
+          const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+          return { openedAtLaunch, response, sessions: yield* provider.sessions };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          openedAtLaunch,
+          response,
+          sessions: sessions.map(({ spec, received }) => ({
+            resume: spec.resume,
+            model: spec.model,
+            effort: spec.effort,
+            received,
+          })),
+        }).toEqual({
+          openedAtLaunch: 0,
+          response: { status: 200, body: { seq: 5 } },
+          sessions: [
+            {
+              resume: Option.some("n1"),
+              model: Option.some("sonnet"),
+              effort: Option.some("high"),
+              received: [{ text: "Para un ESP32" }],
+            },
+          ],
+        });
+      }),
+    );
+  });
+
+  describe("given a message still queued when the app quit mid-turn", () => {
+    it.effect("should send it with the learner's first message after the relaunch", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const { dojoId, queued } = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script(OPEN_TURN);
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(2);
+          const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+          return { dojoId, queued };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { response, sessions, transcript } = yield* Effect.gen(function* () {
+          yield* connect();
+          const response = yield* sendMessageController({ dojoId, text: "b" });
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          return {
+            response,
+            sessions: yield* provider.sessions,
+            transcript: yield* transcriptOf(dojoId),
+          };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          response,
+          sessions: sessions.map(({ spec, sends }) => ({ resume: spec.resume, sends })),
+          transcript: transcript.map(({ seq, event }) => ({ seq, event })).slice(2),
+        }).toEqual({
+          response: { status: 200, body: { seq: 7 } },
+          sessions: [{ resume: Option.some("n1"), sends: [[{ text: "a" }, { text: "b" }]] }],
+          transcript: [
+            { seq: 3, event: { _tag: "MessageQueued", id: queued, text: "a" } },
+            { seq: 4, event: { _tag: "TurnEnded", reason: "stopped-on-quit" } },
+            { seq: 5, event: { _tag: "QueuedMessageSent", id: queued } },
+            { seq: 6, event: { _tag: "LearnerMessage", text: "b" } },
+            { seq: 7, event: { _tag: "TurnChanged", turn: "tutor" } },
+          ],
+        });
+      }),
+    );
+  });
+
+  describe("given a session to resume that Claude no longer has", () => {
+    it.effect("should start a fresh one with the topic and history, then the message", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([
+            { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+            searching("running"),
+            searching("done"),
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          const dojoId = yield* createDojo("Rust para firmware");
+          yield* publishedOnce(4);
+          yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          yield* provider.emit([
+            { _tag: "TextDelta", text: "Hola, ¿para qué?" },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          yield* publishedOnce(8);
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { response, sessions, nativeId } = yield* Effect.gen(function* () {
+          yield* connect();
+          yield* script([{ _tag: "ResumeFailed" }]);
+          yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n2") }]);
+          const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          yield* publishedOnce(3);
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
+          return {
+            response,
+            sessions: yield* provider.sessions,
+            nativeId: Option.flatMap(dojo.liveSession, (live) => live.nativeId),
+          };
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // Then
+        expect({
+          response,
+          sessions: sessions.map(({ spec, sends, closed }) => ({
+            resume: spec.resume,
+            sends,
+            closed,
+          })),
+          nativeId,
+        }).toEqual({
+          response: { status: 200, body: { seq: 10 } },
+          sessions: [
+            { resume: Option.some("n1"), sends: [[{ text: "Y en no_std?" }]], closed: true },
+            {
+              resume: Option.none(),
+              sends: [
+                [
+                  REJOIN,
+                  {
+                    text: "Earlier conversation:\n\nLearner: Para un ESP32\nTutor: Hola, ¿para qué?",
+                  },
+                  { text: "Y en no_std?" },
+                ],
+              ],
+              closed: false,
+            },
+          ],
+          nativeId: Option.some("n2"),
+        });
+      }),
+    );
+  });
+
+  describe("given a session to resume that Claude no longer has, and no connection to start over", () => {
+    it.effect("should fail the turn as a crash and hand it back to the learner", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }, CRASHED]);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* publishedOnce(3);
+        yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
+        yield* Ref.set(
+          connections.connection,
+          new Connection({ inUse: Option.none(), apiKey: Option.none() }),
+        );
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "ResumeFailed" }]);
+        yield* publishedOnce(7);
+
+        // Then
+        const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
+        expect({
+          sessions: (yield* provider.sessions).map(({ spec, closed }) => ({
+            resume: spec.resume,
+            closed,
+          })),
+          transcript: (yield* Ref.get(transcript.lines)).map((line) => line.entry).slice(5),
+        }).toEqual({
+          sessions: [
+            { resume: Option.none(), closed: true },
+            { resume: Option.some("n1"), closed: true },
+          ],
+          transcript: [
+            entry(6, { _tag: "TurnFailed", failure: "crash", retryAt: Option.none() }),
+            entry(7, { _tag: "TurnChanged", turn: "learner" }),
+          ],
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -137,6 +544,38 @@ describe("sendMessageController", () => {
   });
 });
 
+// The tutor's first reply, still being written.
+const OPEN_TURN: ReadonlyArray<ProviderEvent> = [
+  { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+  { _tag: "TextDelta", text: "Hola" },
+];
+
+const CRASHED: ProviderEvent = {
+  _tag: "TurnEnded",
+  reason: "failed",
+  kind: "crash",
+  message: "The CLI stopped.",
+  retryAt: Option.none(),
+};
+
+function searching(status: "running" | "done"): ProviderEvent {
+  return {
+    _tag: "ToolActivity",
+    toolUseId: "t1",
+    tool: "WebSearch",
+    input: { query: "esp32 rust" },
+    status,
+  };
+}
+
+// The id main gave a queued message, or a stand-in when it queued none.
+function queuedIdOf(response: { body: unknown }) {
+  return (
+    (response.body as Partial<SendMessageQueuedResponseDto>).queued?.id ??
+    QueuedMessageId.make("00000000-0000-4000-8000-000000000000")
+  );
+}
+
 function fakes() {
   return SessionSupervisor.layer.pipe(
     Layer.provideMerge(
@@ -148,6 +587,28 @@ function fakes() {
         InMemoryClientEventRepository.layer,
       ),
     ),
+  );
+}
+
+function fsFakes(folder: string) {
+  return SessionSupervisor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FsTranscriptRepository.layer.pipe(
+          Layer.provideMerge(FsDojoRepository.layer({ root: folder })),
+        ),
+        InMemoryProviderRepository.layer,
+        InMemoryConnectionRepository.layer,
+        InMemoryClientEventRepository.layer,
+      ),
+    ),
+  );
+}
+
+function temporaryFolder() {
+  return Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "dojo-send-"))),
+    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
   );
 }
 
@@ -182,3 +643,14 @@ const publishedOnce = Effect.fn(function* (count: number) {
 function entry(seq: number, event: TranscriptEntry["event"]) {
   return new TranscriptEntry({ seq: Seq.make(seq), at: AT, event });
 }
+
+const REJOIN = {
+  text: "Today is 2026-12-20. Your earlier session with this learner was lost; the conversation so far follows.\nThe learner wants to learn: Rust para firmware",
+};
+
+// The Dojo's live transcript, read back from its folder.
+const transcriptOf = Effect.fn(function* (dojoId: DojoId) {
+  const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
+  const { id } = Option.getOrThrow(dojo.liveSession);
+  return yield* (yield* TranscriptRepository).read(dojoId, id);
+});

@@ -131,6 +131,16 @@ function stubMain(main: MainState): Invoke {
     switch (channel) {
       case "connection.get":
         return { status: 200, body: connection };
+      case "connection.listModels":
+        return {
+          status: 200,
+          body: main.models.map(({ id, name, description, efforts }): Api.ModelDto => ({
+            id,
+            name,
+            description,
+            efforts,
+          })),
+        };
       case "connection.checkClaudeCodeLogin":
         return {
           status: 200,

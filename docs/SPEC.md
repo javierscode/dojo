@@ -62,7 +62,7 @@ The app lists Dojos by reading the root, and there is no registry. A Dojo's disp
 - **Running and failing:**
   - Every Dojo's live session keeps running while the learner is in another Dojo. The switcher's badge counts the Dojos waiting on the learner.
   - When a turn fails for any reason other than auth (a usage limit, a lost connection, an SDK crash), it ends there, and the chat says so in plain words ("You've hit your usage limit until 18:00", "Lost connection") with "Try again", which resumes the session. Answers are kept and the composer stays enabled. Auth failures go through Reconnect (see Connecting Claude).
-  - Quitting while a tutor works asks first ("2 tutors are still working. Quit anyway?"). On the next launch each session resumes, and a cut turn is marked "Stopped when Dojo quit".
+  - Quitting while a tutor works asks first ("2 tutors are still working. Quit anyway?"). On the next launch each session resumes, and a cut turn is marked "Stopped when Dojo quit". A message still queued when the app quits, whether the tutor was working or a failed turn held it, stays queued: it can still be deleted, and goes with the next turn the learner starts, by writing or with "Try again".
   - Archiving a Dojo stops its tutor's turn first. Undo restores the Dojo, not the turn.
 
 ### App tools

@@ -1,10 +1,17 @@
-import { ActivityStatus } from "@dojo/api-schema";
-import { Context, type Effect, type Option, Schema, type Scope, type Stream } from "effect";
+import { ActivityStatus, type Effort, type ModelId, TurnFailure } from "@dojo/api-schema";
+import {
+  type Array,
+  Context,
+  type Effect,
+  type Option,
+  Schema,
+  type Scope,
+  type Stream,
+} from "effect";
+import type { ModelInfo } from "../entities/model-info.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
 import type { Credentials } from "../value-objects/credentials.vo";
-import type { Effort } from "../value-objects/effort.vo";
-import type { ModelId } from "../value-objects/model-id.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
 
 export interface SessionSpec {
@@ -36,12 +43,29 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
 });
 export type ToolActivity = typeof ToolActivity.Type;
 
-export const TurnEnded = Schema.TaggedStruct("TurnEnded", {
-  reason: Schema.Literals(["completed", "interrupted", "failed"]),
-});
+/** `message` is the provider's own words, for the log; `retryAt` is when a usage limit resets. */
+export const TurnEnded = Schema.Union([
+  Schema.TaggedStruct("TurnEnded", { reason: Schema.Literals(["completed", "interrupted"]) }),
+  Schema.TaggedStruct("TurnEnded", {
+    reason: Schema.Literal("failed"),
+    kind: TurnFailure,
+    message: Schema.String,
+    retryAt: Schema.Option(Schema.Date),
+  }),
+]);
 export type TurnEnded = typeof TurnEnded.Type;
 
-export const ProviderEvent = Schema.Union([SessionStarted, TextDelta, ToolActivity, TurnEnded]);
+/** The session to resume is gone from the provider; the session ends without a turn. */
+export const ResumeFailed = Schema.TaggedStruct("ResumeFailed", {});
+export type ResumeFailed = typeof ResumeFailed.Type;
+
+export const ProviderEvent = Schema.Union([
+  SessionStarted,
+  TextDelta,
+  ToolActivity,
+  TurnEnded,
+  ResumeFailed,
+]);
 export type ProviderEvent = typeof ProviderEvent.Type;
 
 /** A live session with the provider, alive until the scope it was opened in closes. */
@@ -50,12 +74,27 @@ export interface ProviderSession {
   readonly nativeId: Effect.Effect<SessionNativeId, InfrastructureException>;
   /** Single consumer: every event is delivered once. */
   readonly events: Stream.Stream<ProviderEvent, InfrastructureException>;
-  readonly send: (message: TutorMessage) => Effect.Effect<void, InfrastructureException>;
+  /** One call is one turn: the messages reach the provider together, in order. */
+  readonly send: (
+    messages: Array.NonEmptyReadonlyArray<TutorMessage>,
+  ) => Effect.Effect<void, InfrastructureException>;
+  /** Applies from the tutor's next turn. */
+  readonly setModel: (model: ModelId) => Effect.Effect<void, InfrastructureException>;
+  /** Applies from the tutor's next turn; none goes back to the model's own level. */
+  readonly setEffort: (
+    effort: Option.Option<Effort>,
+  ) => Effect.Effect<void, InfrastructureException>;
+  /** Stops the turn in progress, which then ends with `TurnEnded("interrupted")`. */
+  readonly interrupt: Effect.Effect<void, InfrastructureException>;
 }
 
 export class ProviderRepository extends Context.Service<
   ProviderRepository,
   {
+    /** The models the credentials can use, in the provider's order. */
+    readonly listModels: (
+      credentials: Credentials,
+    ) => Effect.Effect<ReadonlyArray<ModelInfo>, InfrastructureException>;
     readonly checkConnection: (
       credentials: Credentials,
     ) => Effect.Effect<ConnectionCheck, InfrastructureException>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { close, finishFirstRun, open, toggle } from "./settings-panel.state";
+import { checkPassed, close, finishFirstRun, open, toggle } from "./settings-panel.state";
 
 describe("SettingsPanelState", () => {
   describe("given the panel closed", () => {
@@ -23,6 +23,17 @@ describe("SettingsPanelState", () => {
 
       // Then
       expect(next).toEqual({ status: "open", mode: "settings" });
+    });
+
+    it("should open it to reconnect", () => {
+      // Given
+      const panel = { status: "closed" } as const;
+
+      // When
+      const next = open("reconnect")(panel);
+
+      // Then
+      expect(next).toEqual({ status: "open", mode: "reconnect" });
     });
 
     it("should skip closing it", () => {
@@ -58,6 +69,17 @@ describe("SettingsPanelState", () => {
 
       // Then
       expect(next).toEqual({ status: "closed" });
+    });
+
+    it("should stay open once a check passes", () => {
+      // Given
+      const panel = { status: "open", mode: "settings" } as const;
+
+      // When
+      const next = checkPassed(panel);
+
+      // Then
+      expect(next).toBe(panel);
     });
 
     it("should close it on toggle", () => {
@@ -101,6 +123,41 @@ describe("SettingsPanelState", () => {
 
       // When
       const next = finishFirstRun(panel);
+
+      // Then
+      expect(next).toEqual({ status: "closed" });
+    });
+  });
+
+  describe("given the panel open to reconnect", () => {
+    it("should ignore close", () => {
+      // Given
+      const panel = { status: "open", mode: "reconnect" } as const;
+
+      // When
+      const next = close(panel);
+
+      // Then
+      expect(next).toBe(panel);
+    });
+
+    it("should ignore toggle", () => {
+      // Given
+      const panel = { status: "open", mode: "reconnect" } as const;
+
+      // When
+      const next = toggle(panel);
+
+      // Then
+      expect(next).toBe(panel);
+    });
+
+    it("should close it once a check passes", () => {
+      // Given
+      const panel = { status: "open", mode: "reconnect" } as const;
+
+      // When
+      const next = checkPassed(panel);
 
       // Then
       expect(next).toEqual({ status: "closed" });

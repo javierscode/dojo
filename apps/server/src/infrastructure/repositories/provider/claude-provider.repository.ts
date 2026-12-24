@@ -3,14 +3,19 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
   type HookCallback,
+  type ModelInfo as SdkModelInfo,
   type Options,
+  type Query,
   query,
+  type SDKAssistantMessageError,
   type SDKMessage,
+  type SDKResultMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import Anthropic, { AuthenticationError } from "@anthropic-ai/sdk";
-import type { ApiKey } from "@dojo/api-schema";
+import { type ApiKey, type ConnectionMethod, ModelId } from "@dojo/api-schema";
 import {
+  type Array,
   type Cause,
   Deferred,
   Effect,
@@ -18,20 +23,24 @@ import {
   Option,
   Queue,
   Redacted,
+  Ref,
   Schema,
   type Scope,
   Stream,
 } from "effect";
+import { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import {
   type ProviderEvent,
   ProviderRepository,
   type ProviderSession,
+  ResumeFailed,
   type SessionSpec,
   SessionStarted,
   TextDelta,
   ToolActivity,
-  TurnEnded,
+  type TutorMessage,
+  type TurnEnded,
 } from "../../../domain/repositories/provider.repository";
 import { decide, readTools } from "../../../domain/services/path-policy.service";
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
@@ -42,7 +51,8 @@ import { SessionNativeId } from "../../../domain/value-objects/session-native-id
 export type StartQuery = (params: {
   prompt: AsyncIterable<SDKUserMessage>;
   options: Options;
-}) => AsyncIterable<SDKMessage> & { close(): void };
+}) => AsyncIterable<SDKMessage> &
+  Pick<Query, "close" | "interrupt" | "setModel" | "applyFlagSettings" | "supportedModels">;
 
 /**
  * Claude through Anthropic's API and the Claude Agent SDK.
@@ -54,14 +64,31 @@ export type StartQuery = (params: {
  * defaults to the SDK's.
  */
 export const layer = (options: { claudeExecutable: string | undefined; query?: StartQuery }) =>
-  Layer.succeed(
+  Layer.effect(
     ProviderRepository,
-    ProviderRepository.of({
-      checkConnection: (credentials) =>
-        credentials.method === "api-key"
-          ? checkApiKey(credentials.apiKey)
-          : checkClaudeCodeLogin(options.claudeExecutable),
-      open: (spec) => openSession(options.query ?? query, options.claudeExecutable, spec),
+    Effect.gen(function* () {
+      const start = options.query ?? query;
+      // Each list costs a CLI start, and the models only change with an SDK update.
+      const listed = yield* Ref.make<ReadonlyMap<ConnectionMethod, ReadonlyArray<ModelInfo>>>(
+        new Map(),
+      );
+      return ProviderRepository.of({
+        listModels: (credentials) =>
+          Effect.flatMap(Ref.get(listed), (cache) => {
+            const cached = cache.get(credentials.method);
+            if (cached !== undefined) return Effect.succeed(cached);
+            return probeModels(start, options.claudeExecutable, credentials).pipe(
+              Effect.tap((models) =>
+                Ref.update(listed, (current) => new Map(current).set(credentials.method, models)),
+              ),
+            );
+          }),
+        checkConnection: (credentials) =>
+          credentials.method === "api-key"
+            ? checkApiKey(credentials.apiKey)
+            : checkClaudeCodeLogin(options.claudeExecutable),
+        open: (spec) => openSession(start, options.claudeExecutable, spec),
+      });
     }),
   );
 
@@ -119,9 +146,23 @@ const openSession = (
     return {
       nativeId: Deferred.await(nativeId),
       events: Stream.fromQueue(events),
-      send: (message) => Queue.offer(prompts, userMessage(message.text)).pipe(Effect.asVoid),
+      send: (messages) => Queue.offer(prompts, userMessage(messages)).pipe(Effect.asVoid),
+      setModel: (model) => control(() => cli.setModel(model)),
+      // Null clears the flag-tier level, which puts the model back on its own default.
+      setEffort: (effort) =>
+        control(() => cli.applyFlagSettings({ effortLevel: Option.getOrNull(effort) })),
+      interrupt: control(async () => {
+        await cli.interrupt();
+      }),
     };
   });
+
+function control(request: () => Promise<void>): Effect.Effect<void, InfrastructureException> {
+  return Effect.tryPromise({
+    try: request,
+    catch: (cause) => new InfrastructureException({ cause }),
+  });
+}
 
 function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined): Options {
   return {
@@ -134,7 +175,9 @@ function sessionOptions(spec: SessionSpec, claudeExecutable: string | undefined)
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
     includePartialMessages: true,
-    env: credentialsEnv(spec.credentials),
+    // The CLI names a lost resume in its result only when the host asks; otherwise it may exit with
+    // stderr alone, and the Dojo cannot tell it should start over.
+    env: { ...credentialsEnv(spec.credentials), CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1" },
     systemPrompt: spec.systemPrompt,
     hooks: { PreToolUse: [{ hooks: [keepInside(spec.cwd)], onFailure: "block" }] },
     ...Option.match(spec.model, { onNone: () => ({}), onSome: (model) => ({ model }) }),
@@ -153,23 +196,59 @@ function credentialsEnv(credentials: Credentials): Record<string, string | undef
     : env;
 }
 
-function userMessage(text: string): SDKUserMessage {
-  return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+// The CLI runs each SDKUserMessage as a turn of its own, so the messages of one turn share one.
+function userMessage(messages: Array.NonEmptyReadonlyArray<TutorMessage>): SDKUserMessage {
+  const content =
+    messages.length === 1
+      ? messages[0].text
+      : messages.map((message) => ({ type: "text" as const, text: message.text }));
+  return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
 }
 
 const ToolInput = Schema.Record(Schema.String, Schema.Unknown);
 
 // Maps the main agent's SDK messages to provider events, remembering each tool call until its
-// result arrives. Subagents' messages carry a parent_tool_use_id and are left out.
+// result arrives, and the signs of why a turn may fail until the turn ends. Subagents' messages
+// carry a parent_tool_use_id and are left out.
 function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
   let sessionId: string | undefined;
   const calls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  let signs = noSigns();
+  // Set once a turn ended before its result, whose messages are dropped until that result.
+  let abandoned = false;
   return (message) => {
+    if (abandoned) {
+      if (message.type === "result") {
+        abandoned = false;
+        signs = noSigns();
+      }
+      return [];
+    }
     switch (message.type) {
       case "system": {
+        if (message.subtype === "api_retry") {
+          // The CLI would wait up to six hours for the limit to reset; the learner hears now.
+          if (message.usage_limit !== undefined) {
+            abandoned = true;
+            return [usageLimitReached(message.usage_limit.resets_at, signs)];
+          }
+          if (message.attempt >= message.max_retries) signs = { ...signs, retriesRanOut: true };
+          return [];
+        }
         if (message.subtype !== "init" || message.session_id === sessionId) return [];
         sessionId = message.session_id;
         return [SessionStarted.make({ nativeId: SessionNativeId.make(message.session_id) })];
+      }
+      case "rate_limit_event": {
+        const { status, resetsAt } = message.rate_limit_info;
+        signs = {
+          ...signs,
+          usageLimit:
+            status === "rejected"
+              ? Option.some(Option.map(Option.fromUndefinedOr(resetsAt), fromUnixSeconds))
+              : Option.none(),
+        };
+        return [];
       }
       case "stream_event": {
         const event = message.event;
@@ -179,6 +258,8 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
       }
       case "assistant": {
         if (message.parent_tool_use_id !== null) return [];
+        if (message.error !== undefined && authErrors.has(message.error))
+          signs = { ...signs, auth: true };
         return message.message.content.flatMap((block) => {
           if (block.type !== "tool_use") return [];
           const call = {
@@ -200,18 +281,76 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
           return [ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status })];
         });
       }
-      case "result":
-        return [TurnEnded.make({ reason: turnEndReason(message) })];
+      case "result": {
+        if (
+          message.subtype !== "success" &&
+          message.startup_failure_reason === "resume_target_not_found"
+        )
+          return [ResumeFailed.make({})];
+        const ended = turnEnded(message, signs);
+        signs = noSigns();
+        return [ended];
+      }
       default:
         return [];
     }
   };
 }
 
-function turnEndReason(result: Extract<SDKMessage, { type: "result" }>): TurnEnded["reason"] {
-  if (result.subtype === "success" && !result.is_error) return "completed";
+const authErrors: ReadonlySet<SDKAssistantMessageError> = new Set([
+  "authentication_failed",
+  "oauth_org_not_allowed",
+]);
+
+/** What a turn showed before its result, to name why it failed. */
+interface FailureSigns {
+  readonly auth: boolean;
+  // Some once the usage limit rejected the turn, with when it resets if the CLI said.
+  readonly usageLimit: Option.Option<Option.Option<Date>>;
+  readonly retriesRanOut: boolean;
+}
+
+function noSigns(): FailureSigns {
+  return { auth: false, usageLimit: Option.none(), retriesRanOut: false };
+}
+
+function turnEnded(result: SDKResultMessage, signs: FailureSigns): TurnEnded {
+  if (result.subtype === "success" && !result.is_error)
+    return { _tag: "TurnEnded", reason: "completed" };
   const reason = result.terminal_reason;
-  return reason === "aborted_streaming" || reason === "aborted_tools" ? "interrupted" : "failed";
+  if (reason === "aborted_streaming" || reason === "aborted_tools")
+    return { _tag: "TurnEnded", reason: "interrupted" };
+  const failed = {
+    _tag: "TurnEnded",
+    reason: "failed",
+    message: result.subtype === "success" ? result.result : result.errors.join("\n"),
+    retryAt: Option.none<Date>(),
+  } as const;
+  if (signs.auth) return { ...failed, kind: "auth" };
+  if (Option.isSome(signs.usageLimit))
+    return { ...failed, kind: "usage-limit", retryAt: signs.usageLimit.value };
+  if (signs.retriesRanOut) return { ...failed, kind: "connection" };
+  return { ...failed, kind: "crash" };
+}
+
+function usageLimitReached(resetsAt: number | undefined, signs: FailureSigns): TurnEnded {
+  const retryAt = Option.orElse(Option.map(Option.fromUndefinedOr(resetsAt), fromUnixSeconds), () =>
+    Option.flatten(signs.usageLimit),
+  );
+  return {
+    _tag: "TurnEnded",
+    reason: "failed",
+    kind: "usage-limit",
+    message: Option.match(retryAt, {
+      onNone: () => "The usage limit was reached.",
+      onSome: (at) => `The usage limit was reached until ${at.toISOString()}.`,
+    }),
+    retryAt,
+  };
+}
+
+function fromUnixSeconds(seconds: number): Date {
+  return new Date(seconds * 1000);
 }
 
 const PathFields = Schema.Struct({
@@ -322,6 +461,56 @@ const checkApiKey = (apiKey: Redacted.Redacted<ApiKey>) =>
     },
     catch: (cause) => new InfrastructureException({ cause }),
   });
+
+// Like the login check, the probe's prompt never yields, so no turn starts and nothing is billed.
+const probeModels = (
+  start: StartQuery,
+  claudeExecutable: string | undefined,
+  credentials: Credentials,
+) =>
+  Effect.acquireUseRelease(
+    Effect.try({
+      try: () =>
+        start({
+          prompt: silentPrompt(),
+          options: {
+            settingSources: [],
+            env: credentialsEnv(credentials),
+            persistSession: false,
+            ...(claudeExecutable === undefined
+              ? {}
+              : { pathToClaudeCodeExecutable: claudeExecutable }),
+          },
+        }),
+      catch: (cause) => new InfrastructureException({ cause }),
+    }),
+    (probe) =>
+      Effect.tryPromise({
+        try: () => probe.supportedModels(),
+        catch: (cause) => new InfrastructureException({ cause }),
+      }),
+    (probe) => Effect.sync(() => probe.close()),
+  ).pipe(
+    Effect.map((models) => models.map(toModelInfo)),
+    Effect.timeoutOrElse({
+      duration: "20 seconds",
+      orElse: () =>
+        Effect.fail(
+          new InfrastructureException({
+            cause: new Error("The Claude models probe did not answer within 20 s."),
+          }),
+        ),
+    }),
+  );
+
+function toModelInfo(model: SdkModelInfo): ModelInfo {
+  return new ModelInfo({
+    id: ModelId.make(model.value),
+    name: model.displayName,
+    description: model.description,
+    efforts: model.supportsEffort === true ? (model.supportedEffortLevels ?? []) : [],
+  });
+}
 
 // The probe session only reads the account the CLI starts with: its prompt never yields, so no
 // turn starts and nothing is billed. It ignores the learner's settings and any key in the

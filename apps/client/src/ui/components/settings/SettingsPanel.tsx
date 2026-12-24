@@ -18,8 +18,10 @@ import {
 import {
   close,
   finishFirstRun,
+  checkPassed as closeOnceReconnected,
   type SettingsPanelMode,
 } from "../../../domain/states/settings-panel.state";
+import { ConnectionMethodName } from "../shared/ConnectionMethodName";
 import { ApiKeyCard } from "./ApiKeyCard";
 import { ClaudeCodeLoginCard } from "./ClaudeCodeLoginCard";
 import { ConnectionCard } from "./ConnectionCard";
@@ -46,7 +48,12 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
   const copy = COPY[mode];
   useCloseOnEscape();
 
-  const passed = (method: Api.ConnectionMethod) => setCheck(checkPassed(method, { mode, inUse }));
+  const passed = (method: Api.ConnectionMethod) => {
+    setCheck(checkPassed(method, { mode, inUse }));
+    setPanel(closeOnceReconnected);
+  };
+  // A reconnect opens on why the connection in use stopped working, until a check runs.
+  const problem = mode === "reconnect" && check.status === "unchecked" ? inUse : null;
   const failed = (method: Api.ConnectionMethod) => (error: DefaultError) => {
     switch (error._tag) {
       case "InvalidApiKeyException":
@@ -123,11 +130,12 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             icon={<TerminalIcon />}
             title="Claude Code login"
             description="Use the account you signed in to Claude Code with on this Mac."
-            inUse={mode === "settings" && inUse === "claude-code"}
+            inUse={mode !== "first-run" && inUse === "claude-code"}
             selected={selected === "claude-code"}
           >
             <ClaudeCodeLoginCard
               check={check}
+              expired={problem === "claude-code"}
               checking={
                 checkClaudeCodeLogin.isPending ||
                 (applyConnection.isPending && applyConnection.variables === "claude-code")
@@ -140,11 +148,12 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             icon={<KeyRoundIcon />}
             title="API key"
             description="Pay as you go with a key from the Anthropic Console."
-            inUse={mode === "settings" && inUse === "api-key"}
+            inUse={mode !== "first-run" && inUse === "api-key"}
             selected={selected === "api-key"}
           >
             <ApiKeyCard
               check={check}
+              rejected={problem === "api-key"}
               onSaved={() => passed("api-key")}
               onFailed={failed("api-key")}
             />
@@ -156,7 +165,8 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             className="mt-4 flex items-center gap-2 text-sm font-medium text-(--success-ink)"
           >
             <CircleCheckIcon className="size-3.5" />
-            Switched to your {METHOD_LABEL[check.method]}. Your tutor uses it from its next turn.
+            Switched to your <ConnectionMethodName method={check.method} />. Your tutor uses it from
+            its next turn.
           </p>
         ) : null}
         <div className="mt-5 flex items-center justify-between gap-4">
@@ -175,11 +185,6 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
   );
 }
 
-const METHOD_LABEL: Record<Api.ConnectionMethod, string> = {
-  "claude-code": "Claude Code login",
-  "api-key": "API key",
-};
-
 const COPY: Record<SettingsPanelMode, { title: string; description: string; hint: string }> = {
   "first-run": {
     title: "Connect Claude",
@@ -190,6 +195,12 @@ const COPY: Record<SettingsPanelMode, { title: string; description: string; hint
     title: "Claude",
     description: "How your tutor signs in to Claude.",
     hint: "A change applies once its check passes.",
+  },
+  reconnect: {
+    title: "Reconnect Claude",
+    description:
+      "Your tutor stopped mid-conversation. Fix the connection and it picks up where it left off.",
+    hint: "This panel closes once a check passes.",
   },
 };
 

@@ -5,11 +5,18 @@ import type { ConnectionCheckState } from "../../../domain/states/connection-che
 export type ClaudeCodeLoginCardProps = {
   /** The last connection check, which concerns this card only when its method is the login. */
   check: ConnectionCheckState;
+  /** The login in use stopped working, and no check has run since. */
+  expired: boolean;
   checking: boolean;
   onCheckAgain: () => void;
 };
 
-export function ClaudeCodeLoginCard({ check, checking, onCheckAgain }: ClaudeCodeLoginCardProps) {
+export function ClaudeCodeLoginCard({
+  check,
+  expired,
+  checking,
+  onCheckAgain,
+}: ClaudeCodeLoginCardProps) {
   if (check.status === "passed" && check.method === "claude-code") {
     return (
       <p
@@ -38,6 +45,30 @@ export function ClaudeCodeLoginCard({ check, checking, onCheckAgain }: ClaudeCod
           ) : (
             <span>Dojo couldn't look for a Claude Code login. Try again.</span>
           )}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-2"
+          disabled={checking}
+          onClick={onCheckAgain}
+        >
+          Check again
+        </Button>
+      </div>
+    );
+  }
+  if (expired) {
+    return (
+      <div className="mt-3 text-sm">
+        <p role="status" className="flex items-center gap-2 font-medium text-(--destructive-ink)">
+          <CircleAlertIcon className="size-4 shrink-0" />
+          The login on this Mac has expired
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          Open Terminal, run{" "}
+          <code className="rounded bg-muted px-1 font-mono text-[12.5px]">claude</code> and sign in
+          again, then check.
         </p>
         <Button
           type="button"

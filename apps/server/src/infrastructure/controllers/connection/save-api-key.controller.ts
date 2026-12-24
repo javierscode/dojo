@@ -1,6 +1,7 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Redacted, Schema } from "effect";
 import { saveApiKey } from "../../../application/use-cases/connection/save-api-key.use-case";
+import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 import type { ProviderRepository } from "../../../domain/repositories/provider.repository";
 
@@ -9,7 +10,7 @@ export const saveApiKeyController = (
 ): Effect.Effect<
   { status: number; body: unknown },
   never,
-  ConnectionRepository | ProviderRepository
+  ConnectionRepository | ProviderRepository | SessionSupervisor
 > =>
   decodeRequest(input).pipe(
     Effect.flatMap((request) => saveApiKey({ key: Redacted.make(request.key) })),

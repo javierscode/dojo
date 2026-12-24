@@ -1,15 +1,20 @@
 import type { ManagedRuntime } from "effect";
+import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
 import type { ConnectionRepository } from "../../domain/repositories/connection.repository";
 import type { ProviderRepository } from "../../domain/repositories/provider.repository";
 import { checkClaudeCodeLoginController } from "../controllers/connection/check-claude-code-login.controller";
 import { getConnectionController } from "../controllers/connection/get-connection.controller";
+import { listModelsController } from "../controllers/connection/list-models.controller";
 import { saveApiKeyController } from "../controllers/connection/save-api-key.controller";
 import { useConnectionController } from "../controllers/connection/use-connection.controller";
 import type { IpcRegistry } from "../electron/ipc-registry";
 
 export const registerConnectionRoutes = (
   registry: IpcRegistry,
-  runtime: ManagedRuntime.ManagedRuntime<ConnectionRepository | ProviderRepository, never>,
+  runtime: ManagedRuntime.ManagedRuntime<
+    ConnectionRepository | ProviderRepository | SessionSupervisor,
+    never
+  >,
 ): void => {
   registry.register("connection.get", (body) => runtime.runPromise(getConnectionController(body)));
   registry.register("connection.checkClaudeCodeLogin", (body) =>
@@ -19,4 +24,7 @@ export const registerConnectionRoutes = (
     runtime.runPromise(saveApiKeyController(body)),
   );
   registry.register("connection.use", (body) => runtime.runPromise(useConnectionController(body)));
+  registry.register("connection.listModels", (body) =>
+    runtime.runPromise(listModelsController(body)),
+  );
 };

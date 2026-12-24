@@ -1,4 +1,11 @@
-import { ActivityStatus, applyToTranscriptItems, Seq, Turn } from "@dojo/api-schema";
+import {
+  ActivityStatus,
+  applyToConversation,
+  QueuedMessageId,
+  Seq,
+  Turn,
+  TurnFailure,
+} from "@dojo/api-schema";
 import * as Schema from "effect/Schema";
 
 export const TranscriptMessage = Schema.Struct({
@@ -16,8 +23,29 @@ export const TranscriptActivity = Schema.Struct({
 });
 export type TranscriptActivity = typeof TranscriptActivity.Type;
 
-export const TranscriptItem = Schema.Union([TranscriptMessage, TranscriptActivity]);
+/** A turn that failed; `retryAt` is when a usage limit resets, as an ISO instant. */
+export const TranscriptFailure = Schema.Struct({
+  kind: Schema.Literal("failure"),
+  failure: TurnFailure,
+  retryAt: Schema.NullOr(Schema.String),
+});
+export type TranscriptFailure = typeof TranscriptFailure.Type;
+
+/** Where Dojo quit while the tutor's turn was open. */
+export const TranscriptStoppedOnQuit = Schema.Struct({ kind: Schema.Literal("stopped-on-quit") });
+export type TranscriptStoppedOnQuit = typeof TranscriptStoppedOnQuit.Type;
+
+export const TranscriptItem = Schema.Union([
+  TranscriptMessage,
+  TranscriptActivity,
+  TranscriptFailure,
+  TranscriptStoppedOnQuit,
+]);
 export type TranscriptItem = typeof TranscriptItem.Type;
+
+/** A message waiting for the tutor's turn to end, which the learner can still delete. */
+export const QueuedMessage = Schema.Struct({ id: QueuedMessageId, text: Schema.String });
+export type QueuedMessage = typeof QueuedMessage.Type;
 
 /** An event pushed on the Dojo's topic, as the transcript applies it. */
 export type TranscriptEvent =
@@ -31,7 +59,22 @@ export type TranscriptEvent =
       readonly id: string;
       readonly label: string;
       readonly status: ActivityStatus;
-    };
+    }
+  | {
+      readonly _tag: "MessageQueued";
+      readonly seq: Seq;
+      readonly id: QueuedMessageId;
+      readonly text: string;
+    }
+  | { readonly _tag: "QueuedMessageSent"; readonly seq: Seq; readonly id: QueuedMessageId }
+  | { readonly _tag: "QueuedMessageDeleted"; readonly seq: Seq; readonly id: QueuedMessageId }
+  | {
+      readonly _tag: "TurnFailed";
+      readonly seq: Seq;
+      readonly failure: TurnFailure;
+      readonly retryAt: string | null;
+    }
+  | { readonly _tag: "TurnEnded"; readonly seq: Seq; readonly reason: "stopped-on-quit" };
 
 /** The Dojo's conversation as of `seq`. */
 export class Transcript extends Schema.Class<Transcript, { readonly brand: unique symbol }>(
@@ -40,14 +83,25 @@ export class Transcript extends Schema.Class<Transcript, { readonly brand: uniqu
   seq: Seq,
   turn: Turn,
   items: Schema.Array(TranscriptItem),
+  queued: Schema.Array(QueuedMessage),
 }) {
+  /** The index of the auth failure that ends the conversation on the learner's turn, if any. */
+  get authFailureAt(): number | null {
+    const last = this.items.at(-1);
+    return this.turn === "learner" && last?.kind === "failure" && last.failure === "auth"
+      ? this.items.length - 1
+      : null;
+  }
+
   /** The transcript after `event`, or this one when it already holds it. */
   apply(event: TranscriptEvent): Transcript {
     if (event.seq <= this.seq) return this;
+    const { items, queued } = applyToConversation(this, event);
     return new Transcript({
       seq: event.seq,
       turn: event._tag === "TurnChanged" ? event.turn : this.turn,
-      items: applyToTranscriptItems(this.items, event),
+      items,
+      queued,
     });
   }
 }

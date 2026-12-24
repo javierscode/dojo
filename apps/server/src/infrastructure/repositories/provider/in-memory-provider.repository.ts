@@ -1,5 +1,16 @@
-import type { ConnectionMethod } from "@dojo/api-schema";
-import { Context, Effect, Layer, Ref, Stream } from "effect";
+import type { ConnectionMethod, Effort, ModelId } from "@dojo/api-schema";
+import {
+  type Array,
+  type Cause,
+  Context,
+  Effect,
+  Layer,
+  type Option,
+  Queue,
+  Ref,
+  Stream,
+} from "effect";
+import type { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import {
   type ProviderEvent,
@@ -11,9 +22,17 @@ import type { ConnectionCheck } from "../../../domain/value-objects/connection-c
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 
+export type SessionChange =
+  | { readonly _tag: "SetModel"; readonly model: ModelId }
+  | { readonly _tag: "SetEffort"; readonly effort: Option.Option<Effort> };
+
 export interface InMemorySession {
   readonly spec: SessionSpec;
   readonly received: ReadonlyArray<TutorMessage>;
+  /** The messages of each send, in order: each send is one turn. */
+  readonly sends: ReadonlyArray<Array.NonEmptyReadonlyArray<TutorMessage>>;
+  readonly changes: ReadonlyArray<SessionChange>;
+  readonly interrupted: boolean;
   readonly closed: boolean;
 }
 
@@ -22,16 +41,24 @@ export class InMemoryProviderStore extends Context.Service<
   {
     readonly checks: Ref.Ref<ReadonlyArray<Credentials>>;
     readonly answers: Readonly<Record<ConnectionMethod, Ref.Ref<ConnectionCheck>>>;
+    /** What listModels gives, whatever the credentials. */
+    readonly models: Ref.Ref<ReadonlyArray<ModelInfo>>;
     /** One entry per opened session, in the order they opened. */
     readonly sessions: Effect.Effect<ReadonlyArray<InMemorySession>>;
     /** Queues the events the next session to open will emit. */
     readonly script: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
+    /** Has the last session opened emit these events now. */
+    readonly emit: (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
+    /** Ends the last session's events once those it has are read, as a CLI that exits does. */
+    readonly end: Effect.Effect<void>;
   }
 >()("server/infrastructure/repositories/provider/InMemoryProviderStore") {}
 
 interface StoreState {
   readonly scripts: ReadonlyArray<ReadonlyArray<ProviderEvent>>;
   readonly sessions: ReadonlyArray<InMemorySession>;
+  // Each session's pending events, by the session's index.
+  readonly outlets: ReadonlyArray<Queue.Queue<ProviderEvent, Cause.Done>>;
 }
 
 class InMemoryProviderState extends Context.Service<InMemoryProviderState, Ref.Ref<StoreState>>()(
@@ -40,7 +67,7 @@ class InMemoryProviderState extends Context.Service<InMemoryProviderState, Ref.R
 
 const stateLayer = Layer.effect(
   InMemoryProviderState,
-  Ref.make<StoreState>({ scripts: [], sessions: [] }),
+  Ref.make<StoreState>({ scripts: [], sessions: [], outlets: [] }),
 );
 
 const storeLayer = Layer.effect(
@@ -53,9 +80,19 @@ const storeLayer = Layer.effect(
         "api-key": yield* Ref.make<ConnectionCheck>("passed"),
         "claude-code": yield* Ref.make<ConnectionCheck>("passed"),
       },
+      models: yield* Ref.make<ReadonlyArray<ModelInfo>>([]),
       sessions: Effect.map(Ref.get(state), (current) => current.sessions),
       script: (events) =>
         Ref.update(state, (current) => ({ ...current, scripts: [...current.scripts, events] })),
+      emit: (events) =>
+        Effect.flatMap(Ref.get(state), (current) => {
+          const outlet = current.outlets.at(-1);
+          return outlet === undefined ? Effect.void : Queue.offerAll(outlet, events);
+        }),
+      end: Effect.flatMap(Ref.get(state), (current) => {
+        const outlet = current.outlets.at(-1);
+        return outlet === undefined ? Effect.void : Queue.end(outlet).pipe(Effect.asVoid);
+      }),
     });
   }),
 );
@@ -63,29 +100,56 @@ const storeLayer = Layer.effect(
 // The stream stays open after its script, as a live session does until its scope closes.
 const open = (state: Ref.Ref<StoreState>, spec: SessionSpec) =>
   Effect.gen(function* () {
+    const outlet = yield* Queue.unbounded<ProviderEvent, Cause.Done>();
     const { index, script } = yield* Ref.modify(state, (current) => {
       const [next = [], ...rest] = current.scripts;
       const index = current.sessions.length;
-      const session: InMemorySession = { spec, received: [], closed: false };
+      const session: InMemorySession = {
+        spec,
+        received: [],
+        sends: [],
+        changes: [],
+        interrupted: false,
+        closed: false,
+      };
       return [
         { index, script: next },
-        { scripts: rest, sessions: [...current.sessions, session] },
+        {
+          scripts: rest,
+          sessions: [...current.sessions, session],
+          outlets: [...current.outlets, outlet],
+        },
       ];
     });
+    yield* Queue.offerAll(outlet, script);
     const updateSession = (update: (session: InMemorySession) => InMemorySession) =>
       Ref.update(state, (current) => ({
         ...current,
         sessions: current.sessions.map((session, at) => (at === index ? update(session) : session)),
       }));
     yield* Effect.addFinalizer(() => updateSession((session) => ({ ...session, closed: true })));
+    const change = (next: SessionChange) =>
+      updateSession((session) => ({ ...session, changes: [...session.changes, next] }));
     const started = script.find((event) => event._tag === "SessionStarted");
     return {
       nativeId: Effect.succeed(
         started?.nativeId ?? SessionNativeId.make(`in-memory-session-${index + 1}`),
       ),
-      events: Stream.concat(Stream.fromIterable(script), Stream.never),
-      send: (message: TutorMessage) =>
-        updateSession((session) => ({ ...session, received: [...session.received, message] })),
+      events: Stream.fromQueue(outlet),
+      send: (messages: Array.NonEmptyReadonlyArray<TutorMessage>) =>
+        updateSession((session) => ({
+          ...session,
+          received: [...session.received, ...messages],
+          sends: [...session.sends, messages],
+        })),
+      setModel: (model: ModelId) => change({ _tag: "SetModel", model }),
+      setEffort: (effort: Option.Option<Effort>) => change({ _tag: "SetEffort", effort }),
+      // What the session had not emitted yet is cut, as an interrupted turn is.
+      interrupt: Queue.clear(outlet).pipe(
+        Effect.andThen(updateSession((session) => ({ ...session, interrupted: true }))),
+        Effect.andThen(Queue.offer(outlet, { _tag: "TurnEnded", reason: "interrupted" })),
+        Effect.asVoid,
+      ),
     };
   });
 
@@ -95,6 +159,7 @@ export const layer = Layer.effect(
     const store = yield* InMemoryProviderStore;
     const state = yield* InMemoryProviderState;
     return ProviderRepository.of({
+      listModels: () => Ref.get(store.models),
       checkConnection: (credentials) =>
         Ref.update(store.checks, (checks) => [...checks, credentials]).pipe(
           Effect.andThen(Ref.get(store.answers[credentials.method])),
@@ -107,6 +172,7 @@ export const layer = Layer.effect(
 export const layerFailing = Layer.succeed(
   ProviderRepository,
   ProviderRepository.of({
+    listModels: () => failing,
     checkConnection: () => failing,
     open: () => failing,
   }),

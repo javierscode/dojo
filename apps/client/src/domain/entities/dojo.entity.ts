@@ -1,4 +1,5 @@
-import { DojoId, Phase, Turn } from "@dojo/api-schema";
+import { DojoId, Effort, ModelId, Phase, Turn } from "@dojo/api-schema";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>("Dojo")({
@@ -6,4 +7,8 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   name: Schema.String,
   phase: Phase,
   turn: Turn,
+  /** The last model chosen; null until one is, which leaves it to Claude. */
+  model: Schema.NullOr(ModelId).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  /** Null is Default: the model uses its own level. */
+  effort: Schema.NullOr(Effort).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
 }) {}

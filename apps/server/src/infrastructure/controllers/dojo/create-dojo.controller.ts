@@ -1,5 +1,5 @@
 import * as Api from "@dojo/api-schema";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import { createDojo } from "../../../application/use-cases/dojo/create-dojo.use-case";
 import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
@@ -14,7 +14,13 @@ export const createDojoController = (
   ConnectionRepository | DojoRepository | SessionSupervisor
 > =>
   decodeRequest(input).pipe(
-    Effect.flatMap(createDojo),
+    Effect.flatMap((request) =>
+      createDojo({
+        topic: request.topic,
+        model: Option.fromNullishOr(request.model),
+        effort: Option.fromNullishOr(request.effort),
+      }),
+    ),
     Effect.map((listed) => ({ status: 201, body: toDojoDto(listed) })),
     Effect.catchTags({
       SchemaError: () =>

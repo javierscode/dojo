@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { DojoId, DojoTopic } from "@dojo/api-schema";
-import { Effect, Layer, Option, Schema } from "effect";
+import { DojoId, DojoTopic, Effort, ModelId } from "@dojo/api-schema";
+import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import { Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
@@ -10,47 +10,69 @@ import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 
 /** Each Dojo is a folder under `root`, named by its id, with its state in `.dojo/dojo.json`. */
-export const layer = (options: { root: string }) => {
-  const folder = (id: DojoId) => join(options.root, id);
-  const get = (id: DojoId) =>
-    readIfPresent(dojoFile(folder(id))).pipe(
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.succeedNone,
-          onSome: (text) =>
-            Effect.map(decodeDojoFile(text), (file) => Option.some(toDojo(id, file))),
-        }),
-      ),
-      Effect.mapError(toInfrastructureException),
-    );
-  // One dojo.json this version can't read, such as one a newer Dojo wrote, would otherwise hide
-  // every other Dojo from the launcher.
-  const listable = (id: DojoId) =>
-    get(id).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning(`Skipped Dojo ${id}: its dojo.json can't be read`, error.cause).pipe(
-          Effect.as(Option.none<Dojo>()),
+export const layer = (options: { root: string }) =>
+  Layer.sync(DojoRepository, () => {
+    const folder = (id: DojoId) => join(options.root, id);
+    // A write between an update's read and its own would be lost, so every write to one Dojo's
+    // dojo.json waits for the one before.
+    const locks = new Map<DojoId, Semaphore.Semaphore>();
+    const lockOf = (id: DojoId) => {
+      const existing = locks.get(id);
+      if (existing !== undefined) return existing;
+      const lock = Semaphore.makeUnsafe(1);
+      locks.set(id, lock);
+      return lock;
+    };
+    const get = (id: DojoId) =>
+      readIfPresent(dojoFile(folder(id))).pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () => Effect.succeedNone,
+            onSome: (text) =>
+              Effect.map(decodeDojoFile(text), (file) => Option.some(toDojo(id, file))),
+          }),
         ),
-      ),
-    );
-  return Layer.succeed(
-    DojoRepository,
-    DojoRepository.of({
+        Effect.mapError(toInfrastructureException),
+      );
+    // One dojo.json this version can't read, such as one a newer Dojo wrote, would otherwise hide
+    // every other Dojo from the launcher.
+    const listable = (id: DojoId) =>
+      get(id).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`Skipped Dojo ${id}: its dojo.json can't be read`, error.cause).pipe(
+            Effect.as(Option.none<Dojo>()),
+          ),
+        ),
+      );
+    const write = (dojo: Dojo) =>
+      encodeDojoFile(toFile(dojo)).pipe(
+        Effect.flatMap((text) => writeAtomically(dojoFile(folder(dojo.id)), text)),
+        Effect.mapError(toInfrastructureException),
+      );
+    return DojoRepository.of({
       list: Effect.gen(function* () {
         const ids = yield* listDojoIds(options.root);
         const dojos = yield* Effect.forEach(ids, listable, { concurrency: 8 });
         return dojos.flatMap((dojo) => (Option.isSome(dojo) ? [dojo.value] : []));
       }).pipe(Effect.mapError(toInfrastructureException)),
       get,
-      save: (dojo) =>
-        encodeDojoFile(toFile(dojo)).pipe(
-          Effect.flatMap((text) => writeAtomically(dojoFile(folder(dojo.id)), text)),
-          Effect.mapError(toInfrastructureException),
+      save: (dojo) => write(dojo).pipe(Semaphore.withPermit(lockOf(dojo.id))),
+      update: (id, f) =>
+        get(id).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.succeedNone,
+              onSome: (stored) => {
+                const updated = f(stored);
+                return Effect.as(write(updated), Option.some(updated));
+              },
+            }),
+          ),
+          Semaphore.withPermit(lockOf(id)),
         ),
       folder,
-    }),
-  );
-};
+    });
+  });
 
 // Later plans fill the null fields; until then any other value is a dojo.json this version can't read.
 const DojoFile = Schema.fromJsonString(
@@ -62,8 +84,8 @@ const DojoFile = Schema.fromJsonString(
       Schema.Struct({ id: SessionId, nativeId: Schema.NullOr(SessionNativeId) }),
     ),
     proposal: Schema.Null,
-    model: Schema.Null,
-    effort: Schema.Null,
+    model: Schema.NullOr(ModelId),
+    effort: Schema.NullOr(Effort),
     archived: Schema.Boolean,
   }),
   { space: 2 },
@@ -88,6 +110,8 @@ function toDojo(id: DojoId, file: DojoFile): Dojo {
         new LiveSession({ id: session.id, nativeId: Option.fromNullOr(session.nativeId) }),
     ),
     createdAt: file.createdAt,
+    model: Option.fromNullOr(file.model),
+    effort: Option.fromNullOr(file.effort),
   });
 }
 
@@ -103,8 +127,8 @@ function toFile(dojo: Dojo): DojoFile {
       })),
     ),
     proposal: null,
-    model: null,
-    effort: null,
+    model: Option.getOrNull(dojo.model),
+    effort: Option.getOrNull(dojo.effort),
     archived: false,
   };
 }

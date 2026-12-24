@@ -10,6 +10,14 @@ export class DojoRepository extends Context.Service<
     readonly get: (id: DojoId) => Effect.Effect<Option.Option<Dojo>, InfrastructureException>;
     /** Creates the Dojo's folder the first time. */
     readonly save: (dojo: Dojo) => Effect.Effect<void, InfrastructureException>;
+    /**
+     * Saves `f` of the stored Dojo, one change at a time per Dojo, so no change is lost to another;
+     * none when the Dojo is not stored.
+     */
+    readonly update: (
+      id: DojoId,
+      f: (dojo: Dojo) => Dojo,
+    ) => Effect.Effect<Option.Option<Dojo>, InfrastructureException>;
     /** The Dojo's folder, where its tutor works. */
     readonly folder: (id: DojoId) => string;
   }

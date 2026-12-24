@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
 import {
   type ListedDojo,
@@ -25,5 +25,12 @@ export const listDojosController = (
 
 // The name is the topic until plan 05 reads MISSION.md, and the phase is planning until plan 06.
 export function toDojoDto({ dojo, turn }: ListedDojo): Api.DojoDto {
-  return { id: dojo.id, name: dojo.topic, phase: "planning", turn };
+  return {
+    id: dojo.id,
+    name: dojo.topic,
+    phase: "planning",
+    turn,
+    model: Option.getOrNull(dojo.model),
+    effort: Option.getOrNull(dojo.effort),
+  };
 }

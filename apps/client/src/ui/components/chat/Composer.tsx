@@ -1,24 +1,41 @@
 import { Kbd } from "@dojo/ui/components/kbd";
+import { cn } from "@dojo/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { ArrowUpIcon } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { Message } from "../../../domain/value-objects/message.vo";
 
 export type ComposerProps = {
   label: string;
   placeholder: string;
-  /** False while the tutor works; ↵ then keeps the text where it is. */
+  /** False while a send is on its way; ↵ then keeps the text where it is. */
   canSend: boolean;
+  /** While the tutor works, the send button becomes Stop. */
+  working: boolean;
+  /** Takes no text at all, such as while the connection is broken; the placeholder says why. */
+  disabled?: boolean;
   onSend: (message: Message) => void;
+  onStop: () => void;
+  /** Shown at the left of the footer, such as the model chip. */
+  chip?: ReactNode;
 };
 
-/** The message box: ↵ sends, ⇧↵ starts a new line. */
-export function Composer({ label, placeholder, canSend, onSend }: ComposerProps) {
+/** The message box: ↵ sends, ⇧↵ starts a new line, and ⌘. stops the tutor while it works. */
+export function Composer({
+  label,
+  placeholder,
+  canSend,
+  working,
+  disabled = false,
+  onSend,
+  onStop,
+  chip,
+}: ComposerProps) {
   const [empty, setEmpty] = useState(true);
   const editor = useEditor({
     extensions: [Document, Paragraph, Text, UndoRedo],
@@ -42,15 +59,19 @@ export function Composer({ label, placeholder, canSend, onSend }: ComposerProps)
     },
     onUpdate: ({ editor }) => setEmpty(textOf(editor).trim() === ""),
   });
+  useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
   const send = () => {
     const text = textOf(editor);
-    if (!canSend || text.trim() === "") return;
+    if (!canSend || disabled || text.trim() === "") return;
     onSend([{ _tag: "Text", text }]);
     editor.commands.clearContent(true);
   };
+  useStopShortcut(working, onStop);
 
   return (
-    <div className="rounded-xl border border-input bg-card shadow-sm">
+    <div
+      className={cn("rounded-xl border border-input bg-card shadow-sm", disabled && "opacity-60")}
+    >
       <div className="relative">
         {empty ? (
           <span
@@ -62,26 +83,48 @@ export function Composer({ label, placeholder, canSend, onSend }: ComposerProps)
         ) : null}
         <EditorContent editor={editor} />
       </div>
-      <div className="flex items-center justify-end px-2 pb-2">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                aria-label="Send"
-                disabled={!canSend || empty}
-                onClick={send}
-                className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-30"
-              />
-            }
-          >
-            <ArrowUpIcon className="size-4" />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">
-            Send
-            <Kbd>↵</Kbd>
-          </TooltipContent>
-        </Tooltip>
+      <div className="flex items-center justify-between px-2 pb-2">
+        <div>{chip}</div>
+        {working ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Stop"
+                  onClick={onStop}
+                  className="grid size-7 place-items-center rounded-full bg-foreground text-background"
+                />
+              }
+            >
+              <SquareIcon className="size-3 fill-current" />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              Stop
+              <Kbd>⌘.</Kbd>
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Send"
+                  disabled={!canSend || disabled || empty}
+                  onClick={send}
+                  className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-30"
+                />
+              }
+            >
+              <ArrowUpIcon className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              Send
+              <Kbd>↵</Kbd>
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
     </div>
   );
@@ -89,4 +132,18 @@ export function Composer({ label, placeholder, canSend, onSend }: ComposerProps)
 
 function textOf(editor: { getText: (options: { blockSeparator: string }) => string }): string {
   return editor.getText({ blockSeparator: "\n" });
+}
+
+function useStopShortcut(working: boolean, onStop: () => void) {
+  useEffect(() => {
+    if (!working) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "." || !event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
+      event.preventDefault();
+      if (!event.repeat) onStop();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [working, onStop]);
 }

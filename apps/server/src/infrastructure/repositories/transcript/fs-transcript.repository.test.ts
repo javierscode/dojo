@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DojoId, Seq } from "@dojo/api-schema";
@@ -103,6 +103,53 @@ describe("FsTranscriptRepository", () => {
 
         // Then
         expect(entries).toEqual([entry]);
+      }),
+    );
+
+    it.effect("should append the next entry after the last complete line", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const transcripts = yield* TranscriptRepository.pipe(Effect.provide(transcriptsIn(folder)));
+        const first = TranscriptEntryMother.create({ seq: Seq.make(1) });
+        const next = TranscriptEntryMother.create({ seq: Seq.make(2) });
+        yield* transcripts.append(RUST, SESSION, first);
+        yield* Effect.promise(() =>
+          appendFile(
+            join(folder, RUST, ".dojo", "sessions", `${SESSION}.jsonl`),
+            '{"seq":2,"at":"2026-12-',
+          ),
+        );
+
+        // When
+        yield* transcripts.append(RUST, SESSION, next);
+
+        // Then
+        expect(yield* transcripts.read(RUST, SESSION)).toEqual([first, next]);
+      }),
+    );
+  });
+
+  describe("given a quit cut the only line short", () => {
+    it.effect("should append the next entry as the first line", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const transcripts = yield* TranscriptRepository.pipe(Effect.provide(transcriptsIn(folder)));
+        const entry = TranscriptEntryMother.create({ seq: Seq.make(1) });
+        yield* Effect.promise(async () => {
+          await mkdir(join(folder, RUST, ".dojo", "sessions"), { recursive: true });
+          await appendFile(
+            join(folder, RUST, ".dojo", "sessions", `${SESSION}.jsonl`),
+            '{"seq":1,"at":"2026-12-',
+          );
+        });
+
+        // When
+        yield* transcripts.append(RUST, SESSION, entry);
+
+        // Then
+        expect(yield* transcripts.read(RUST, SESSION)).toEqual([entry]);
       }),
     );
   });
