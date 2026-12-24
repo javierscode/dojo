@@ -47,8 +47,8 @@ export type ComposerProps = {
 }
 
 /**
- * The message box: ↵ sends, ⇧↵ starts a new line, and ⌘. stops the tutor while it works. Passages
- * sit in the text as tokens.
+ * The message box: ↵ sends, ⇧↵ or ⌥↵ (Alt+Enter outside macOS) starts a new line, and ⌘. stops the
+ * tutor while it works. Passages sit in the text as tokens.
  */
 export function Composer({
   label,
@@ -84,7 +84,7 @@ export function Composer({
         // ⌘↵ finishes the lesson, wherever the focus is, so it never sends.
         if (event.key !== 'Enter' || event.isComposing || event.metaKey) return false
         // Without hard breaks in the schema, a new line is a new paragraph.
-        if (event.shiftKey) return editor.commands.splitBlock()
+        if (event.shiftKey || event.altKey) return editor.commands.splitBlock()
         send()
         return true
       },
@@ -206,7 +206,7 @@ function useFocusOnRequest(editor: ReturnType<typeof useEditor>, request: number
   }, [editor, request])
 }
 
-// Each line is its own paragraph, as ⇧↵ makes them, and the text stays text, not parsed HTML.
+// Each line is its own paragraph, as ⇧↵ and ⌥↵ make them, and the text stays text, not parsed HTML.
 function toDoc(message: Message): JSONContent {
   const lines: Array<Array<JSONContent>> = [[]]
   for (const segment of message) {

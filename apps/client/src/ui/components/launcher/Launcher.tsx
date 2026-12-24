@@ -74,6 +74,15 @@ export function Launcher() {
                   if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing)
                     return
                   event.preventDefault()
+                  if (event.altKey) {
+                    // The browser adds no line on ⌥↵. Unlike setting the value, this deprecated
+                    // command keeps ⌘Z working.
+                    document.execCommand('insertLineBreak')
+                    // The command leaves the cursor out of view; taking the focus again scrolls to it.
+                    event.currentTarget.blur()
+                    event.currentTarget.focus()
+                    return
+                  }
                   event.currentTarget.form?.requestSubmit()
                 }}
                 className='block w-full resize-none border-0 bg-transparent px-4 pt-4 pb-1 text-base outline-none disabled:cursor-not-allowed'

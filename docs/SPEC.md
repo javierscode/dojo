@@ -331,7 +331,7 @@ When the learner finishes, the app reloads every `custom` block marked `answer` 
   | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>… | Answer the next unanswered quiz, when no text field has focus |
   | <kbd>↵</kbd> | Send the message, or queue it while the tutor works |
   | <kbd>⌘.</kbd> | Stop the tutor's turn |
-  | <kbd>⇧↵</kbd> | New line in the message |
+  | <kbd>⇧↵</kbd> or <kbd>⌥↵</kbd> | New line in the message |
   | <kbd>Tab</kbd> | Indent in a `freeform` code editor |
   | <kbd>Esc</kbd> | Close the model menu, the Dojo switcher's menu, Settings or a confirmation |
 
