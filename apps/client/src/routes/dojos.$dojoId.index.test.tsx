@@ -440,6 +440,27 @@ describe('InterviewPage', () => {
       })
     })
 
+    it('should break the line on ⌥↵ instead of sending', async () => {
+      // Given
+      const { user, sent } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: 'Rust para firmware', phase: 'planning', turn: 'learner' }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      })
+      const composer = await focusedComposer()
+
+      // When
+      await user.keyboard('a{Alt>}{Enter}{/Alt}b{Enter}')
+
+      // Then
+      await waitFor(async () => expect((await sent()).length).toEqual(1))
+      expect({ sent: await sent(), composer: composer.textContent }).toEqual({
+        sent: [{ dojoId: RUST, message: [{ _tag: 'Text', text: 'a\nb' }] }],
+        composer: '',
+      })
+    })
+
     it('should show the tutor working once the message is sent', async () => {
       // Given
       const { user } = renderAt(`/dojos/${RUST}/`, {
