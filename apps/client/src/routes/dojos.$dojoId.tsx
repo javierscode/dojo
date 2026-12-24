@@ -16,7 +16,8 @@ import {
   useMissionArrival,
   useSetMissionArrival,
 } from '@/application/contexts/dojo/mission-arrival.context'
-import { useSetLayout } from '@/application/contexts/layout/layout.context'
+import { useLayout, useSetLayout } from '@/application/contexts/layout/layout.context'
+import { useSettingsPanel } from '@/application/contexts/settings/settings-panel.context'
 import { useDojo } from '@/application/queries/dojo/use-dojo.query'
 import { useLearningRecords } from '@/application/queries/files/use-learning-records.query'
 import { useMission } from '@/application/queries/files/use-mission.query'
@@ -31,6 +32,7 @@ import type { LessonSummary } from '@/domain/entities/lesson-summary.entity'
 import { initialChatColumn, navigated, showsLiveOn } from '@/domain/states/chat-column.state'
 import { showChat } from '@/domain/states/layout.state'
 import { noPendingPassages } from '@/domain/states/pending-passages.state'
+import { initialUnseenTurn, watched } from '@/domain/states/unseen-turn.state'
 import { type ClosedSession, TutorChat } from '@/ui/components/chat/TutorChat'
 import { DojoSidebar } from '@/ui/components/dojo/DojoSidebar'
 import { DojoStatus } from '@/ui/components/dojo/DojoStatus'
@@ -68,6 +70,9 @@ function DojoFrame() {
   const leaving = useMoveOnArrival(id, dojo?.missionSaved)
   const closed = useClosedSession(id, lessons)
   const onOverview = useMatch({ from: '/dojos/$dojoId/', shouldThrow: false }) !== undefined
+  // The other views open from the sidebar during the interview, so only the Overview waits for it.
+  const interview = onOverview && dojo != null && (!dojo.missionSaved || leaving)
+  const chatUnseen = useUnseenTurn(id, interview)
   if (dojo === null) {
     return (
       <AppShell sidebar={null}>
@@ -92,8 +97,7 @@ function DojoFrame() {
     )
   if (dojo === undefined || (isPending && id !== null))
     return <AppShell sidebar={sidebar}>{null}</AppShell>
-  // The other views open from the sidebar during the interview, so only the Overview waits for it.
-  if (onOverview && (!dojo.missionSaved || leaving)) {
+  if (interview) {
     return (
       <AppShell sidebar={sidebar}>
         <TutorChat dojo={dojo} placement='centre' leaving={leaving} />
@@ -104,6 +108,7 @@ function DojoFrame() {
     <AppShell
       sidebar={sidebar}
       chatHeader={<ChatHeader dojo={dojo} closed={closed} />}
+      chatUnseen={chatUnseen}
       chat={<TutorChat dojo={dojo} placement='column' closed={closed} />}
     >
       <Outlet />
@@ -129,9 +134,22 @@ function ChatHeader({ dojo, closed }: { dojo: Dojo; closed: ClosedLessonSession 
   return (
     <>
       <span className='truncate text-sm font-medium'>Tutor</span>
+      <span aria-hidden='true' className='h-4 flex-none border-l' />
       <DojoStatus phase={dojo.phase} turn={turn} />
     </>
   )
+}
+
+// Settings covers the chat, while the interview holds the centre whatever the sides show.
+function useUnseenTurn(id: DojoId | null, interview: boolean): boolean {
+  const turn = useTranscript(id).data?.turn
+  const chatShown = useLayout((layout) => layout.chat === 'shown')
+  const settingsOpen = useSettingsPanel((panel) => panel.status === 'open')
+  const [state, setState] = useState(initialUnseenTurn)
+  const inSight = interview || (chatShown && !settingsOpen)
+  const next = watched({ dojoId: id, turn, inSight })(state)
+  if (next !== state) setState(next)
+  return next.status === 'unseen'
 }
 
 type ClosedLessonSession = ClosedSession & { readonly number: LessonNumber }

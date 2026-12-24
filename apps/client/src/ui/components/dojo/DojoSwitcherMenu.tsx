@@ -2,7 +2,7 @@ import type { DojoId } from '@dojo/api-schema'
 import { Kbd } from '@dojo/ui/components/kbd'
 import { cn } from '@dojo/ui/lib/utils'
 import { Link } from '@tanstack/react-router'
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon, SettingsIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, SettingsIcon } from 'lucide-react'
 import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 import type { Dojo } from '@/domain/entities/dojo.entity'
@@ -24,7 +24,10 @@ export type DojoSwitcherMenuProps = {
   onSettings: () => void
 }
 
-/** The active Dojos with their phase and turn, the archived ones folded away, then the actions. */
+/**
+ * The open Dojo checked and the other active ones with their phase and turn, the archived ones
+ * folded away, then the actions.
+ */
 export function DojoSwitcherMenu({
   dojos,
   current,
@@ -84,7 +87,9 @@ function ActiveRow({ dojo, current, action, onPick }: ActiveRowProps) {
         >
           {dojo.name}
         </span>
-        {showAction ? null : (
+        {showAction ? null : current ? (
+          <CheckIcon aria-hidden='true' className='mr-0.5 size-4 flex-none text-muted-foreground' />
+        ) : (
           <span className='ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground'>
             {PHASE_NAMES[dojo.phase]}
             <TurnMarker turn={dojo.turn} />

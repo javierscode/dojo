@@ -2346,14 +2346,11 @@ describe('LessonPage', () => {
       expect({
         path: location(),
         page: readingOrder(),
-        sidebar: {
-          text: item?.textContent,
-          marker: item?.querySelector('[data-slot="turn-marker"]') != null,
-        },
+        sidebar: item?.textContent,
       }).toEqual({
         path: `/dojos/${RUST}/lessons/2/`,
         page: ['Lesson 2', 'Being agreed', NOTE, 'Blocks', 'Written once you agree.'],
-        sidebar: { text: '2Being agreed', marker: true },
+        sidebar: '2Being agreed',
       })
     })
   })
@@ -2824,7 +2821,7 @@ describe('LessonPage', () => {
         await screen.findByRole('heading', { level: 1, name: 'Ownership and borrowing' }),
       ).toBeDefined()
       expect({
-        switcher: (await screen.findByText('Studying, your turn')).textContent,
+        header: chatHeaderOf(await findChatHeaded('Studying')),
         sidebar: within(screen.getByRole('list', { name: 'Lessons' }))
           .getAllByRole('link')
           .map((link) => link.textContent),
@@ -2832,7 +2829,7 @@ describe('LessonPage', () => {
           'Published lesson 1, Ownership and borrowing',
         ).textContent,
       }).toEqual({
-        switcher: 'Studying, your turn',
+        header: 'TutorStudyingYour turn',
         sidebar: ['1Ownership and borrowing'],
         chat: 'Published lesson 1, Ownership and borrowing',
       })
@@ -2863,20 +2860,17 @@ describe('LessonPage', () => {
         enabled: [...main.querySelectorAll('button, input, textarea, select')].filter(
           (control) => !(control as HTMLButtonElement).disabled,
         ).length,
-        sidebar: {
-          text: item.textContent,
-          spinner: item.querySelector('[data-slot="turn-marker"]')?.getAttribute('data-turn'),
-        },
+        sidebar: item.textContent,
       }).toEqual({
         heading: 'Ownership and borrowing',
         prose: 'Each value has one owner.',
         writing: WRITING,
         enabled: 0,
-        sidebar: { text: '1Ownership and borrowing', spinner: 'tutor' },
+        sidebar: '1Ownership and borrowing',
       })
     })
 
-    it("should show the learner's turn in the sidebar once the tutor ends its turn unpublished", async () => {
+    it("should say it is the learner's turn once the tutor ends its turn unpublished", async () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/lessons/1/`, { lessons: [OWNERSHIP] })
       await screen.findByRole('heading', { level: 1, name: 'Being agreed' })
@@ -2891,9 +2885,9 @@ describe('LessonPage', () => {
       const item = within(screen.getByRole('list', { name: 'Lessons' })).getByRole('link')
       await waitFor(() =>
         expect({
-          text: item.textContent,
-          turn: item.querySelector('[data-slot="turn-marker"]')?.getAttribute('data-turn'),
-        }).toEqual({ text: '1Ownership and borrowing', turn: 'learner' }),
+          sidebar: item.textContent,
+          header: chatHeaderOf(chatOf()),
+        }).toEqual({ sidebar: '1Ownership and borrowing', header: 'TutorPlanningYour turn' }),
       )
     })
 

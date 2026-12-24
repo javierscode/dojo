@@ -99,8 +99,7 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
     >
       {/* In the column, the chat's bar in the shell holds this row. */}
       {centre ? (
-        <div className='mx-auto flex w-full max-w-[68ch] items-center justify-between gap-3 px-6 pt-2'>
-          <span className='truncate text-sm text-muted-foreground'>{dojo.name}</span>
+        <div className='mx-auto flex w-full max-w-[68ch] px-6 pt-2'>
           <DojoStatus phase={dojo.phase} turn={turn} />
         </div>
       ) : null}
