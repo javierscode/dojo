@@ -118,6 +118,11 @@ export interface ProviderSession {
   readonly setEffort: (
     effort: Option.Option<Effort>,
   ) => Effect.Effect<void, InfrastructureException>
+  /**
+   * Whether a session opened now would run on another version of the provider, whose models may
+   * differ from this one's under the same id.
+   */
+  readonly outdated: Effect.Effect<boolean>
   /** Stops the turn in progress, which then ends with `TurnEnded("interrupted")`. */
   readonly interrupt: Effect.Effect<void, InfrastructureException>
 }

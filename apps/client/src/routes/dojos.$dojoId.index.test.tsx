@@ -672,6 +672,37 @@ describe('InterviewPage', () => {
     })
   })
 
+  describe('given Claude offers a new model while the page is open', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('should list it when the learner comes back to Dojo later', async () => {
+      // Given
+      const { setModels } = renderAt(`/dojos/${RUST}/`, onSonnetHigh('learner'))
+      await screen.findByRole('button', { name: 'Sonnet 5.5 High' })
+      setModels([new Model({ ...SONNET, name: 'Sonnet 5.6' }), HAIKU])
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10 * 60_000 })
+
+      // When
+      fireEvent(window, new Event('visibilitychange'))
+
+      // Then
+      expect(await screen.findByRole('button', { name: 'Sonnet 5.6 High' })).not.toBeNull()
+    })
+
+    it('should list it once the tutor goes on in a new session', async () => {
+      // Given
+      const { emit, setModels } = renderAt(`/dojos/${RUST}/`, onSonnetHigh('learner'))
+      await screen.findByRole('button', { name: 'Sonnet 5.5 High' })
+      setModels([new Model({ ...SONNET, name: 'Sonnet 5.6' }), HAIKU])
+
+      // When
+      emit({ _tag: 'SessionStarted', dojoId: RUST, seq: Seq.make(5) })
+
+      // Then
+      expect(await screen.findByRole('button', { name: 'Sonnet 5.6 High' })).not.toBeNull()
+    })
+  })
+
   describe('given the tutor works while the menu is open', () => {
     it("should say a change applies from the tutor's next turn", async () => {
       // Given
@@ -2407,6 +2438,12 @@ function renderAt(
       runtime.runSync(
         InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
           Ref.update(store.lessons, (all) => new Map(all).set(dojoId, lessons)),
+        ),
+      ),
+    setModels: (models: ReadonlyArray<Model>) =>
+      runtime.runSync(
+        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+          Ref.set(store.models, models),
         ),
       ),
     // Refetches only the list, as creating a Dojo does, with main answering `dojos`.

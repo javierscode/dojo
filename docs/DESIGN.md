@@ -109,6 +109,7 @@ A new role, `application/supervisors/<agg>/<name>.supervisor.ts`. Dojo has one: 
   - Stop interrupts the turn, and the queue goes at once.
   - A failed turn closes the session's scope and holds the queue. The next turn the learner starts takes it along: "Try again" sends the nudge, then the queue; a new message goes after the queue.
   - A send or a retry with no session open reopens it by its native id, with the stored model, effort and connection. The transcript carries on: it is the same conversation.
+  - A turn never starts on an outdated session: it is closed and resumed on the provider's new version first. Nor does a choice of model reach one: the session that takes its place starts with it.
   - A session whose events end mid-turn without a result has crashed: the turn ends as a `crash` failure.
   - `startNextLesson` fails with `TutorStillWorkingException` during the tutor's turn.
   - Archiving closes the Dojo's scope, which stops the turn and the CLI.
@@ -131,6 +132,7 @@ interface ProviderSession {
   interrupt: Effect<void, InfrastructureException>
   setModel: (model: ModelId) => Effect<void, InfrastructureException>
   setEffort: (effort: Option<Effort>) => Effect<void, InfrastructureException>   // None means the model default
+  outdated: Effect<boolean>   // a session opened now would run on another version of the provider
 }
 ```
 

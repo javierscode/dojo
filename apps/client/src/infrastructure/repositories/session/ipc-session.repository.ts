@@ -33,7 +33,8 @@ export const layer = (invoke: Invoke) =>
           invoke,
           'session.send',
           { dojoId: input.dojoId, segments: input.message } satisfies Api.SendMessageRequestDto,
-          { retry: false },
+          // Main may reopen the session first, on whichever Claude CLI it finds.
+          { retry: false, timeout: '30 seconds' },
         ).pipe(Effect.flatMap(toSendOutcome)),
       deleteQueued: (input) =>
         send(invoke, 'session.deleteQueued', {

@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { Layer } from 'effect'
+import { type Effect, Layer } from 'effect'
 import { BrowserWindow, safeStorage, shell } from 'electron'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
@@ -16,6 +16,7 @@ import * as FsReferenceRepository from './repositories/files/fs-reference.reposi
 import * as FsResourcesRepository from './repositories/files/fs-resources.repository'
 import * as FsLessonFileRepository from './repositories/lesson/fs-lesson-file.repository'
 import * as FsLessonProgressRepository from './repositories/lesson/fs-lesson-progress.repository'
+import type { ClaudeExecutable } from './repositories/provider/claude-executable'
 import * as ClaudeProviderRepository from './repositories/provider/claude-provider.repository'
 import * as SmokeScript from './repositories/provider/fake-scripts/smoke'
 import * as FsTranscriptRepository from './repositories/transcript/fs-transcript.repository'
@@ -23,7 +24,7 @@ import * as McpRoutes from './routes/mcp.routes'
 
 export const appLayer = (options: {
   userData: string
-  claudeExecutable: string | undefined
+  claudeExecutable: Effect.Effect<ClaudeExecutable>
   fakeProvider: boolean
 }) => {
   const dojos = FsDojoRepository.layer({ root: dojosRoot(options.userData) })
