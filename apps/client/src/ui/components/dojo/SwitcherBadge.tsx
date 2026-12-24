@@ -25,7 +25,7 @@ export function SwitcherBadge({ ref, waiting, onClick }: SwitcherBadgeProps) {
             role='status'
             aria-label={label}
             onClick={onClick}
-            className='absolute top-1/2 left-7 -mt-[22px] grid h-[18px] min-w-[18px] cursor-pointer place-items-center rounded-full bg-[color-mix(in_srgb,var(--primary)_15%,var(--sidebar))] px-[5px] text-[11px] font-semibold text-primary tabular-nums'
+            className='absolute top-1/2 left-7 -mt-[22px] grid h-[18px] min-w-[18px] cursor-pointer place-items-center rounded-full bg-[color-mix(in_srgb,var(--primary)_12%,var(--sidebar))] px-[5px] text-[11px] font-semibold text-primary tabular-nums'
           />
         }
       >
