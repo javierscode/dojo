@@ -1,0 +1,230 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react"],
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": ["apps/client/src/routeTree.gen.ts"],
+  "overrides": [
+    {
+      "files": ["**/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/application/**", "**/infrastructure/**"],
+                "message": "The domain imports nothing from outer layers."
+              },
+              {
+                "group": ["electron", "electron/**"],
+                "message": "The domain stays free of Electron."
+              },
+              {
+                "group": ["node:*", "node:*/**", "!node:path"],
+                "message": "The domain does no Node.js I/O; only node:path is allowed."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/infrastructure/**"],
+                "message": "The application imports nothing from infrastructure."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/api-schema/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect by module path, as in effect/Schema, to keep the client bundle small."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/client/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect by module path, as in effect/Schema, to keep the client bundle small."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@anthropic-ai/claude-agent-sdk", "@anthropic-ai/claude-agent-sdk/**"],
+                "message": "The Agent SDK runs in the server only."
+              },
+              {
+                "group": ["@anthropic-ai/sdk", "@anthropic-ai/sdk/**"],
+                "message": "The Anthropic SDK runs in the server only."
+              },
+              {
+                "group": ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/**"],
+                "message": "The MCP SDK runs in the server only."
+              },
+              {
+                "group": ["electron", "electron/**"],
+                "message": "The renderer reaches Electron through the preload only."
+              },
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "The renderer has no Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/client/**/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect by module path, as in effect/Schema, to keep the client bundle small."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@anthropic-ai/claude-agent-sdk", "@anthropic-ai/claude-agent-sdk/**"],
+                "message": "The Agent SDK runs in the server only."
+              },
+              {
+                "group": ["@anthropic-ai/sdk", "@anthropic-ai/sdk/**"],
+                "message": "The Anthropic SDK runs in the server only."
+              },
+              {
+                "group": ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/**"],
+                "message": "The MCP SDK runs in the server only."
+              },
+              {
+                "group": ["electron", "electron/**"],
+                "message": "The renderer reaches Electron through the preload only."
+              },
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "The renderer has no Node.js."
+              },
+              {
+                "group": ["**/application/**", "**/infrastructure/**"],
+                "message": "The domain imports nothing from outer layers."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/client/**/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect by module path, as in effect/Schema, to keep the client bundle small."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@anthropic-ai/claude-agent-sdk", "@anthropic-ai/claude-agent-sdk/**"],
+                "message": "The Agent SDK runs in the server only."
+              },
+              {
+                "group": ["@anthropic-ai/sdk", "@anthropic-ai/sdk/**"],
+                "message": "The Anthropic SDK runs in the server only."
+              },
+              {
+                "group": ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/**"],
+                "message": "The MCP SDK runs in the server only."
+              },
+              {
+                "group": ["electron", "electron/**"],
+                "message": "The renderer reaches Electron through the preload only."
+              },
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "The renderer has no Node.js."
+              },
+              {
+                "group": ["**/infrastructure/**"],
+                "message": "The application imports nothing from infrastructure."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/client/**/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect by module path, as in effect/Schema, to keep the client bundle small."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@anthropic-ai/claude-agent-sdk", "@anthropic-ai/claude-agent-sdk/**"],
+                "message": "The Agent SDK runs in the server only."
+              },
+              {
+                "group": ["@anthropic-ai/sdk", "@anthropic-ai/sdk/**"],
+                "message": "The Anthropic SDK runs in the server only."
+              },
+              {
+                "group": ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/**"],
+                "message": "The MCP SDK runs in the server only."
+              },
+              {
+                "group": ["electron", "electron/**"],
+                "message": "The renderer reaches Electron through the preload only."
+              },
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "The renderer has no Node.js."
+              },
+              {
+                "group": ["**/infrastructure/**"],
+                "message": "The ui imports nothing from infrastructure."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
