@@ -56,6 +56,13 @@
       "source": "javierscode/skills",
       "sourceType": "github"
     },
+    "prototype": {
+      "commit": "2b3fc2a4bef822c420942116fe26546a517ebe56",
+      "computedHash": "130f17da6cf65bc15cc5109cae93ee324eee1525f848b61f613124677448dd6c",
+      "skillPath": "skills/prototype/SKILL.md",
+      "source": "javierscode/skills",
+      "sourceType": "github"
+    },
     "research": {
       "commit": "f19d12bb12d82d673127109f3004352059c02d3b",
       "computedHash": "83b937dcd57f11738a472bbf14317806a6592b6cc287c060e8b0ba5b0e160f9e",
