@@ -17,6 +17,7 @@ import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
@@ -216,6 +217,7 @@ describe("createDojoController", () => {
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layer,
                 InMemoryMcpServerRepository.layer,
+                InMemoryLessonProgressRepository.layer,
               ),
             ),
           ),
@@ -250,6 +252,7 @@ describe("createDojoController", () => {
                 InMemoryLearningRecordRepository.layer,
                 InMemoryMissionRepository.layer,
                 InMemoryMcpServerRepository.layer,
+                InMemoryLessonProgressRepository.layer,
               ),
             ),
           ),
@@ -677,6 +680,8 @@ const DRAFT_QUIZ = {
   question: "What does `let b = a;` do?",
   attempts: 1,
   options: [{ text: "Moves a" }, { text: "Copies a" }],
+  picks: [],
+  reveal: null,
 };
 
 function progress(path: string, content: string): ProviderEvent {
@@ -737,6 +742,7 @@ function fakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );

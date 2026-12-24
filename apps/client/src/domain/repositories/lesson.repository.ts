@@ -1,10 +1,43 @@
-import type { DojoId, LessonNumber } from "@dojo/api-schema";
+import { DojoId, LessonNumber } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Lesson } from "../entities/lesson.entity";
 import type { LessonSummary } from "../entities/lesson-summary.entity";
+import type { QuizResult } from "../entities/quiz-result.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
 import type { LessonNotFoundException } from "../exceptions/lesson-not-found.exception";
+
+/** A pick of the quiz's `option`, numbered from 0. */
+export const AnswerQuizInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+  option: Schema.Int,
+});
+export type AnswerQuizInput = typeof AnswerQuizInput.Type;
+
+/** What the learner has written so far in a freeform block, replacing what it held. */
+export const AnswerBlockInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+  text: Schema.String,
+});
+export type AnswerBlockInput = typeof AnswerBlockInput.Type;
+
+export const RevealSolutionInput = Schema.Struct({
+  dojoId: DojoId,
+  number: LessonNumber,
+  blockId: Schema.String,
+});
+export type RevealSolutionInput = typeof RevealSolutionInput.Type;
+
+export const FinishLessonInput = Schema.Struct({ dojoId: DojoId, number: LessonNumber });
+export type FinishLessonInput = typeof FinishLessonInput.Type;
+
+export const StartNextLessonInput = Schema.Struct({ dojoId: DojoId });
+export type StartNextLessonInput = typeof StartNextLessonInput.Type;
 
 /** The Dojo's lessons, as main reads them. */
 export class LessonRepository extends Context.Service<
@@ -19,5 +52,20 @@ export class LessonRepository extends Context.Service<
       dojoId: DojoId,
       number: LessonNumber,
     ) => Effect.Effect<Lesson, LessonNotFoundException | InfrastructureException>;
+    /** Main corrects the pick and records it. */
+    readonly answerQuiz: (
+      input: AnswerQuizInput,
+    ) => Effect.Effect<QuizResult, InfrastructureException>;
+    readonly answerBlock: (input: AnswerBlockInput) => Effect.Effect<void, InfrastructureException>;
+    /** The block's solution, in Markdown; main freezes its answer. */
+    readonly revealSolution: (
+      input: RevealSolutionInput,
+    ) => Effect.Effect<string, InfrastructureException>;
+    /** Main freezes every answer and sends them to the tutor. */
+    readonly finish: (input: FinishLessonInput) => Effect.Effect<void, InfrastructureException>;
+    /** Main opens a new session for the lesson after the reviewed one, and gives its number. */
+    readonly startNext: (
+      input: StartNextLessonInput,
+    ) => Effect.Effect<LessonNumber, InfrastructureException>;
   }
 >()("client/domain/repositories/LessonRepository") {}

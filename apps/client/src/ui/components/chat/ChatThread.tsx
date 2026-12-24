@@ -22,10 +22,11 @@ export type ChatThreadProps = {
 
 /**
  * The conversation: the learner's messages as bubbles, the tutor's as Markdown, its tools as
- * quiet lines, and its failed turns as notices; only the last one, on the learner's turn, offers
- * "Try again", or "Reconnect" for an auth failure until the learner reconnected. A turn cut by
- * quitting Dojo says so in a quiet line. Messages waiting for the tutor's turn to end follow it,
- * below the spinner.
+ * quiet lines, what happened in the Dojo as a line between rules, and its failed turns as notices;
+ * only the last one, on the learner's turn, offers "Try again", or "Reconnect" for an auth failure
+ * until the learner reconnected. A turn cut by quitting Dojo says so in a quiet line. Messages
+ * waiting for the tutor's turn to end follow it, below the spinner; only the learner's can be
+ * deleted.
  */
 export function ChatThread({
   transcript,
@@ -74,6 +75,15 @@ export function ChatThread({
               <CircleStopIcon aria-hidden className="size-3.5 flex-none" />
               Stopped when Dojo quit
             </p>
+          ) : item.kind === "event" ? (
+            <div
+              key={index}
+              role="separator"
+              aria-label={item.text}
+              className="flex items-center gap-2.5 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
+            >
+              {item.text}
+            </div>
           ) : item.role === "learner" ? (
             <article
               key={index}
@@ -95,7 +105,9 @@ export function ChatThread({
             <QueuedMessage
               key={message.id}
               message={message}
-              onDelete={() => onDeleteQueued(message.id)}
+              {...(message.from === "learner"
+                ? { onDelete: () => onDeleteQueued(message.id) }
+                : {})}
             />
           ))}
         </ol>

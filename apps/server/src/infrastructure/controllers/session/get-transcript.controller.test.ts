@@ -15,6 +15,7 @@ import * as InMemoryClientEventRepository from "../../repositories/client-event/
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -118,6 +119,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -148,6 +150,7 @@ describe("getTranscriptController", () => {
               { kind: "message", role: "learner", text: "Para un ESP32" },
             ],
             queued: [],
+            tutorWriting: false,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -180,6 +183,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola, ¿para qué?" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }),
@@ -207,7 +211,8 @@ describe("getTranscriptController", () => {
             seq: 3,
             turn: "tutor",
             items: [{ kind: "message", role: "tutor", text: "Hola" }],
-            queued: [{ id, text: "Y en no_std?" }],
+            queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+            tutorWriting: true,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -240,7 +245,8 @@ describe("getTranscriptController", () => {
             seq: 4,
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
-            queued: [{ id, text: "Y en no_std?" }],
+            queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+            tutorWriting: false,
           },
         });
       }),
@@ -273,6 +279,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "message", role: "tutor", text: "Hola" }, { kind: "stopped-on-quit" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }),
@@ -309,6 +316,7 @@ describe("getTranscriptController", () => {
                 { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
               ],
               queued: [],
+              tutorWriting: false,
             },
           },
           closed: [true],
@@ -344,6 +352,7 @@ describe("getTranscriptController", () => {
               { kind: "failure", failure: "usage-limit", retryAt: SIX_PM.toISOString() },
             ],
             queued: [],
+            tutorWriting: false,
           },
         });
       }),
@@ -380,6 +389,7 @@ describe("getTranscriptController", () => {
                 { kind: "failure", failure: "crash", retryAt: null },
               ],
               queued: [],
+              tutorWriting: false,
             },
           },
           closed: [true],
@@ -461,6 +471,7 @@ describe("getTranscriptController", () => {
                 { kind: "message", role: "tutor", text: "Encontré cinco." },
               ],
               queued: [],
+              tutorWriting: false,
             },
           },
         });
@@ -503,6 +514,7 @@ describe("getTranscriptController", () => {
             turn: "learner",
             items: [{ kind: "activity", id: "t2", label: "Resources saved", status: "done" }],
             queued: [],
+            tutorWriting: false,
           },
         });
       }).pipe(Effect.provide(fakes())),
@@ -541,6 +553,7 @@ describe("getTranscriptController", () => {
               turn: "learner",
               items: [{ kind: "message", role: "tutor", text: "Listo." }],
               queued: [],
+              tutorWriting: false,
             },
           },
         });
@@ -591,6 +604,7 @@ function fakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );
@@ -609,6 +623,7 @@ function fsFakes(folder: string) {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );

@@ -12,6 +12,7 @@ import * as DojoMother from "../../domain/entities/dojo.mother";
 import * as LessonProposalMother from "../../domain/entities/lesson-proposal.mother";
 import type { LessonProgress } from "../../domain/entities/lesson-progress.entity";
 import { DojoRepository } from "../../domain/repositories/dojo.repository";
+import { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
 import { McpServerRepository } from "../../domain/repositories/mcp-server.repository";
 import { SessionId } from "../../domain/value-objects/session-id.vo";
 import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
@@ -20,6 +21,7 @@ import * as InMemoryReferenceRepository from "../repositories/files/in-memory-re
 import * as InMemoryResourcesRepository from "../repositories/files/in-memory-resources.repository";
 import * as InMemoryLessonFileRepository from "../repositories/lesson/in-memory-lesson-file.repository";
 import * as InMemoryLessonProgressRepository from "../repositories/lesson/in-memory-lesson-progress.repository";
+import { InMemoryLessonProgressStore } from "../repositories/lesson/in-memory-lesson-progress.repository";
 import * as McpRoutes from "./mcp.routes";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -52,7 +54,19 @@ const RESOURCES = new Resources({
   ].join("\n"),
 });
 
+const GIVE_FEEDBACK = {
+  name: "give_feedback",
+  arguments: {
+    items: [
+      { blockId: "w1", verdict: "correct", comment: "Bien." },
+      { blockId: "f1", verdict: "partial", comment: "Falta el lifetime." },
+    ],
+  },
+};
+
 const PUBLISH = { name: "publish_lesson", arguments: { path: "lessons/0001-ownership.md" } };
+
+const ANSWERED_MEANWHILE = { f1: { text: "s.len()", revealed: false } };
 
 describe("mcpRoutes", () => {
   describe("given a session's token", () => {
@@ -94,6 +108,12 @@ describe("mcpRoutes", () => {
             type: "object",
             required: ["path"],
             properties: { path: "string" },
+          },
+          {
+            name: "give_feedback",
+            type: "object",
+            required: ["items"],
+            properties: { items: "array" },
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
@@ -486,7 +506,8 @@ describe("mcpRoutes", () => {
         yield* seedProgress([
           LessonProgressMother.create({
             sessionId: SESSION,
-            answers: { w1: { picks: [0] }, f1: { text: "s.len()", revealed: false } },
+            answers: { f1: { text: "s.len()", revealed: false } },
+            quizHistory: { w1: { picks: [0] } },
           }),
         ]);
         const client = yield* clientOf(yield* connect(RUST));
@@ -499,7 +520,10 @@ describe("mcpRoutes", () => {
           content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
         });
         expect(yield* progressOf(RUST)).toEqual([
-          LessonProgressMother.create({ sessionId: SESSION, answers: { w1: { picks: [0] } } }),
+          LessonProgressMother.create({
+            sessionId: SESSION,
+            quizHistory: { w1: { picks: [0] } },
+          }),
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
     );
@@ -525,6 +549,63 @@ describe("mcpRoutes", () => {
           LessonProgressMother.create({ sessionId: SESSION }),
         ]);
       }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+
+    it.effect("should keep an answer saved while it checked the file", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        yield* seedProgress([LessonProgressMother.create({ sessionId: SESSION })]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Published lesson 1, Ownership and borrowing." }],
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION, answers: ANSWERED_MEANWHILE }),
+        ]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          fakes(
+            seedProgress([
+              LessonProgressMother.create({ sessionId: SESSION, answers: ANSWERED_MEANWHILE }),
+            ]),
+          ),
+        ),
+      ),
+    );
+
+    it.effect("should refuse to change it once finished while it checked the file", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        yield* seedProgress([LessonProgressMother.create({ sessionId: SESSION })]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(PUBLISH));
+
+        // Then
+        expect(result).toEqual({
+          content: [{ type: "text", text: "Lesson 1 is finished, so it can't change." }],
+          isError: true,
+        });
+        expect(yield* progressOf(RUST)).toEqual([
+          LessonProgressMother.create({ sessionId: SESSION, finished: true }),
+        ]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          fakes(
+            seedProgress([LessonProgressMother.create({ sessionId: SESSION, finished: true })]),
+          ),
+        ),
+      ),
     );
 
     it.effect("once finished, should refuse to change it", () =>
@@ -591,6 +672,92 @@ describe("mcpRoutes", () => {
     );
   });
 
+  describe("given lesson 1 finished, give_feedback", () => {
+    it.effect("should keep the feedback and tell the client", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        yield* seedProgress([LessonProgressMother.create({ sessionId: SESSION, finished: true })]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(GIVE_FEEDBACK));
+
+        // Then
+        const [progress] = yield* progressOf(RUST);
+        expect({
+          result,
+          items: Option.map(progress?.feedback ?? Option.none(), (feedback) => feedback.items),
+          published: (yield* sideEffects()).published,
+        }).toEqual({
+          result: {
+            content: [
+              {
+                type: "text",
+                text: "Feedback saved. Sum it up in the chat, then update the learning records.",
+              },
+            ],
+          },
+          items: Option.some({
+            w1: { verdict: "correct", comment: "Bien." },
+            f1: { verdict: "partial", comment: "Falta el lifetime." },
+          }),
+          published: [{ topic: "dojo", event: { _tag: "FeedbackGiven", dojoId: RUST, number: 1 } }],
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given lesson 1 not finished, give_feedback", () => {
+    it.effect("should say the learner hasn't finished it, and keep nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedLessons([LessonFileMother.create()]);
+        const studying = LessonProgressMother.create({ sessionId: SESSION });
+        yield* seedProgress([studying]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(GIVE_FEEDBACK));
+
+        // Then
+        expect({ result, progress: yield* progressOf(RUST) }).toEqual({
+          result: {
+            content: [{ type: "text", text: "The learner hasn't finished lesson 1 yet." }],
+            isError: true,
+          },
+          progress: [studying],
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
+  describe("given no lesson published in this session, give_feedback", () => {
+    it.effect("should say there is nothing to give feedback on", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedProgress([
+          LessonProgressMother.create({ sessionId: OTHER_SESSION, finished: true }),
+        ]);
+        const client = yield* clientOf(yield* connect(RUST));
+
+        // When
+        const result = yield* Effect.promise(() => client.callTool(GIVE_FEEDBACK));
+
+        // Then
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: "This session hasn't published a lesson, so there is nothing to give feedback on.",
+            },
+          ],
+          isError: true,
+        });
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    );
+  });
+
   describe("given a request without a known token", () => {
     it.effect.each([
       ["no Authorization header", {}],
@@ -645,7 +812,8 @@ function bread(overrides: Partial<ConstructorParameters<typeof Dojo>[0]> = {}) {
   return DojoMother.create({ id: BREAD, topic: DojoTopic.make("pan de masa madre"), ...overrides });
 }
 
-function fakes() {
+// `meanwhile` runs as publish_lesson reads the lesson file, as a request landing then would.
+function fakes(meanwhile: Effect.Effect<void, never, InMemoryLessonProgressStore> = Effect.void) {
   const seeded = Layer.effectDiscard(
     Effect.all([
       seedDojo([rust(), bread()]),
@@ -665,7 +833,29 @@ function fakes() {
       ),
     ),
   );
-  return McpRoutes.tools.pipe(Layer.provideMerge(McpRoutes.layer), Layer.provideMerge(seeded));
+  return McpRoutes.tools.pipe(
+    Layer.provideMerge(McpRoutes.layer),
+    Layer.provide(lessonFilesReadDuring(meanwhile)),
+    Layer.provideMerge(seeded),
+  );
+}
+
+function lessonFilesReadDuring(meanwhile: Effect.Effect<void, never, InMemoryLessonProgressStore>) {
+  return Layer.effect(
+    LessonFileRepository,
+    Effect.gen(function* () {
+      const inner = yield* LessonFileRepository;
+      const store = yield* InMemoryLessonProgressStore;
+      return LessonFileRepository.of({
+        ...inner,
+        get: (dojoId, fileName) =>
+          meanwhile.pipe(
+            Effect.provideService(InMemoryLessonProgressStore, store),
+            Effect.andThen(inner.get(dojoId, fileName)),
+          ),
+      });
+    }),
+  );
 }
 
 const seedDojo = (dojos: ReadonlyArray<Dojo>) =>

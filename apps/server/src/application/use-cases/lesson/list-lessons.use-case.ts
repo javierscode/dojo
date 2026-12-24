@@ -1,4 +1,4 @@
-import type { DojoId, LessonNumber } from "@dojo/api-schema";
+import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
 import type { LessonFrontmatter } from "../../../domain/entities/lesson-frontmatter.entity";
 import type { LessonProposal } from "../../../domain/entities/lesson-proposal.entity";
@@ -16,6 +16,7 @@ export type ListLessonsRequest = { readonly dojoId: DojoId };
  * frontmatter says when it still reads.
  */
 export type LessonListing =
+  | { readonly _tag: "Agreeing"; readonly number: LessonNumber }
   | { readonly _tag: "Proposed"; readonly proposal: LessonProposal }
   | {
       readonly _tag: "Published";
@@ -23,7 +24,11 @@ export type LessonListing =
       readonly frontmatter: Option.Option<LessonFrontmatter>;
     };
 
-/** The Dojo's published lessons and the one being agreed, by number. */
+/**
+ * The Dojo's published lessons and the one being agreed, by number. A later session agrees the
+ * lesson after the last published from its start, before its tutor proposes anything; the first
+ * interviews the learner first.
+ */
 export const listLessons = Effect.fn("listLessons")(function* (request: ListLessonsRequest) {
   const dojos = yield* DojoRepository;
   const files = yield* LessonFileRepository;
@@ -31,7 +36,8 @@ export const listLessons = Effect.fn("listLessons")(function* (request: ListLess
   const dojo = yield* dojos.get(request.dojoId);
   if (Option.isNone(dojo)) return yield* new DojoNotFoundException();
   const lessons = yield* files.list(request.dojoId);
-  const published = (yield* progress.list(request.dojoId))
+  const allProgress = yield* progress.list(request.dojoId);
+  const published = allProgress
     .filter((saved) => saved.published)
     .map((saved): LessonListing => ({
       _tag: "Published",
@@ -46,9 +52,18 @@ export const listLessons = Effect.fn("listLessons")(function* (request: ListLess
   const proposed = Option.toArray(
     Option.map(dojo.value.proposal, (proposal): LessonListing => ({ _tag: "Proposed", proposal })),
   ).filter((listing) => !published.some((lesson) => numberOf(lesson) === numberOf(listing)));
-  return [...published, ...proposed].sort((a, b) => numberOf(a) - numberOf(b));
+  const agreeing: ReadonlyArray<LessonListing> =
+    published.length > 0 &&
+    Option.isNone(dojo.value.proposal) &&
+    Option.exists(
+      dojo.value.liveSession,
+      (session) => !allProgress.some((lesson) => lesson.sessionId === session.id),
+    )
+      ? [{ _tag: "Agreeing", number: LessonNumber.make(Math.max(...published.map(numberOf)) + 1) }]
+      : [];
+  return [...published, ...proposed, ...agreeing].sort((a, b) => numberOf(a) - numberOf(b));
 });
 
-function numberOf(listing: LessonListing): number {
+function numberOf(listing: LessonListing): LessonNumber {
   return listing._tag === "Proposed" ? listing.proposal.number : listing.number;
 }

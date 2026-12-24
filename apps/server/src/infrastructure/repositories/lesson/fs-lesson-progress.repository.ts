@@ -2,8 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
-import { Effect, Layer, Option, Schema } from "effect";
-import { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
+import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import {
+  Feedback,
+  FreeformAnswer,
+  LessonProgress,
+  QuizAttempts,
+} from "../../../domain/entities/lesson-progress.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
@@ -15,22 +20,48 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const dojos = yield* DojoRepository;
     const folderOf = (dojoId: DojoId) => join(dojos.folder(dojoId), ".dojo", "lessons");
+    // An answer saved between an update's read and its write would be lost, so every write to
+    // one Dojo's progress waits for the one before.
+    const locks = new Map<DojoId, Semaphore.Semaphore>();
+    const lockOf = (dojoId: DojoId) => {
+      const existing = locks.get(dojoId);
+      if (existing !== undefined) return existing;
+      const lock = Semaphore.makeUnsafe(1);
+      locks.set(dojoId, lock);
+      return lock;
+    };
     const list = (dojoId: DojoId) =>
       Effect.tryPromise({
         try: () => readProgress(folderOf(dojoId)),
         catch: (cause) => new InfrastructureException({ cause }),
       });
+    const get = (dojoId: DojoId, number: LessonNumber) =>
+      Effect.map(list(dojoId), (all) =>
+        Option.fromUndefinedOr(all.find((progress) => progress.number === number)),
+      );
+    const write = (dojoId: DojoId, progress: LessonProgress) =>
+      Effect.tryPromise({
+        try: () => writeProgress(folderOf(dojoId), progress),
+        catch: (cause) => new InfrastructureException({ cause }),
+      });
     return LessonProgressRepository.of({
       list,
-      get: (dojoId, number) =>
-        Effect.map(list(dojoId), (all) =>
-          Option.fromUndefinedOr(all.find((progress) => progress.number === number)),
+      get,
+      update: (dojoId, number, f) =>
+        get(dojoId, number).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.succeedNone,
+              onSome: (stored) =>
+                Effect.flatMap(f(stored), ({ progress, result }) =>
+                  Effect.as(write(dojoId, progress), Option.some(result)),
+                ),
+            }),
+          ),
+          Semaphore.withPermit(lockOf(dojoId)),
         ),
       save: (dojoId, progress) =>
-        Effect.tryPromise({
-          try: () => writeProgress(folderOf(dojoId), progress),
-          catch: (cause) => new InfrastructureException({ cause }),
-        }),
+        write(dojoId, progress).pipe(Semaphore.withPermit(lockOf(dojoId))),
     });
   }),
 );
@@ -42,10 +73,14 @@ const ProgressFile = Schema.fromJsonString(
     sessionId: SessionId,
     published: Schema.Boolean,
     finished: Schema.Boolean,
-    answers: Schema.Record(Schema.String, Schema.Unknown),
+    answers: Schema.Record(Schema.String, FreeformAnswer),
     uiState: Schema.Record(Schema.String, Schema.Unknown),
-    quizHistory: Schema.Record(Schema.String, Schema.Unknown),
-    feedback: Schema.NullOr(Schema.Unknown),
+    quizHistory: Schema.Record(Schema.String, QuizAttempts),
+    feedback: Schema.NullOr(
+      Schema.Struct({ items: Feedback.fields.items, givenAt: Schema.DateTimeUtcFromString }),
+    ),
+    // Files written before lessons could finish leave it out.
+    finishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtcFromString)),
   }),
   { space: 2 },
 );
@@ -77,6 +112,7 @@ async function readProgress(folder: string): Promise<ReadonlyArray<LessonProgres
                 sessionId: file.sessionId,
                 published: file.published,
                 finished: file.finished,
+                finishedAt: Option.fromNullishOr(file.finishedAt),
                 answers: file.answers,
                 uiState: file.uiState,
                 quizHistory: file.quizHistory,
@@ -100,6 +136,7 @@ async function writeProgress(folder: string, progress: LessonProgress): Promise<
     uiState: progress.uiState,
     quizHistory: progress.quizHistory,
     feedback: Option.getOrNull(progress.feedback),
+    finishedAt: Option.getOrNull(progress.finishedAt),
   });
   const name = `${String(progress.number).padStart(4, "0")}-${progress.slug}.json`;
   await writeAtomically(join(folder, name), text);

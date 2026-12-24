@@ -6,10 +6,14 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SelectiveProvider } from "react-selective-context";
 import { type AppRuntime, RuntimeProvider } from "../application/contexts/app/runtime.context";
 import { LayoutContext } from "../application/contexts/layout/layout.context";
+import {
+  type UnsentAnswers,
+  UnsentAnswersContext,
+} from "../application/contexts/lesson/unsent-answers.context";
 import {
   SettingsPanelContext,
   useSetSettingsPanel,
@@ -31,14 +35,17 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 function RootLayout() {
   const { runtime, queryClient } = Route.useRouteContext();
   useSystemAppearance();
+  const [unsentAnswers] = useState<UnsentAnswers>(() => new Map());
   return (
     <RuntimeProvider value={runtime}>
       <QueryClientProvider client={queryClient}>
         <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
           <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
-            <TooltipProvider delay={450}>
-              <AppFrame />
-            </TooltipProvider>
+            <SelectiveProvider context={UnsentAnswersContext} initialState={unsentAnswers}>
+              <TooltipProvider delay={450}>
+                <AppFrame />
+              </TooltipProvider>
+            </SelectiveProvider>
           </SelectiveProvider>
         </SelectiveProvider>
       </QueryClientProvider>

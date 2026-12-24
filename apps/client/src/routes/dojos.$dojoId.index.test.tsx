@@ -9,7 +9,7 @@ import {
 } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,7 +19,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
 import type { LearningRecord } from "../domain/entities/learning-record.entity";
-import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
+import type {
+  LessonSummary,
+  OutlinedLessonSummary,
+} from "../domain/entities/lesson-summary.entity";
 import type { Mission, ValidMission } from "../domain/entities/mission.entity";
 import type { Reference } from "../domain/entities/reference.entity";
 import type { Resources } from "../domain/entities/resources.entity";
@@ -186,6 +189,27 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given the tutor starts a new turn with no learner's message since its last", () => {
+    it("should write the new turn's reply as a message of its own", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "ready", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(5), turn: "tutor" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(6), text: "Toca el reloj." });
+
+      // Then
+      await waitFor(() => expect(threadTexts()).toHaveLength(2));
+      expect(threadTexts()).toEqual(["Hola, ¿para qué?", "Toca el reloj."]);
+    });
+  });
+
   describe("given the transcript already holds events up to seq 4", () => {
     it("should ignore a pushed event it already holds", async () => {
       // Given
@@ -209,9 +233,9 @@ describe("InterviewPage", () => {
       // Given
       const { emit } = renderAt(`/dojos/${RUST}/`, {
         dojos: [
-          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "tutor" }),
         ],
-        transcripts: [[RUST, ASKED]],
+        transcripts: [[RUST, new Transcript({ ...ASKED, turn: "tutor", tutorWriting: true })]],
       });
       await screen.findByText("Hola, ¿para qué?");
 
@@ -721,6 +745,45 @@ describe("InterviewPage", () => {
     });
   });
 
+  describe("given the app's answers to lesson 1 queued", () => {
+    it("should name the lesson finished, with no Delete", async () => {
+      // Given
+      const queued = new Transcript({ ...WRITING, seq: Seq.make(2), queued: [FINISH_QUEUED] });
+
+      // When
+      renderAt(`/dojos/${RUST}/`, { dojos: [WORKING_DOJO], transcripts: [[RUST, queued]] });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+      expect(queuedMessages()).toEqual([
+        { text: "Lesson 1 finished", status: "Queued", deletable: false },
+      ]);
+    });
+  });
+
+  describe("given the app's answers to lesson 1 sent", () => {
+    it("should mark the lesson finished between rules, not as the learner's message", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, ASKED]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      emit({
+        _tag: "LessonFinished",
+        dojoId: RUST,
+        seq: Seq.make(5),
+        number: LessonNumber.make(1),
+      });
+
+      // Then
+      await waitFor(() => expect(eventTexts()).toEqual(["Lesson 1 finished"]));
+      expect(threadTexts()).toEqual(["Hola, ¿para qué?"]);
+    });
+  });
+
   describe("given a message queued", () => {
     it("should remove it from the thread once deleted", async () => {
       // Given
@@ -745,7 +808,7 @@ describe("InterviewPage", () => {
         transcripts: [[RUST, WRITING]],
       });
       await screen.findByText("Busco guías.");
-      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), id: QUEUED_A.id, text: "a" });
+      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), ...QUEUED_A });
       await waitFor(() => expect(queuedMessages()).toHaveLength(1));
 
       // When
@@ -756,6 +819,28 @@ describe("InterviewPage", () => {
       // Then
       await waitFor(() => expect(queuedMessages()).toEqual([]));
       expect(threadTexts()).toEqual(["Busco guías.", "a"]);
+    });
+
+    it("should mark the lesson finished, between rules, once the app's answers went", async () => {
+      // Given
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      await screen.findByText("Busco guías.");
+      emit({ _tag: "MessageQueued", dojoId: RUST, seq: Seq.make(2), ...FINISH_QUEUED });
+      await waitFor(() => expect(queuedMessages()).toHaveLength(1));
+
+      // When
+      emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(3), turn: "learner" });
+      emit({ _tag: "QueuedMessageSent", dojoId: RUST, seq: Seq.make(4), id: FINISH_QUEUED.id });
+
+      // Then
+      await waitFor(() => expect(queuedMessages()).toEqual([]));
+      expect({ thread: threadTexts(), events: eventTexts() }).toEqual({
+        thread: ["Busco guías."],
+        events: ["Lesson 1 finished"],
+      });
     });
 
     it("should drop it once main says it was deleted", async () => {
@@ -1005,6 +1090,179 @@ describe("InterviewPage after Dojo quit mid-turn", () => {
   });
 });
 
+describe("InterviewPage's conversation, longer than the thread", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe("given a Dojo opened on a long conversation", () => {
+    it("should open at the newest item", async () => {
+      // Given
+      layOutThreads();
+
+      // When
+      renderAt(`/dojos/${RUST}/`, { dojos: [LONG_DOJO], transcripts: [[RUST, LONG]] });
+      await screen.findByText("¿Y el reloj?");
+
+      // Then
+      expect(hiddenBelow(threadScroll())).toEqual(0);
+    });
+  });
+
+  describe("given the learner reads at the bottom of the thread", () => {
+    it("should keep the newest tool line, divider and streamed text in view", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+      });
+      await screen.findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+
+      // When
+      emit(searched(7, "running"));
+      const afterTool = hiddenBelow(scroll);
+      emit({
+        _tag: "LessonFinished",
+        dojoId: RUST,
+        seq: Seq.make(8),
+        number: LessonNumber.make(1),
+      });
+      const afterDivider = hiddenBelow(scroll);
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(9), text: "Encontré" });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(10), text: " cinco guías." });
+
+      // Then
+      await screen.findByText("Encontré cinco guías.");
+      expect({ afterTool, afterDivider, afterText: hiddenBelow(scroll) }).toEqual({
+        afterTool: 0,
+        afterDivider: 0,
+        afterText: 0,
+      });
+    });
+
+    it("should follow from a few pixels above the bottom", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor", tutorWriting: true })]],
+      });
+      await screen.findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+      scrollTo(scroll, scroll.scrollHeight - scroll.clientHeight - 20);
+
+      // When
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: RUST,
+        seq: Seq.make(7),
+        text: " ¿Lo tienes?",
+      });
+
+      // Then
+      await screen.findByText("¿Y el reloj? ¿Lo tienes?");
+      expect(hiddenBelow(scroll)).toEqual(0);
+    });
+  });
+
+  describe("given the learner scrolled up to read", () => {
+    it("should leave them where they are as the tutor writes", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor" })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+      });
+      await screen.findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+      scrollTo(scroll, 40);
+
+      // When
+      emit(searched(7, "running"));
+      emit({
+        _tag: "TutorTextDelta",
+        dojoId: RUST,
+        seq: Seq.make(8),
+        text: "Encontré cinco guías.",
+      });
+
+      // Then
+      await screen.findByText("Encontré cinco guías.");
+      expect(scroll.scrollTop).toEqual(40);
+    });
+
+    it("should bring them to the bottom with their own message", async () => {
+      // Given
+      layOutThreads();
+      const { user } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [LONG_DOJO],
+        transcripts: [[RUST, LONG]],
+      });
+      await focusedComposer();
+      const scroll = threadScroll();
+      scrollTo(scroll, 40);
+
+      // When
+      await user.keyboard("Un DS3231{Enter}");
+
+      // Then
+      await screen.findByText("Un DS3231");
+      expect(hiddenBelow(scroll)).toEqual(0);
+    });
+  });
+});
+
+const LONG_DOJO = new Dojo({
+  id: RUST,
+  name: "Rust para firmware",
+  phase: "planning",
+  turn: "learner",
+});
+
+const LONG = new Transcript({
+  seq: Seq.make(6),
+  turn: "learner",
+  items: [
+    { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
+    { kind: "message", role: "learner", text: "Para un ESP32" },
+    { kind: "message", role: "tutor", text: "¿Qué quieres que haga?" },
+    { kind: "message", role: "learner", text: "Leer un sensor" },
+    { kind: "message", role: "tutor", text: "¿Cada cuánto?" },
+    { kind: "message", role: "tutor", text: "¿Y el reloj?" },
+  ],
+  queued: [],
+});
+
+// happy-dom lays nothing out, so each thread shows 300px, and each item takes 100px plus 1px per
+// character, which lets a streamed delta grow it too.
+function layOutThreads() {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return Array.from(this.querySelectorAll("[role='log'] > *")).reduce(
+      (height, item) => height + 100 + (item.textContent?.length ?? 0),
+      0,
+    );
+  });
+}
+
+function threadScroll() {
+  const scroll = screen
+    .getByRole("log", { name: "Conversation" })
+    .closest<HTMLElement>("[data-slot='thread-scroll']");
+  if (scroll === null) throw new Error("The conversation is not in a scrolling thread");
+  return scroll;
+}
+
+// How much of the thread lies below what it shows; a browser clamps an overshoot to 0.
+function hiddenBelow(scroll: HTMLElement) {
+  return Math.max(0, scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop);
+}
+
+function scrollTo(scroll: HTMLElement, top: number) {
+  scroll.scrollTop = top;
+  fireEvent.scroll(scroll);
+}
+
 const STOPPED_ON_QUIT = new Transcript({
   seq: Seq.make(2),
   turn: "learner",
@@ -1101,7 +1359,19 @@ const WRITING = new Transcript({
   queued: [],
 });
 
-const QUEUED_A = { id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"), text: "a" };
+const QUEUED_A = {
+  id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"),
+  text: "a",
+  from: "learner" as const,
+  lessonFinished: null,
+};
+
+const FINISH_QUEUED = {
+  id: QueuedMessageId.make("6c2f3a4b-5d6e-4f7a-8b9c-0d1e2f3a4b5c"),
+  text: 'The learner finished lesson 1. Their answers, by block:\n\n```json\n[{ "id": "w1", "type": "quiz", "unanswered": true }]\n```',
+  from: "app" as const,
+  lessonFinished: LessonNumber.make(1),
+};
 
 const QUEUED = new Transcript({
   seq: Seq.make(2),
@@ -1451,6 +1721,37 @@ describe("OverviewPage", () => {
     });
   });
 
+  describe("given a conversation longer than the chat column", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("should keep the newest item in view as the tutor writes", async () => {
+      // Given
+      layOutThreads();
+      const { emit } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ ...LONG_DOJO, turn: "tutor", missionSaved: true })],
+        transcripts: [[RUST, new Transcript({ ...LONG, turn: "tutor" })]],
+        missions: [[RUST, MISSION]],
+      });
+      const chat = await screen.findByRole("complementary", { name: "Chat" });
+      await within(chat).findByText("¿Y el reloj?");
+      const scroll = threadScroll();
+      const opened = hiddenBelow(scroll);
+
+      // When
+      emit({
+        _tag: "LessonFinished",
+        dojoId: RUST,
+        seq: Seq.make(7),
+        number: LessonNumber.make(1),
+      });
+      emit({ _tag: "TutorTextDelta", dojoId: RUST, seq: Seq.make(8), text: "Noted." });
+
+      // Then
+      await screen.findByText("Noted.");
+      expect({ opened, written: hiddenBelow(scroll) }).toEqual({ opened: 0, written: 0 });
+    });
+  });
+
   describe("given a planning Dojo with only its mission", () => {
     it("should say what is coming in each tile", async () => {
       // Given
@@ -1791,7 +2092,7 @@ const PLANNING = new Dojo({
   missionSaved: true,
 });
 
-const OWNERSHIP: LessonSummary = {
+const OWNERSHIP: OutlinedLessonSummary = {
   number: LessonNumber.make(1),
   status: "proposed",
   title: "Ownership",
@@ -2146,6 +2447,14 @@ function queuedMessages() {
       status: within(item).queryByText("Queued")?.textContent,
       deletable: within(item).queryByRole("button", { name: "Delete" }) !== null,
     }));
+}
+
+// The lines that mark what happened between the messages.
+function eventTexts() {
+  const thread = screen.getByRole("log", { name: "Conversation" });
+  return within(thread)
+    .queryAllByRole("separator")
+    .map((line) => line.textContent);
 }
 
 function threadTexts() {

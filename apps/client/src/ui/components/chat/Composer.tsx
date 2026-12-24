@@ -57,7 +57,8 @@ export function Composer({
       },
       // useEditor hands the editor these props again on every render, so they see the current ones.
       handleKeyDown: (_view, event): boolean => {
-        if (event.key !== "Enter" || event.isComposing) return false;
+        // ⌘↵ finishes the lesson, wherever the focus is, so it never sends.
+        if (event.key !== "Enter" || event.isComposing || event.metaKey) return false;
         // Without hard breaks in the schema, a new line is a new paragraph.
         if (event.shiftKey) return editor.commands.splitBlock();
         send();

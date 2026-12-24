@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Option } from "effect";
+import { DateTime, Option } from "effect";
 import * as LessonProgressMother from "../entities/lesson-progress.mother";
 import { phase } from "./phase.service";
 
@@ -52,7 +52,10 @@ describe("phase", () => {
         liveSessionLesson: Option.some(
           LessonProgressMother.create({
             finished: true,
-            feedback: Option.some({ items: {}, givenAt: "2026-12-21T10:00:00.000Z" }),
+            feedback: Option.some({
+              items: {},
+              givenAt: DateTime.makeUnsafe("2026-12-21T10:00:00Z"),
+            }),
           }),
         ),
       };

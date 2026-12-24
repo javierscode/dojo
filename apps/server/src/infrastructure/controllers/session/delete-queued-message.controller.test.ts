@@ -22,6 +22,7 @@ import * as InMemoryClientEventRepository from "../../repositories/client-event/
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -52,7 +53,7 @@ describe("deleteQueuedMessageController", () => {
         }).toEqual({
           response: { status: 200, body: {} },
           transcript: [
-            entry(3, { _tag: "MessageQueued", id, text: "a" }),
+            entry(3, { _tag: "MessageQueued", id, text: "a", from: "learner" }),
             entry(4, { _tag: "QueuedMessageDeleted", id }),
           ],
           pushed: [{ topic: "dojo", event: { _tag: "QueuedMessageDeleted", dojoId, seq: 4, id } }],
@@ -133,7 +134,7 @@ describe("deleteQueuedMessageController", () => {
         }).toEqual({
           response: { status: 200, body: {} },
           transcript: [
-            { seq: 3, event: { _tag: "MessageQueued", id, text: "a" } },
+            { seq: 3, event: { _tag: "MessageQueued", id, text: "a", from: "learner" } },
             { seq: 4, event: { _tag: "TurnEnded", reason: "stopped-on-quit" } },
             { seq: 5, event: { _tag: "QueuedMessageDeleted", id } },
           ],
@@ -217,6 +218,7 @@ function fakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );
@@ -235,6 +237,7 @@ function fsFakes(folder: string) {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );

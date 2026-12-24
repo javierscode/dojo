@@ -1,7 +1,7 @@
 import { appendFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DojoId, Seq } from "@dojo/api-schema";
+import { DojoId, QueuedMessageId, Seq } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import * as TranscriptEntryMother from "../../../domain/entities/transcript-entry.mother";
@@ -16,6 +16,7 @@ transcriptRepositoryConformance(Layer.unwrap(Effect.map(temporaryFolder(), trans
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const SESSION = SessionId.make("5d1b8e2a-9c4f-4a7b-8e3d-2f6a1c0b9d8e");
+const QUEUED = QueuedMessageId.make("1f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
 describe("FsTranscriptRepository", () => {
   describe("given entries appended", () => {
@@ -79,6 +80,40 @@ describe("FsTranscriptRepository", () => {
 
         // Then
         expect(entries).toEqual([entry]);
+      }),
+    );
+  });
+
+  describe("given a queued message written before the app sent messages of its own", () => {
+    it.effect("should read it as the learner's", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const transcripts = yield* TranscriptRepository.pipe(Effect.provide(transcriptsIn(folder)));
+        yield* transcripts.append(
+          RUST,
+          SESSION,
+          TranscriptEntryMother.create({ seq: Seq.make(1) }),
+        );
+        yield* Effect.promise(() =>
+          appendFile(
+            join(folder, RUST, ".dojo", "sessions", `${SESSION}.jsonl`),
+            `${JSON.stringify({
+              seq: 2,
+              at: "2026-12-20T12:00:00.000Z",
+              event: { _tag: "MessageQueued", id: QUEUED, text: "Y en no_std?" },
+            })}\n`,
+          ),
+        );
+
+        // When
+        const entries = yield* transcripts.read(RUST, SESSION);
+
+        // Then
+        expect(entries.map((entry) => entry.event)).toEqual([
+          { _tag: "TutorTextDelta", text: "Hola" },
+          { _tag: "MessageQueued", id: QUEUED, text: "Y en no_std?", from: "learner" },
+        ]);
       }),
     );
   });

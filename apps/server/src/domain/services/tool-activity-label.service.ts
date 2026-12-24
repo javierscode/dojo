@@ -37,6 +37,17 @@ export const label = (input: {
           ? Option.getOrElse(publishedOf(input.result), () => "Lesson published")
           : "Publishing the lesson",
       );
+    case GIVE_FEEDBACK:
+      return Option.some(input.status === "done" ? "Feedback saved" : "Reviewing your answers");
+    case PROPOSE_LESSON:
+      return Option.some(
+        input.status === "done"
+          ? Option.match(stringField(fields, "title"), {
+              onNone: () => "Lesson proposed",
+              onSome: (title) => `Proposed ${title}`,
+            })
+          : "Proposing a lesson",
+      );
   }
   const verb = readTools.has(input.tool) ? "read" : writeTools.has(input.tool) ? "write" : null;
   if (verb === null) return Option.none();
@@ -55,6 +66,8 @@ export const label = (input: {
 const writeTools = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 const PUBLISH_LESSON = "mcp__dojo__publish_lesson";
+const GIVE_FEEDBACK = "mcp__dojo__give_feedback";
+const PROPOSE_LESSON = "mcp__dojo__propose_lesson";
 
 // The answer's first line names the lesson, as "Published lesson 1, <title>."; its warnings
 // are the tutor's business.

@@ -2,15 +2,20 @@ import { DojoId, LessonNumber, WebUrl } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson, QuizReveal } from "../../../domain/entities/lesson.entity";
 import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
 import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
 import { LessonRepository } from "../../../domain/repositories/lesson.repository";
 
-/** Each Dojo's lessons as main lists them, and its published lessons in full. */
+/**
+ * Each Dojo's lessons as main lists them, its published lessons in full, and what main reveals of
+ * each quiz once it is over and of each freeform block once asked, by block id.
+ */
 export type MainState = {
   lessons?: ReadonlyMap<DojoId, ReadonlyArray<LessonSummary>>;
   published?: ReadonlyMap<DojoId, ReadonlyArray<Lesson>>;
+  quizKeys?: ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>;
+  solutions?: ReadonlyMap<DojoId, ReadonlyMap<string, string>>;
 };
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
@@ -21,6 +26,15 @@ const PROPOSED: LessonSummary = {
   status: "proposed",
   title: "Ownership",
   objective: "Predict moves",
+  duration: 15,
+  warmup: null,
+};
+
+const PUBLISHED: LessonSummary = {
+  number: LessonNumber.make(1),
+  status: "published",
+  title: "Ownership and borrowing",
+  objective: "Predict when a value moves and when it is borrowed.",
   duration: 15,
   warmup: null,
 };
@@ -45,6 +59,8 @@ const OWNERSHIP: Lesson = {
       question: "What does `let b = a;` do?",
       attempts: 2,
       options: [{ text: "Moves it" }, { text: "Copies it" }],
+      picks: [],
+      reveal: null,
     },
     {
       _tag: "Freeform",
@@ -53,9 +69,54 @@ const OWNERSHIP: Lesson = {
       mode: "code",
       language: "rust",
       prompt: "Write `len`.",
+      answer: "",
+      solution: null,
     },
     { _tag: "Custom", id: "order", answer: true },
   ],
+  feedback: null,
+};
+
+const REVIEWED: Lesson = {
+  ...OWNERSHIP,
+  finished: true,
+  feedback: {
+    w1: { verdict: "correct", comment: "Bien." },
+    f1: { verdict: "partial", comment: "Falta el lifetime." },
+  },
+};
+
+const MOVES: QuizReveal = {
+  correctOption: 0,
+  explanations: [{ option: 1, text: "Only Copy types are copied." }],
+  explanation: null,
+};
+
+const LEN = "fn len(s: &str) -> usize { s.len() }";
+
+const SOLUTION = `\`\`\`rust\n${LEN}\n\`\`\``;
+
+const ANSWERABLE: MainState = {
+  published: new Map([[RUST, [OWNERSHIP]]]),
+  quizKeys: new Map([[RUST, new Map([["w1", MOVES]])]]),
+  solutions: new Map([[RUST, new Map([["f1", SOLUTION]])]]),
+};
+
+const ANSWERED: MainState = {
+  ...ANSWERABLE,
+  published: new Map([
+    [
+      RUST,
+      [
+        {
+          ...OWNERSHIP,
+          blocks: OWNERSHIP.blocks.map((block) =>
+            block._tag === "Freeform" ? { ...block, answer: LEN } : block,
+          ),
+        },
+      ],
+    ],
+  ]),
 };
 
 export const lessonRepositoryConformance = (
@@ -107,6 +168,24 @@ export const lessonRepositoryConformance = (
       );
     });
 
+    describe("given a finished lesson with the tutor's feedback", () => {
+      it.effect("should get it with each verdict by block id", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const lesson = yield* lessons.get(RUST, LessonNumber.make(1));
+
+          // Then
+          expect(lesson.feedback).toEqual({
+            w1: { verdict: "correct", comment: "Bien." },
+            f1: { verdict: "partial", comment: "Falta el lifetime." },
+          });
+        }).pipe(Effect.provide(layer({ published: new Map([[RUST, [REVIEWED]]]) }))),
+      );
+    });
+
     describe("given no published lesson by that number", () => {
       it.effect("should fail to get it as not found", () =>
         Effect.gen(function* () {
@@ -121,5 +200,223 @@ export const lessonRepositoryConformance = (
         }).pipe(Effect.provide(layer({ published: new Map([[RUST, [OWNERSHIP]]]) }))),
       );
     });
+
+    describe("given an untouched quiz with two attempts", () => {
+      it.effect("should correct a wrong pick, revealing nothing, and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const result = yield* lessons.answerQuiz({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "w1",
+            option: 1,
+          });
+
+          // Then
+          expect({ result, quiz: quizOf(yield* lessons.get(RUST, LessonNumber.make(1))) }).toEqual({
+            result: { correct: false, attemptsLeft: 1, reveal: null },
+            quiz: expect.objectContaining({ picks: [1], reveal: null }),
+          });
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+
+      it.effect("should correct a right pick, revealing the answer, and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const result = yield* lessons.answerQuiz({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "w1",
+            option: 0,
+          });
+
+          // Then
+          expect({ result, quiz: quizOf(yield* lessons.get(RUST, LessonNumber.make(1))) }).toEqual({
+            result: { correct: true, attemptsLeft: 2, reveal: MOVES },
+            quiz: expect.objectContaining({ picks: [0], reveal: MOVES }),
+          });
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
+
+    describe("given a quiz whose option was already picked", () => {
+      it.effect("should fail to pick it again", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+          const input = {
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "w1",
+            option: 1,
+          };
+          yield* lessons.answerQuiz(input);
+
+          // When
+          const error = yield* Effect.flip(lessons.answerQuiz(input));
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
+    describe("given an untouched freeform block", () => {
+      it.effect("should save an answer and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.answerBlock({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "f1",
+            text: LEN,
+          });
+
+          // Then
+          expect(freeformOf(yield* lessons.get(RUST, LessonNumber.make(1)))).toEqual(
+            expect.objectContaining({ answer: LEN, solution: null }),
+          );
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+
+      it.effect("should fail to reveal its solution", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(
+            lessons.revealSolution({ dojoId: RUST, number: LessonNumber.make(1), blockId: "f1" }),
+          );
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(Effect.provide(layer(ANSWERABLE))),
+      );
+    });
+
+    describe("given an answered freeform block", () => {
+      it.effect("should reveal its solution and keep it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const solution = yield* lessons.revealSolution({
+            dojoId: RUST,
+            number: LessonNumber.make(1),
+            blockId: "f1",
+          });
+
+          // Then
+          expect({
+            solution,
+            block: freeformOf(yield* lessons.get(RUST, LessonNumber.make(1))),
+          }).toEqual({
+            solution: SOLUTION,
+            block: expect.objectContaining({ answer: LEN, solution: SOLUTION }),
+          });
+        }).pipe(Effect.provide(layer(ANSWERED))),
+      );
+    });
+
+    describe("given a published lesson in progress", () => {
+      it.effect("should finish it", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          yield* lessons.finish({ dojoId: RUST, number: LessonNumber.make(1) });
+
+          // Then
+          expect((yield* lessons.get(RUST, LessonNumber.make(1))).finished).toEqual(true);
+        }).pipe(Effect.provide(layer(ANSWERED))),
+      );
+    });
+
+    describe("given a finished lesson", () => {
+      it.effect("should fail to finish it again", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(
+            lessons.finish({ dojoId: RUST, number: LessonNumber.make(1) }),
+          );
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(
+          Effect.provide(
+            layer({ published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]) }),
+          ),
+        ),
+      );
+    });
+
+    describe("given lesson 1 with the tutor's feedback", () => {
+      it.effect("should start lesson 2 and list it as being agreed", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const number = yield* lessons.startNext({ dojoId: RUST });
+
+          // Then
+          expect({ number, listed: yield* lessons.list(RUST) }).toEqual({
+            number: 2,
+            listed: [PUBLISHED, { number: 2, status: "agreeing" }],
+          });
+        }).pipe(
+          Effect.provide(
+            layer({
+              lessons: new Map([[RUST, [PUBLISHED]]]),
+              published: new Map([[RUST, [REVIEWED]]]),
+            }),
+          ),
+        ),
+      );
+    });
+
+    describe("given lesson 1 under review", () => {
+      it.effect("should fail to start the next lesson", () =>
+        Effect.gen(function* () {
+          // Given
+          const lessons = yield* LessonRepository;
+
+          // When
+          const error = yield* Effect.flip(lessons.startNext({ dojoId: RUST }));
+
+          // Then
+          expect(error._tag).toEqual("InfrastructureException");
+        }).pipe(
+          Effect.provide(
+            layer({
+              lessons: new Map([[RUST, [PUBLISHED]]]),
+              published: new Map([[RUST, [{ ...OWNERSHIP, finished: true }]]]),
+            }),
+          ),
+        ),
+      );
+    });
   });
 };
+
+function freeformOf(lesson: Lesson) {
+  return lesson.blocks.find((block) => block._tag === "Freeform");
+}
+
+function quizOf(lesson: Lesson) {
+  return lesson.blocks.find((block) => block._tag === "Quiz");
+}

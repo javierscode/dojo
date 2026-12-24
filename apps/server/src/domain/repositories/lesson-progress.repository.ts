@@ -15,6 +15,17 @@ export class LessonProgressRepository extends Context.Service<
       dojoId: DojoId,
       number: LessonNumber,
     ) => Effect.Effect<Option.Option<LessonProgress>, InfrastructureException>;
+    /**
+     * Saves the progress `f` makes of the lesson's and gives `f`'s result, with no other write to
+     * the Dojo's progress in between; none when the lesson has no progress.
+     */
+    readonly update: <A, E>(
+      dojoId: DojoId,
+      number: LessonNumber,
+      f: (
+        progress: LessonProgress,
+      ) => Effect.Effect<{ readonly progress: LessonProgress; readonly result: A }, E>,
+    ) => Effect.Effect<Option.Option<A>, E | InfrastructureException>;
     /** Replaces the lesson's progress, whatever its slug was. */
     readonly save: (
       dojoId: DojoId,

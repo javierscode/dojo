@@ -17,6 +17,7 @@ import * as InMemoryClientEventRepository from "../../repositories/client-event/
 import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
@@ -73,8 +74,8 @@ describe("stopTurnController", () => {
           transcript: [
             entry(1, { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }),
             entry(2, { _tag: "TutorTextDelta", text: "Hola" }),
-            entry(3, { _tag: "MessageQueued", id: a, text: "a" }),
-            entry(4, { _tag: "MessageQueued", id: b, text: "b" }),
+            entry(3, { _tag: "MessageQueued", id: a, text: "a", from: "learner" }),
+            entry(4, { _tag: "MessageQueued", id: b, text: "b", from: "learner" }),
             entry(5, { _tag: "TurnChanged", turn: "learner" }),
             entry(6, { _tag: "QueuedMessageSent", id: a }),
             entry(7, { _tag: "QueuedMessageSent", id: b }),
@@ -163,6 +164,7 @@ function fakes() {
         InMemoryLearningRecordRepository.layer,
         InMemoryMissionRepository.layer,
         InMemoryMcpServerRepository.layer,
+        InMemoryLessonProgressRepository.layer,
       ),
     ),
   );

@@ -9,6 +9,7 @@ import * as InMemoryClientEventRepository from "../repositories/client-event/in-
 import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
 import * as InMemoryMcpServerRepository from "../repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "../repositories/lesson/in-memory-lesson-progress.repository";
 import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
@@ -29,7 +30,7 @@ describe("sessionRoutes", () => {
       // Then
       expect(response).toEqual({
         status: 200,
-        body: { seq: 0, turn: "tutor", items: [], queued: [] },
+        body: { seq: 0, turn: "tutor", items: [], queued: [], tutorWriting: false },
       });
     });
 
@@ -104,6 +105,7 @@ async function registered() {
           InMemoryLearningRecordRepository.layer,
           InMemoryMissionRepository.layer,
           InMemoryMcpServerRepository.layer,
+          InMemoryLessonProgressRepository.layer,
         ),
       ),
     ),

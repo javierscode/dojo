@@ -1,0 +1,25 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  LessonRepository,
+  type StartNextLessonInput,
+} from "../../../domain/repositories/lesson.repository";
+import { useRuntime } from "../../contexts/app/runtime.context";
+
+/**
+ * Starts the lesson after the reviewed one: main opens a new session for it. It resolves once the
+ * lesson list holds the new lesson, so its page opens on it.
+ */
+export function useStartNextLesson() {
+  const runtime = useRuntime();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: StartNextLessonInput) =>
+      runtime.runPromise(LessonRepository.use((lessons) => lessons.startNext(input))),
+    // The Dojo is planning again.
+    onSuccess: (_number, { dojoId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["lessons", dojoId] }),
+        queryClient.invalidateQueries({ queryKey: ["dojos"] }),
+      ]),
+  });
+}

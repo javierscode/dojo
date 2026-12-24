@@ -33,6 +33,51 @@ export const layer = (invoke: Invoke) =>
             },
           ),
         ),
+      // A retried pick could land twice, so a failed invoke is not tried again.
+      answerQuiz: (input) =>
+        send(invoke, "lesson.answerQuiz", input satisfies Api.AnswerQuizRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? decode(Api.QuizResultDto, response.body)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
+      answerBlock: (input) =>
+        send(invoke, "lesson.answerBlock", input satisfies Api.AnswerBlockRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
+      revealSolution: (input) =>
+        send(invoke, "lesson.revealSolution", input satisfies Api.RevealSolutionRequestDto).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? Effect.map(decode(Api.SolutionDto, response.body), (body) => body.solution)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
+      // A retry after a finish that landed would be refused as finished twice.
+      finish: (input) =>
+        send(invoke, "lesson.finish", input satisfies Api.FinishLessonRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
+          ),
+        ),
+      // A retry after a start that landed would be refused, its lesson no longer the live one.
+      startNext: (input) =>
+        send(invoke, "lesson.startNext", input satisfies Api.StartNextLessonRequestDto, {
+          retry: false,
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.status === 200
+              ? Effect.map(decode(Api.NextLessonDto, response.body), (body) => body.number)
+              : Effect.fail(unexpected(response)),
+          ),
+        ),
     }),
   );
 

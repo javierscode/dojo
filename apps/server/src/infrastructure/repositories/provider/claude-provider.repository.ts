@@ -98,7 +98,11 @@ export const layer = (options: { claudeExecutable: string | undefined; query?: S
 const tools = ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"];
 
 /** The tools of the app's MCP server, named `dojo` in the session's options. */
-const appTools = ["mcp__dojo__propose_lesson", "mcp__dojo__publish_lesson"];
+const appTools = [
+  "mcp__dojo__propose_lesson",
+  "mcp__dojo__publish_lesson",
+  "mcp__dojo__give_feedback",
+];
 
 /** The tools that write a whole file at `file_path`. */
 const fileWriters: ReadonlySet<string> = new Set(["Write", "Edit"]);
