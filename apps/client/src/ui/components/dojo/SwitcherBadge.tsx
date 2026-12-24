@@ -1,6 +1,8 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dojo/ui/components/tooltip'
+import type { Ref } from 'react'
 
 export type SwitcherBadgeProps = {
+  ref: Ref<HTMLSpanElement>
   waiting: number
   /** It covers part of the switcher, so a click on it does what the switcher does. */
   onClick: () => void
@@ -10,7 +12,7 @@ export type SwitcherBadgeProps = {
  * The badge on the switcher's monogram: how many other Dojos wait on the learner; nothing when none
  * do.
  */
-export function SwitcherBadge({ waiting, onClick }: SwitcherBadgeProps) {
+export function SwitcherBadge({ ref, waiting, onClick }: SwitcherBadgeProps) {
   if (waiting === 0) return null
   const label =
     waiting === 1 ? '1 other Dojo is waiting for you' : `${waiting} other Dojos are waiting for you`
@@ -19,6 +21,7 @@ export function SwitcherBadge({ waiting, onClick }: SwitcherBadgeProps) {
       <TooltipTrigger
         render={
           <span
+            ref={ref}
             role='status'
             aria-label={label}
             onClick={onClick}

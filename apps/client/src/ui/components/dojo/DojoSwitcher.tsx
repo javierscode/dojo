@@ -26,6 +26,7 @@ export type DojoSwitcherProps = {
 export function DojoSwitcher({ dojo, rowAction }: DojoSwitcherProps) {
   const [open, setOpen] = useState(false)
   const popup = useRef<HTMLDivElement>(null)
+  const badge = useRef<HTMLSpanElement>(null)
   const { data: dojos = [] } = useDojos()
   const navigate = useNavigate()
   const setSettingsPanel = useSetSettingsPanel()
@@ -43,6 +44,8 @@ export function DojoSwitcher({ dojo, rowAction }: DojoSwitcherProps) {
         <Popover
           open={open}
           onOpenChange={(next, details) => {
+            // The badge sits outside the trigger, and its own click closes the menu.
+            if (details.reason === 'outside-press' && isWithin(badge.current, details.event)) return
             // The Settings panel under the menu closes on an Esc nobody claimed.
             if (details.reason === 'escape-key') details.event.preventDefault()
             setOpen(next)
@@ -85,10 +88,14 @@ export function DojoSwitcher({ dojo, rowAction }: DojoSwitcherProps) {
             />
           </PopoverContent>
         </Popover>
-        <SwitcherBadge waiting={waiting} onClick={() => setOpen(true)} />
+        <SwitcherBadge ref={badge} waiting={waiting} onClick={() => setOpen((shown) => !shown)} />
       </div>
     </div>
   )
+}
+
+function isWithin(element: HTMLElement | null, event: Event): boolean {
+  return element !== null && event.target instanceof Node && element.contains(event.target)
 }
 
 function DojoFace({ dojo }: { dojo: Dojo }) {

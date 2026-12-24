@@ -171,6 +171,20 @@ describe('DojoSwitcher', () => {
         'Go · Planning',
       ])
     })
+
+    it('should close the menu it opened, as the switcher does', async () => {
+      // Given
+      const { user } = renderAt(RUST, [rust(), go()])
+      await switcher('Rust')
+      await user.click(badge())
+      await menu()
+
+      // When
+      await user.click(badge())
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dojos' })).toBeNull())
+    })
   })
 
   describe("given no other Dojo on the learner's turn", () => {
