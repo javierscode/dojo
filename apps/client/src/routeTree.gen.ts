@@ -15,6 +15,7 @@ import { Route as DojosDojoIdIndexRouteImport } from './routes/dojos.$dojoId.ind
 import { Route as DojosDojoIdMissionRouteImport } from './routes/dojos.$dojoId.mission'
 import { Route as DojosDojoIdRecordsRouteImport } from './routes/dojos.$dojoId.records'
 import { Route as DojosDojoIdResourcesRouteImport } from './routes/dojos.$dojoId.resources'
+import { Route as DojosDojoIdLessonsNumberRouteImport } from './routes/dojos.$dojoId.lessons.$number'
 import { Route as DojosDojoIdReferencesIndexRouteImport } from './routes/dojos.$dojoId.references.index'
 import { Route as DojosDojoIdReferencesSlugRouteImport } from './routes/dojos.$dojoId.references.$slug'
 
@@ -48,6 +49,12 @@ const DojosDojoIdResourcesRoute = DojosDojoIdResourcesRouteImport.update({
   path: '/resources',
   getParentRoute: () => DojosDojoIdRoute,
 } as any)
+const DojosDojoIdLessonsNumberRoute =
+  DojosDojoIdLessonsNumberRouteImport.update({
+    id: '/lessons/$number',
+    path: '/lessons/$number',
+    getParentRoute: () => DojosDojoIdRoute,
+  } as any)
 const DojosDojoIdReferencesIndexRoute =
   DojosDojoIdReferencesIndexRouteImport.update({
     id: '/references/',
@@ -68,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
   '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/lessons/$number': typeof DojosDojoIdLessonsNumberRoute
   '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
   '/dojos/$dojoId/references/': typeof DojosDojoIdReferencesIndexRoute
 }
@@ -77,6 +85,7 @@ export interface FileRoutesByTo {
   '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
   '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/lessons/$number': typeof DojosDojoIdLessonsNumberRoute
   '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
   '/dojos/$dojoId/references': typeof DojosDojoIdReferencesIndexRoute
 }
@@ -88,6 +97,7 @@ export interface FileRoutesById {
   '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
   '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/lessons/$number': typeof DojosDojoIdLessonsNumberRoute
   '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
   '/dojos/$dojoId/references/': typeof DojosDojoIdReferencesIndexRoute
 }
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/dojos/$dojoId/records'
     | '/dojos/$dojoId/resources'
     | '/dojos/$dojoId/'
+    | '/dojos/$dojoId/lessons/$number'
     | '/dojos/$dojoId/references/$slug'
     | '/dojos/$dojoId/references/'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/dojos/$dojoId/records'
     | '/dojos/$dojoId/resources'
     | '/dojos/$dojoId'
+    | '/dojos/$dojoId/lessons/$number'
     | '/dojos/$dojoId/references/$slug'
     | '/dojos/$dojoId/references'
   id:
@@ -119,6 +131,7 @@ export interface FileRouteTypes {
     | '/dojos/$dojoId/records'
     | '/dojos/$dojoId/resources'
     | '/dojos/$dojoId/'
+    | '/dojos/$dojoId/lessons/$number'
     | '/dojos/$dojoId/references/$slug'
     | '/dojos/$dojoId/references/'
   fileRoutesById: FileRoutesById
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DojosDojoIdResourcesRouteImport
       parentRoute: typeof DojosDojoIdRoute
     }
+    '/dojos/$dojoId/lessons/$number': {
+      id: '/dojos/$dojoId/lessons/$number'
+      path: '/lessons/$number'
+      fullPath: '/dojos/$dojoId/lessons/$number'
+      preLoaderRoute: typeof DojosDojoIdLessonsNumberRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
     '/dojos/$dojoId/references/': {
       id: '/dojos/$dojoId/references/'
       path: '/references'
@@ -194,6 +214,7 @@ interface DojosDojoIdRouteChildren {
   DojosDojoIdRecordsRoute: typeof DojosDojoIdRecordsRoute
   DojosDojoIdResourcesRoute: typeof DojosDojoIdResourcesRoute
   DojosDojoIdIndexRoute: typeof DojosDojoIdIndexRoute
+  DojosDojoIdLessonsNumberRoute: typeof DojosDojoIdLessonsNumberRoute
   DojosDojoIdReferencesSlugRoute: typeof DojosDojoIdReferencesSlugRoute
   DojosDojoIdReferencesIndexRoute: typeof DojosDojoIdReferencesIndexRoute
 }
@@ -203,6 +224,7 @@ const DojosDojoIdRouteChildren: DojosDojoIdRouteChildren = {
   DojosDojoIdRecordsRoute: DojosDojoIdRecordsRoute,
   DojosDojoIdResourcesRoute: DojosDojoIdResourcesRoute,
   DojosDojoIdIndexRoute: DojosDojoIdIndexRoute,
+  DojosDojoIdLessonsNumberRoute: DojosDojoIdLessonsNumberRoute,
   DojosDojoIdReferencesSlugRoute: DojosDojoIdReferencesSlugRoute,
   DojosDojoIdReferencesIndexRoute: DojosDojoIdReferencesIndexRoute,
 }

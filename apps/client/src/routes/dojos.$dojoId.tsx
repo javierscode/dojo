@@ -8,12 +8,17 @@ import {
   useMissionArrival,
   useSetMissionArrival,
 } from "../application/contexts/dojo/mission-arrival.context";
+import {
+  type UnsentMessages,
+  UnsentMessagesContext,
+} from "../application/contexts/dojo/unsent-messages.context";
 import { useSetLayout } from "../application/contexts/layout/layout.context";
 import { useDojo } from "../application/queries/dojo/use-dojo.query";
 import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
 import { useMission } from "../application/queries/files/use-mission.query";
 import { useReferences } from "../application/queries/files/use-references.query";
 import { useResources } from "../application/queries/files/use-resources.query";
+import { useLessons } from "../application/queries/lesson/use-lessons.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
 import { useTranscript } from "../application/queries/session/use-transcript.query";
 import type { Dojo } from "../domain/entities/dojo.entity";
@@ -27,9 +32,12 @@ export const Route = createFileRoute("/dojos/$dojoId")({
 });
 
 function DojoLayout() {
+  const [unsent] = useState<UnsentMessages>(() => new Map());
   return (
     <SelectiveProvider context={MissionArrivalContext} initialState={null}>
-      <DojoFrame />
+      <SelectiveProvider context={UnsentMessagesContext} initialState={unsent}>
+        <DojoFrame />
+      </SelectiveProvider>
     </SelectiveProvider>
   );
 }
@@ -46,6 +54,7 @@ function DojoFrame() {
   const { data: resources } = useResources(id);
   const { data: records } = useLearningRecords(id);
   const { data: references } = useReferences(id);
+  const { data: lessons = [] } = useLessons(id);
   const leaving = useMoveOnArrival(id, dojo?.missionSaved);
   const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
@@ -67,6 +76,7 @@ function DojoFrame() {
           learningRecords: records?.length ?? 0,
           references: references?.length ?? 0,
         }}
+        lessons={lessons}
       />
     );
   if (dojo === undefined || (isPending && id !== null))

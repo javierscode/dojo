@@ -12,6 +12,8 @@ export const label = (input: {
   readonly tool: string;
   readonly input: unknown;
   readonly status: ActivityStatus;
+  /** The tool's answer, once it has one. */
+  readonly result?: string;
 }): Option.Option<string> => {
   const fields = isRecord(input.input) ? input.input : {};
   switch (input.tool) {
@@ -29,6 +31,12 @@ export const label = (input: {
           onSome: (host) => `Reading ${host}`,
         }),
       );
+    case PUBLISH_LESSON:
+      return Option.some(
+        input.status === "done"
+          ? Option.getOrElse(publishedOf(input.result), () => "Lesson published")
+          : "Publishing the lesson",
+      );
   }
   const verb = readTools.has(input.tool) ? "read" : writeTools.has(input.tool) ? "write" : null;
   if (verb === null) return Option.none();
@@ -45,6 +53,17 @@ export const label = (input: {
 };
 
 const writeTools = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+
+const PUBLISH_LESSON = "mcp__dojo__publish_lesson";
+
+// The answer's first line names the lesson, as "Published lesson 1, <title>."; its warnings
+// are the tutor's business.
+function publishedOf(result: string | undefined): Option.Option<string> {
+  const first = result?.split("\n", 1)[0] ?? "";
+  return /^Published lesson \d+, .+\.$/.test(first)
+    ? Option.some(first.slice(0, -1))
+    : Option.none();
+}
 
 type Target =
   | { readonly _tag: "Mission" | "Resources" | "Notes" | "Records" | "References" | "Progress" }

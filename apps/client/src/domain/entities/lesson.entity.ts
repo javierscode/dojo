@@ -1,0 +1,59 @@
+import { LessonNumber, WebUrl } from "@dojo/api-schema";
+import * as Schema from "effect/Schema";
+
+/** Markdown, with GFM, math and Mermaid diagrams. */
+export const ProseBlock = Schema.TaggedStruct("Prose", { markdown: Schema.String });
+export type ProseBlock = typeof ProseBlock.Type;
+
+export const CodeBlock = Schema.TaggedStruct("Code", {
+  language: Schema.String,
+  code: Schema.String,
+});
+export type CodeBlock = typeof CodeBlock.Type;
+
+/** Its options carry only their text until the quiz is answered. */
+export const QuizBlock = Schema.TaggedStruct("Quiz", {
+  id: Schema.String,
+  warmup: Schema.Boolean,
+  question: Schema.String,
+  attempts: Schema.Int,
+  options: Schema.Array(Schema.Struct({ text: Schema.String })),
+});
+export type QuizBlock = typeof QuizBlock.Type;
+
+export const FreeformBlock = Schema.TaggedStruct("Freeform", {
+  id: Schema.String,
+  warmup: Schema.Boolean,
+  mode: Schema.Literals(["recall", "write", "code"]),
+  language: Schema.NullOr(Schema.String),
+  prompt: Schema.String,
+});
+export type FreeformBlock = typeof FreeformBlock.Type;
+
+/** `answer` makes it a practice panel; without it, it is a figure. */
+export const CustomBlock = Schema.TaggedStruct("Custom", {
+  id: Schema.String,
+  answer: Schema.Boolean,
+});
+export type CustomBlock = typeof CustomBlock.Type;
+
+export const LessonBlock = Schema.Union([
+  ProseBlock,
+  CodeBlock,
+  QuizBlock,
+  FreeformBlock,
+  CustomBlock,
+]);
+export type LessonBlock = typeof LessonBlock.Type;
+
+/** A published lesson, its blocks in order; `duration` is in minutes. */
+export const Lesson = Schema.Struct({
+  number: LessonNumber,
+  title: Schema.String,
+  objective: Schema.String,
+  duration: Schema.Int,
+  primarySource: Schema.Struct({ title: Schema.String, url: WebUrl }),
+  finished: Schema.Boolean,
+  blocks: Schema.Array(LessonBlock),
+});
+export type Lesson = typeof Lesson.Type;

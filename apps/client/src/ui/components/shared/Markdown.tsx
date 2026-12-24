@@ -1,10 +1,15 @@
 import { cn } from "@dojo/ui/lib/utils";
 import { Link as RouterLink, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import "katex/dist/katex.min.css";
 import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import { CodeHighlighter } from "./CodeHighlighter";
 import { ExternalLink } from "./ExternalLink";
+import { MermaidDiagram } from "./MermaidDiagram";
 
 export type MarkdownProps = {
   children: string;
@@ -16,8 +21,8 @@ export type MarkdownProps = {
 };
 
 /**
- * GFM the tutor wrote; web links open in the system browser, and a relative link to a reference
- * opens it in the reader.
+ * GFM the tutor wrote, with KaTeX math, Mermaid diagrams and code highlighted by Shiki; web links
+ * open in the system browser, and a relative link to a reference opens it in the reader.
  */
 export function Markdown({
   children,
@@ -28,6 +33,7 @@ export function Markdown({
   const markdown = (
     <ReactMarkdown
       remarkPlugins={REMARK_PLUGINS}
+      rehypePlugins={REHYPE_PLUGINS}
       components={inline ? INLINE_COMPONENTS : inReference ? REFERENCE_COMPONENTS : COMPONENTS}
     >
       {children}
@@ -38,7 +44,9 @@ export function Markdown({
 
 // A learning record that breaks its contract still shows as Markdown, and its frontmatter would
 // read as a rule and a heading.
-const REMARK_PLUGINS = [remarkGfm, remarkFrontmatter];
+const REMARK_PLUGINS = [remarkGfm, remarkFrontmatter, remarkMath];
+
+const REHYPE_PLUGINS = [rehypeKatex];
 
 const LINK = "text-primary underline-offset-2 hover:underline";
 
@@ -80,7 +88,28 @@ const Code: Components["code"] = ({ className, children }) => (
   <code className={cn("rounded bg-muted px-1 font-mono text-[0.88em]", className)}>{children}</code>
 );
 
-const COMPONENTS: Components = { a: linkTo([REFERENCE_LINK]), code: Code };
+// A fence reaches here as a `pre` around its `code`, whose class names the language.
+const Fence: Components["pre"] = ({ node, children }) => {
+  const code = node?.children[0];
+  if (code?.type !== "element" || code.tagName !== "code") return <pre>{children}</pre>;
+  const className = code.properties["className"];
+  const language =
+    (Array.isArray(className) ? className : [])
+      .map(String)
+      .find((name) => name.startsWith("language-"))
+      ?.slice("language-".length) ?? "text";
+  const source = code.children
+    .map((child) => (child.type === "text" ? child.value : ""))
+    .join("")
+    .replace(/\n$/, "");
+  return language === "mermaid" ? (
+    <MermaidDiagram source={source} />
+  ) : (
+    <CodeHighlighter code={source} language={language} className="my-3 rounded-md bg-muted" />
+  );
+};
+
+const COMPONENTS: Components = { a: linkTo([REFERENCE_LINK]), code: Code, pre: Fence };
 
 const INLINE_COMPONENTS: Components = { ...COMPONENTS, p: ({ children }) => <>{children}</> };
 
@@ -94,6 +123,6 @@ const PROSE = cn(
   "[&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1",
   "[&_h1]:mt-6 [&_h1]:mb-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mt-6 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:font-semibold",
   "[&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground",
-  "[&_pre]:my-3 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
+  "[&_pre_code]:bg-transparent [&_pre_code]:p-0",
   "[&_table]:my-3 [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1",
 );

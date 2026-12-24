@@ -6,6 +6,7 @@ import {
   listDojos,
 } from "../../../application/use-cases/dojo/list-dojos.use-case";
 import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
 import type { MissionRepository } from "../../../domain/repositories/mission.repository";
 
 export const listDojosController = (
@@ -13,7 +14,7 @@ export const listDojosController = (
 ): Effect.Effect<
   { status: number; body: unknown },
   never,
-  DojoRepository | MissionRepository | SessionSupervisor
+  DojoRepository | MissionRepository | LessonProgressRepository | SessionSupervisor
 > =>
   listDojos().pipe(
     Effect.map((listed) => ({ status: 200, body: listed.map(toDojoDto) })),
@@ -28,12 +29,11 @@ export const listDojosController = (
     }),
   );
 
-// The phase is planning until plan 06.
-export function toDojoDto({ dojo, turn, name, missionSaved }: ListedDojo): Api.DojoDto {
+export function toDojoDto({ dojo, phase, turn, name, missionSaved }: ListedDojo): Api.DojoDto {
   return {
     id: dojo.id,
     name,
-    phase: "planning",
+    phase,
     turn,
     model: Option.getOrNull(dojo.model),
     effort: Option.getOrNull(dojo.effort),

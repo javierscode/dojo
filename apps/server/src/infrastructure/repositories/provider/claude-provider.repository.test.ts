@@ -96,6 +96,8 @@ describe.runIf(live)("ClaudeProviderRepository", () => {
             model: Option.some(ModelId.make("claude-haiku-5-5")),
             effort: Option.none(),
             resume: Option.none(),
+            // Nothing listens there: the turn needs none of the app's tools.
+            mcp: { url: "http://127.0.0.1:9/mcp", token: "t".repeat(64) },
             validateWrite: (path, content) =>
               Effect.succeed(
                 path.endsWith("MISSION.md")
@@ -197,9 +199,89 @@ describe("ClaudeProviderRepository's session", () => {
             tool: "Write",
             input,
             status: "done",
+            result:
+              "File created successfully at: /private/tmp/dojo-recording/dojo/essay.md (file state is current in your context — no need to Read it back)",
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("write-file")))),
+    );
+  });
+
+  describe("given a Write streamed as it is written", () => {
+    it.effect("should give its content as it grows, before the file is written", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        const written = events.findIndex((event) => event._tag === "FileWritten");
+        const progress = events
+          .slice(0, written)
+          .filter((event) => event._tag === "FileWriteProgress");
+        const contents = progress.map((event) => event.content);
+        expect({
+          steps: progress.length >= 2,
+          grows: contents.every((content, at) => at === 0 || content.startsWith(contents[at - 1]!)),
+          first: { toolUseId: progress[0]?.toolUseId, path: progress[0]?.path },
+          last: contents.at(-1),
+        }).toEqual({
+          steps: true,
+          grows: true,
+          first: {
+            toolUseId: "toolu_01PKZcTxmYj6AQ7BMzPRcsgi",
+            path: "/private/tmp/dojo-recording/dojo/essay.md",
+          },
+          last: recordedWriteContent("write-file"),
+        });
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("write-file")))),
+    );
+  });
+
+  describe("given an app tool's answer", () => {
+    it.effect("should carry the answer's text with the tool's end", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        const activity = {
+          _tag: "ToolActivity",
+          toolUseId: "t1",
+          tool: "mcp__dojo__publish_lesson",
+          input: { path: "lessons/0001-ownership.md" },
+        };
+        expect(events.filter((event) => event._tag === "ToolActivity")).toEqual([
+          { ...activity, status: "running" },
+          {
+            ...activity,
+            status: "done",
+            result: "Published lesson 1, Ownership and borrowing.\nIt has 1 warning.",
+          },
+        ]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              toolUse("t1", "mcp__dojo__publish_lesson", { path: "lessons/0001-ownership.md" }),
+              toolResultWith("t1", [
+                { type: "text", text: "Published lesson 1, Ownership and borrowing." },
+                { type: "text", text: "It has 1 warning." },
+              ]),
+              successResult("Lista."),
+            ]),
+          ),
+        ),
+      ),
     );
   });
 
@@ -222,7 +304,11 @@ describe("ClaudeProviderRepository's session", () => {
         };
         expect(events.filter((event) => event._tag === "ToolActivity")).toEqual([
           { ...activity, status: "running" },
-          { ...activity, status: "failed" },
+          {
+            ...activity,
+            status: "failed",
+            result: "PreToolUse:Read hook error: Dojo only reads files inside this Dojo's folder.",
+          },
         ]);
       }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("pre-tool-use-deny")))),
     );
@@ -655,6 +741,36 @@ describe("ClaudeProviderRepository's session", () => {
           apiKey: "sk-ant-test-0000",
           authToken: undefined,
           startupFailureResults: "1",
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given the app's MCP server and the session's token", () => {
+    it.effect("should reach the server with the token and allow its tools", () =>
+      Effect.gen(function* () {
+        // Given
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+
+        // When
+        yield* provider.open(
+          spec({ cwd: "/d", mcp: { url: "http://127.0.0.1:4100/mcp", token: "a1b2" } }),
+        );
+
+        // Then
+        expect({
+          mcpServers: replay.calls.options?.mcpServers,
+          allowedTools: replay.calls.options?.allowedTools,
+        }).toEqual({
+          mcpServers: {
+            dojo: {
+              type: "http",
+              url: "http://127.0.0.1:4100/mcp",
+              headers: { Authorization: "Bearer a1b2" },
+            },
+          },
+          allowedTools: ["mcp__dojo__propose_lesson", "mcp__dojo__publish_lesson"],
         });
       }).pipe(Effect.scoped),
     );
@@ -1394,6 +1510,16 @@ function toolUse(id: string, name: string, input: Record<string, unknown>): SDKM
   } as unknown as SDKMessage;
 }
 
+function toolResultWith(id: string, content: ReadonlyArray<unknown>): SDKMessage {
+  return {
+    type: "user",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] },
+    parent_tool_use_id: null,
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
 function toolResult(id: string, isError: boolean): SDKMessage {
   return {
     type: "user",
@@ -1457,6 +1583,7 @@ const spec = (overrides: Partial<SessionSpec> & Pick<SessionSpec, "cwd">): Sessi
   model: Option.none(),
   effort: Option.none(),
   resume: Option.none(),
+  mcp: { url: "http://127.0.0.1:4100/mcp", token: "t".repeat(64) },
   validateWrite: () => Effect.succeed([]),
   ...overrides,
 });

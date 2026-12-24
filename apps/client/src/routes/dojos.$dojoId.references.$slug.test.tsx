@@ -16,6 +16,7 @@ import * as InMemoryConnectionRepository from "../infrastructure/repositories/co
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
 import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
 import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
+import * as InMemoryLessonRepository from "../infrastructure/repositories/lesson/in-memory-lesson.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import { routeTree } from "../routeTree.gen";
@@ -148,6 +149,7 @@ function renderAt(
       InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
       InMemoryFilesRepository.layer,
+      InMemoryLessonRepository.layer,
       InMemoryExternalLinkRepository.layer,
     ),
   );

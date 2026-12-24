@@ -1,8 +1,9 @@
-import { DojoId, DojoTopic, ModelId } from "@dojo/api-schema";
+import { DojoId, DojoTopic, LessonNumber, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, type Layer, Option } from "effect";
 import { LiveSession } from "../../../domain/entities/dojo.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
+import * as LessonProposalMother from "../../../domain/entities/lesson-proposal.mother";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
@@ -107,6 +108,36 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
 
           // Then
           expect(found).toEqual(Option.some(saved));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given a Dojo saved with a proposal", () => {
+      it.effect("should get the proposal back, with and without a warm-up", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const first = DojoMother.create({
+            id: RUST,
+            proposal: Option.some(LessonProposalMother.create()),
+          });
+          const second = DojoMother.create({
+            id: BREAD,
+            proposal: Option.some(
+              LessonProposalMother.create({
+                number: LessonNumber.make(2),
+                warmup: Option.some("Moves, the question missed last time."),
+              }),
+            ),
+          });
+          yield* dojos.save(first);
+          yield* dojos.save(second);
+
+          // When
+          const found = [yield* dojos.get(RUST), yield* dojos.get(BREAD)];
+
+          // Then
+          expect(found).toEqual([Option.some(first), Option.some(second)]);
         }).pipe(Effect.provide(layer)),
       );
     });

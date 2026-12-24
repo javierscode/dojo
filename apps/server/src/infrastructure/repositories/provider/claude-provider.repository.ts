@@ -31,6 +31,7 @@ import {
 import { ModelInfo } from "../../../domain/entities/model-info.entity";
 import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
 import {
+  FileWriteProgress,
   FileWritten,
   type ProviderEvent,
   ProviderRepository,
@@ -47,6 +48,7 @@ import { decide, type PathDecision, readTools } from "../../../domain/services/p
 import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
 import type { Credentials } from "../../../domain/value-objects/credentials.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+import { extractContent, extractFilePath } from "./extract-content";
 
 /** Starts the CLI: the SDK's `query`, or a replay of recorded messages in tests. */
 export type StartQuery = (params: {
@@ -94,6 +96,9 @@ export const layer = (options: { claudeExecutable: string | undefined; query?: S
   );
 
 const tools = ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"];
+
+/** The tools of the app's MCP server, named `dojo` in the session's options. */
+const appTools = ["mcp__dojo__propose_lesson", "mcp__dojo__publish_lesson"];
 
 /** The tools that write a whole file at `file_path`. */
 const fileWriters: ReadonlySet<string> = new Set(["Write", "Edit"]);
@@ -183,6 +188,14 @@ function sessionOptions(
     // which the path policy knows nothing about.
     strictMcpConfig: true,
     tools,
+    mcpServers: {
+      dojo: {
+        type: "http",
+        url: spec.mcp.url,
+        headers: { Authorization: `Bearer ${spec.mcp.token}` },
+      },
+    },
+    allowedTools: appTools,
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
     includePartialMessages: true,
@@ -227,6 +240,8 @@ const ToolInput = Schema.Record(Schema.String, Schema.Unknown);
 function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
   let sessionId: string | undefined;
   const calls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  // The Write calls whose input is streaming, by their block's index in the message.
+  const writes = new Map<number, StreamingWrite>();
   let signs = noSigns();
   // Set once a turn ended before its result, whose messages are dropped until that result.
   let abandoned = false;
@@ -266,9 +281,31 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
       }
       case "stream_event": {
         const event = message.event;
-        if (message.parent_tool_use_id !== null || event.type !== "content_block_delta") return [];
-        if (event.delta.type !== "text_delta" || event.delta.text.length === 0) return [];
-        return [TextDelta.make({ text: event.delta.text })];
+        if (message.parent_tool_use_id !== null) return [];
+        switch (event.type) {
+          case "message_start":
+            writes.clear();
+            return [];
+          case "content_block_start":
+            if (event.content_block.type === "tool_use" && event.content_block.name === "Write")
+              writes.set(event.index, { toolUseId: event.content_block.id, json: "", sent: "" });
+            return [];
+          case "content_block_stop":
+            writes.delete(event.index);
+            return [];
+          case "content_block_delta": {
+            if (event.delta.type === "text_delta")
+              return event.delta.text.length === 0
+                ? []
+                : [TextDelta.make({ text: event.delta.text })];
+            const write = writes.get(event.index);
+            if (event.delta.type !== "input_json_delta" || write === undefined) return [];
+            write.json += event.delta.partial_json;
+            return Option.toArray(writeProgress(write));
+          }
+          default:
+            return [];
+        }
       }
       case "assistant": {
         if (message.parent_tool_use_id !== null) return [];
@@ -292,7 +329,12 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
           if (block.type !== "tool_result" || call === undefined) return [];
           calls.delete(block.tool_use_id);
           const status = block.is_error === true ? "failed" : "done";
-          const activity = ToolActivity.make({ toolUseId: block.tool_use_id, ...call, status });
+          const activity = ToolActivity.make({
+            toolUseId: block.tool_use_id,
+            ...call,
+            status,
+            result: textOf(block.content),
+          });
           const path = call.input["file_path"];
           return status === "done" && fileWriters.has(call.tool) && typeof path === "string"
             ? [activity, FileWritten.make({ path })]
@@ -313,6 +355,43 @@ function normalizer(): (message: SDKMessage) => ReadonlyArray<ProviderEvent> {
         return [];
     }
   };
+}
+
+interface StreamingWrite {
+  readonly toolUseId: string;
+  json: string;
+  // The content last given, so a delta that adds none gives no progress.
+  sent: string;
+}
+
+// The path is read only once its string has closed, so the content is never given for a path cut
+// short, which might look like another file.
+function writeProgress(write: StreamingWrite): Option.Option<FileWriteProgress> {
+  return Option.flatMap(extractFilePath(write.json), (path) =>
+    Option.flatMap(extractContent(write.json), (content) => {
+      if (content === write.sent) return Option.none();
+      write.sent = content;
+      return Option.some(FileWriteProgress.make({ toolUseId: write.toolUseId, path, content }));
+    }),
+  );
+}
+
+// A tool answers with a string or with blocks, of which only the text says anything to a label.
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!globalThis.Array.isArray(content)) return "";
+  return content
+    .flatMap((block: unknown) =>
+      typeof block === "object" &&
+      block !== null &&
+      "type" in block &&
+      block.type === "text" &&
+      "text" in block &&
+      typeof block.text === "string"
+        ? [block.text]
+        : [],
+    )
+    .join("\n");
 }
 
 const authErrors: ReadonlySet<SDKAssistantMessageError> = new Set([

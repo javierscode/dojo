@@ -1,6 +1,7 @@
 import { cn } from "@dojo/ui/lib/utils";
 import { useState } from "react";
 import { useMissionArrival } from "../../../application/contexts/dojo/mission-arrival.context";
+import { useUnsentMessages } from "../../../application/contexts/dojo/unsent-messages.context";
 import {
   useSetSettingsPanel,
   useSettingsPanel,
@@ -46,6 +47,7 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
   const centre = placement === "centre";
   // The thread slides into the column as the mission moves the interview aside.
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre;
+  const unsent = useUnsentMessages((unsent) => unsent);
   return (
     <div
       data-leaving={leaving ? "" : undefined}
@@ -85,11 +87,15 @@ export function TutorChat({ dojo, placement, leaving = false }: TutorChatProps) 
       </div>
       <div className={cn(centre ? "mx-auto w-full max-w-[68ch] px-6 pb-5" : "p-3 pt-1")}>
         <Composer
+          // Each Dojo opens its own unsent text.
+          key={dojo.id}
           label="Message your tutor"
           placeholder={blocked ? "Reconnect to keep talking" : "Answer your tutor…"}
           canSend={!sendMessage.isPending}
           working={turn === "tutor"}
           disabled={blocked}
+          initialText={unsent.get(dojo.id) ?? ""}
+          onTextChange={(text) => unsent.set(dojo.id, text)}
           onSend={(message) => sendMessage.mutate({ dojoId: dojo.id, message })}
           onStop={() => stopTurn.mutate(dojo.id)}
           chip={

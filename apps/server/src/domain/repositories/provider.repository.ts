@@ -10,6 +10,7 @@ import {
 } from "effect";
 import type { ModelInfo } from "../entities/model-info.entity";
 import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { McpConnection } from "./mcp-server.repository";
 import type { ConnectionCheck } from "../value-objects/connection-check.vo";
 import type { Credentials } from "../value-objects/credentials.vo";
 import { SessionNativeId } from "../value-objects/session-native-id.vo";
@@ -21,6 +22,8 @@ export interface SessionSpec {
   readonly model: Option.Option<ModelId>;
   readonly effort: Option.Option<Effort>;
   readonly resume: Option.Option<SessionNativeId>;
+  /** The app's tools, which the session reaches with its own token. */
+  readonly mcp: McpConnection;
   /**
    * What breaks the contract of the file the tutor just wrote at `path`, one line per issue, which
    * goes back to the tutor within its turn; empty for a file with no contract.
@@ -45,6 +48,8 @@ export const ToolActivity = Schema.TaggedStruct("ToolActivity", {
   tool: Schema.String,
   input: Schema.Record(Schema.String, Schema.Unknown),
   status: ActivityStatus,
+  /** The text the tool answered with, once it ended; none for a running tool. */
+  result: Schema.optionalKey(Schema.String),
 });
 export type ToolActivity = typeof ToolActivity.Type;
 
@@ -60,6 +65,14 @@ export const TurnEnded = Schema.Union([
 ]);
 export type TurnEnded = typeof TurnEnded.Type;
 
+/** The content a `Write` to `path` has streamed so far, before the call runs. */
+export const FileWriteProgress = Schema.TaggedStruct("FileWriteProgress", {
+  toolUseId: Schema.String,
+  path: Schema.String,
+  content: Schema.String,
+});
+export type FileWriteProgress = typeof FileWriteProgress.Type;
+
 /** A `Write` or `Edit` to `path` succeeded. */
 export const FileWritten = Schema.TaggedStruct("FileWritten", { path: Schema.String });
 export type FileWritten = typeof FileWritten.Type;
@@ -74,6 +87,7 @@ export const ProviderEvent = Schema.Union([
   ToolActivity,
   TurnEnded,
   ResumeFailed,
+  FileWriteProgress,
   FileWritten,
 ]);
 export type ProviderEvent = typeof ProviderEvent.Type;

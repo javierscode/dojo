@@ -67,7 +67,7 @@ The app lists Dojos by reading the root, and there is no registry. A Dojo's disp
 
 ### App tools
 
-**`propose_lesson({ title, objective, duration, warmup })`.** The agent calls it when it proposes the session's lesson, before writing it. `warmup` says in a sentence what the warm-up covers, and is required when the Dojo has earlier lessons. The app validates the fields, keeps the proposal in `dojo.json`, and shows it as the lesson "Being agreed" and in the Overview's lesson tile. Agreeing happens in the chat; calling it again replaces the proposal, and publishing the lesson ends it.
+**`propose_lesson({ title, objective, duration, warmup })`.** The agent calls it when it proposes the session's lesson, before writing it. `warmup` says in a sentence what the warm-up covers, and is required when the Dojo has earlier lessons. The app validates the fields, keeps the proposal in `dojo.json`, and shows it as the lesson "Being agreed" and in the Overview's lesson tile. Agreeing happens in the chat; calling it again replaces the proposal, and publishing the lesson ends it. Once the session has published its lesson, the app rejects a new proposal: the next lesson is agreed in a new session.
 
 **`publish_lesson({ path })`.** The app validates the file and returns every error in the tool result, so the agent can fix the file and call again. While the agent writes the file, the app shows it as a read-only draft, built live from the `Write` call's input as the SDK streams it (`includePartialMessages`). When validation passes, the lesson becomes answerable. A session publishes one lesson. It may republish that lesson until the learner finishes it, and answers are kept by block `id`; a removed `id` drops its answer.
 
@@ -159,6 +159,7 @@ solution: |
 - `quiz`, `freeform` and `custom` blocks have an `id`, unique within the lesson.
 - `warmup` appears only on `quiz` and `freeform`, and `answer` only on `custom`.
 - Each block's body matches its type's schema.
+- Every fence closes, and a fence whose body holds a fence of the same character is longer than it.
 - A `quiz` has exactly one correct option.
 - Every link to `../reference/` points to an existing reference.
 

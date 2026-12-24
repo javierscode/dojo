@@ -21,6 +21,7 @@ Tested through `parse(text, context)` and `parseDraft(text)` in `lesson-parser.s
 - [ ] Reference links must point to existing references. Example: prose with `[see](../reference/missing.md)` and `references: ["ownership"]` gives an issue on that line: "../reference/missing.md doesn't exist. Write the reference first, or remove the link."
 - [ ] Uneven quiz options warn without blocking. Example: options of 8 and 40 characters give `Valid` with the warning `{ line: <the quiz's fence line>, message: "Quiz options have clearly different lengths. Make them similar." }`.
 - [ ] Longer outer fences nest. Example: a 4-backtick `freeform` fence containing a 3-backtick fence parses as one `freeform` block, as in the spec's example.
+- [ ] A fence that doesn't nest is an issue. Example: a 3-backtick `freeform` fence holding a 3-backtick fence gives an issue on the inner fence's opening line, and a fence that never closes gives one on its own line.
 - [ ] A draft yields only closed blocks. Example: `parseDraft` on the spec's example cut halfway through the quiz's body gives `{ frontmatter: Some({ title: "Ownership and borrowing", … }), blocks: [prose] }`. Cut before the frontmatter closes, it gives `{ frontmatter: None, blocks: [] }`.
 
 ## Verification

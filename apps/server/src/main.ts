@@ -12,6 +12,7 @@ import { registerAppRoutes } from "./infrastructure/routes/app.routes";
 import { registerConnectionRoutes } from "./infrastructure/routes/connection.routes";
 import { registerDojoRoutes } from "./infrastructure/routes/dojo.routes";
 import { registerFilesRoutes } from "./infrastructure/routes/files.routes";
+import { registerLessonRoutes } from "./infrastructure/routes/lesson.routes";
 import { registerSessionRoutes } from "./infrastructure/routes/session.routes";
 
 // userData must be set before ready, or Electron has already opened files under the default.
@@ -41,6 +42,7 @@ void app.whenReady().then(() => {
   registerDojoRoutes(registry, runtime);
   registerSessionRoutes(registry, runtime);
   registerFilesRoutes(registry, runtime);
+  registerLessonRoutes(registry, runtime);
   registerAppRoutes(registry, runtime);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(runtime)));
 

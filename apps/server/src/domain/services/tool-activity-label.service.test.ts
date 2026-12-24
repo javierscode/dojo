@@ -91,6 +91,49 @@ describe("label", () => {
     });
   });
 
+  describe("given the tutor publishing a lesson", () => {
+    it("should say so while it runs, and when it fails", () => {
+      // Given
+      const activity = (status: "running" | "failed") =>
+        ({
+          root: "/d",
+          tool: "mcp__dojo__publish_lesson",
+          input: { path: "lessons/0001-ownership.md" },
+          status,
+        }) as const;
+
+      // When
+      const texts = [label(activity("running")), label(activity("failed"))];
+
+      // Then
+      expect(texts).toEqual([
+        Option.some("Publishing the lesson"),
+        Option.some("Publishing the lesson"),
+      ]);
+    });
+
+    it("should name the lesson it published, from the tool's answer", () => {
+      // Given
+      const activity = {
+        root: "/d",
+        tool: "mcp__dojo__publish_lesson",
+        input: { path: "lessons/0001-ownership.md" },
+        status: "done",
+        result: [
+          "Published lesson 1, Ownership and borrowing.",
+          "It has 1 warning, worth fixing before the learner starts:",
+          "line 11: Quiz options have clearly different lengths. Make them similar.",
+        ].join("\n"),
+      } as const;
+
+      // When
+      const text = label(activity);
+
+      // Then
+      expect(text).toEqual(Option.some("Published lesson 1, Ownership and borrowing"));
+    });
+  });
+
   describe("given activity the learner never sees", () => {
     it.each([
       ["Read", { file_path: "/d/NOTES.md" }, "running"],

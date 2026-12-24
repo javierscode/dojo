@@ -19,6 +19,10 @@ export type ComposerProps = {
   working: boolean;
   /** Takes no text at all, such as while the connection is broken; the placeholder says why. */
   disabled?: boolean;
+  /** The text the box opens with, such as what the learner typed before it moved. */
+  initialText?: string;
+  /** Called with the text after each change, sending included. */
+  onTextChange?: (text: string) => void;
   onSend: (message: Message) => void;
   onStop: () => void;
   /** Shown at the left of the footer, such as the model chip. */
@@ -32,13 +36,16 @@ export function Composer({
   canSend,
   working,
   disabled = false,
+  initialText = "",
+  onTextChange,
   onSend,
   onStop,
   chip,
 }: ComposerProps) {
-  const [empty, setEmpty] = useState(true);
+  const [empty, setEmpty] = useState(initialText.trim() === "");
   const editor = useEditor({
     extensions: [Document, Paragraph, Text, UndoRedo],
+    content: toDoc(initialText),
     autofocus: "end",
     editorProps: {
       attributes: {
@@ -57,7 +64,11 @@ export function Composer({
         return true;
       },
     },
-    onUpdate: ({ editor }) => setEmpty(textOf(editor).trim() === ""),
+    onUpdate: ({ editor }) => {
+      const text = textOf(editor);
+      setEmpty(text.trim() === "");
+      onTextChange?.(text);
+    },
   });
   useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
   const send = () => {
@@ -128,6 +139,17 @@ export function Composer({
       </div>
     </div>
   );
+}
+
+// Each line is its own paragraph, as ⇧↵ makes them, and the text stays text, not parsed HTML.
+function toDoc(text: string) {
+  return {
+    type: "doc",
+    content: text.split("\n").map((line) => ({
+      type: "paragraph",
+      ...(line === "" ? {} : { content: [{ type: "text", text: line }] }),
+    })),
+  };
 }
 
 function textOf(editor: { getText: (options: { blockSeparator: string }) => string }): string {
