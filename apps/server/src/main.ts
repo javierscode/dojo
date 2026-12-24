@@ -87,7 +87,9 @@ app.on('before-quit', (event) => {
     .catch(() => true)
     .then((confirmed) => {
       quit = confirmed ? 'confirmed' : 'running'
-      if (confirmed) app.quit()
+      // When macOS asks, as on ⌘Q, from the Dock or by a signal, this can run before Electron has
+      // finished cancelling the held quit. It would then close the windows and leave Dojo running.
+      if (confirmed) setImmediate(() => app.quit())
     })
 })
 
