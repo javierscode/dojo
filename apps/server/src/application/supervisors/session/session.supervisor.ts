@@ -32,6 +32,8 @@ import { InfrastructureException } from "../../../domain/exceptions/infrastructu
 import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
 import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
 import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import { MissionRepository } from "../../../domain/repositories/mission.repository";
 import {
   type ProviderEvent,
   type ProviderSession,
@@ -40,6 +42,8 @@ import {
 } from "../../../domain/repositories/provider.repository";
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { conversationOf } from "../../../domain/services/conversation.service";
+import { dojoFileAt, issuesOf } from "../../../domain/services/dojo-file.service";
+import { missionContract } from "../../../domain/services/mission-contract.service";
 import { label } from "../../../domain/services/tool-activity-label.service";
 import { SessionId } from "../../../domain/value-objects/session-id.vo";
 import type { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
@@ -150,6 +154,8 @@ export const layer = Layer.effect(
     const connections = yield* ConnectionRepository;
     const transcripts = yield* TranscriptRepository;
     const clientEvents = yield* ClientEventRepository;
+    const learningRecords = yield* LearningRecordRepository;
+    const missions = yield* MissionRepository;
     const lives = yield* Ref.make<ReadonlyMap<DojoId, Live>>(new Map());
 
     const liveOf = (id: DojoId) =>
@@ -226,6 +232,53 @@ export const layer = Layer.effect(
       yield* clientEvents.publish("dojo", toClientEvent(id, entry));
       return entry.seq;
     });
+
+    // Callers hold the Dojo's lock. The client reads the file again on this; the transcript keeps
+    // no trace of it, so the event carries the seq of the last entry. The first mission that meets
+    // its contract is saved before the event goes, so the client reads the Dojo with it.
+    const fileWritten = Effect.fn("SessionSupervisor.fileWritten")(function* (
+      id: DojoId,
+      seq: Seq,
+      path: string,
+    ) {
+      const target = dojoFileAt(dojos.folder(id), path);
+      if (Option.isNone(target)) return;
+      if (target.value.file === "mission")
+        yield* saveMissionOnce(id).pipe(
+          Effect.catchCause((cause) => Effect.logError("Saving the mission failed", cause)),
+        );
+      yield* clientEvents.publish("dojo", {
+        _tag: "DojoFileChanged",
+        dojoId: id,
+        seq,
+        file: target.value.file,
+      } satisfies Api.DojoFileChangedDto);
+    });
+
+    const saveMissionOnce = Effect.fn("SessionSupervisor.saveMissionOnce")(function* (id: DojoId) {
+      if ((yield* storedDojo(id)).missionSaved) return;
+      const mission = yield* missions.get(id);
+      if (!Option.exists(mission, ({ text }) => missionContract(text)._tag === "Valid")) return;
+      yield* dojos.update(id, (dojo) => dojo.saveMission());
+    });
+
+    // A failed check must not hold the tutor up, so it lets the file through.
+    const validateWrite = (id: DojoId) => (path: string, content: string) =>
+      Option.match(dojoFileAt(dojos.folder(id), path), {
+        onNone: () => Effect.succeed<ReadonlyArray<string>>([]),
+        onSome: (target) =>
+          (target.file === "learning-records"
+            ? Effect.map(learningRecords.list(id), (records) =>
+                records.map((record) => record.number),
+              )
+            : Effect.succeed([])
+          ).pipe(
+            Effect.map((existing) => issuesOf({ target, content, existing })),
+            Effect.catchCause((cause) =>
+              Effect.logError("Checking a file the tutor wrote failed", cause).pipe(Effect.as([])),
+            ),
+          ),
+      }).pipe(Effect.withSpan("SessionSupervisor.validateWrite"));
 
     // Callers hold the Dojo's lock. Starts the tutor's turn with `lead`, then whatever waits in
     // the queue, then the learner's message, as one turn. The queue leaves only once it went, so
@@ -304,6 +357,7 @@ export const layer = Layer.effect(
         yield* recordNativeId(id, live.sessionId, event.nativeId);
         yield* updateLive(id, (current) => ({ ...current, resuming: Option.none() }));
       }
+      if (event._tag === "FileWritten") yield* fileWritten(id, live.seq, event.path);
       for (const transcriptEvent of toTranscriptEvents(dojos.folder(id), event))
         yield* record(id, transcriptEvent);
       if (event._tag !== "TurnEnded") return true;
@@ -409,6 +463,7 @@ export const layer = Layer.effect(
           model: dojo.model,
           effort: dojo.effort,
           resume,
+          validateWrite: validateWrite(dojo.id),
         })
         .pipe(
           Scope.provide(scope),
@@ -753,6 +808,7 @@ function toTranscriptEvents(root: string, event: ProviderEvent): ReadonlyArray<T
           ]
         : [{ _tag: "TurnChanged", turn: "learner" }];
     case "ResumeFailed":
+    case "FileWritten":
       return [];
     case "ToolActivity":
       return Option.toArray(

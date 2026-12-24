@@ -21,6 +21,8 @@ import type { ProviderEvent } from "../../../domain/repositories/provider.reposi
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -159,7 +161,7 @@ describe("retryTurnController", () => {
         const dojoId = yield* workingDojo();
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
-        yield* publishedOnce(3);
+        yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
         const response = yield* retryTurnController({ dojoId });
@@ -243,6 +245,8 @@ function fakes() {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -258,6 +262,8 @@ function fsFakes(folder: string) {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -289,7 +295,7 @@ const workingDojo = Effect.fn(function* () {
     model: ModelId.make("sonnet"),
     effort: "high",
   });
-  yield* publishedOnce(2);
+  yield* InMemoryClientEventRepository.awaitPublished(2);
   return DojoId.make((response.body as DojoDto).id);
 });
 
@@ -311,7 +317,7 @@ const fail = Effect.fn(function* (published: number, kind: TurnFailure = "connec
       retryAt: Option.none(),
     },
   ]);
-  yield* publishedOnce(published);
+  yield* InMemoryClientEventRepository.awaitPublished(published);
 });
 
 const queue = Effect.fn(function* (dojoId: DojoId, text: string) {
@@ -337,16 +343,6 @@ const transcriptOf = Effect.fn(function* (dojoId: DojoId) {
 const transcript = Effect.fn(function* () {
   const store = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
   return (yield* Ref.get(store.lines)).map((line) => line.entry);
-});
-
-// The supervisor consumes the session on a fiber of its own, so the test lets it run.
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
 });
 
 function entry(seq: number, event: TranscriptEntry["event"]) {

@@ -21,6 +21,11 @@ export interface SessionSpec {
   readonly model: Option.Option<ModelId>;
   readonly effort: Option.Option<Effort>;
   readonly resume: Option.Option<SessionNativeId>;
+  /**
+   * What breaks the contract of the file the tutor just wrote at `path`, one line per issue, which
+   * goes back to the tutor within its turn; empty for a file with no contract.
+   */
+  readonly validateWrite: (path: string, content: string) => Effect.Effect<ReadonlyArray<string>>;
 }
 
 export interface TutorMessage {
@@ -55,6 +60,10 @@ export const TurnEnded = Schema.Union([
 ]);
 export type TurnEnded = typeof TurnEnded.Type;
 
+/** A `Write` or `Edit` to `path` succeeded. */
+export const FileWritten = Schema.TaggedStruct("FileWritten", { path: Schema.String });
+export type FileWritten = typeof FileWritten.Type;
+
 /** The session to resume is gone from the provider; the session ends without a turn. */
 export const ResumeFailed = Schema.TaggedStruct("ResumeFailed", {});
 export type ResumeFailed = typeof ResumeFailed.Type;
@@ -65,6 +74,7 @@ export const ProviderEvent = Schema.Union([
   ToolActivity,
   TurnEnded,
   ResumeFailed,
+  FileWritten,
 ]);
 export type ProviderEvent = typeof ProviderEvent.Type;
 

@@ -27,7 +27,13 @@ export const createDojo = Effect.fn("createDojo")(function* (request: CreateDojo
   });
   yield* dojos.save(dojo);
   yield* supervisor.start(dojo);
-  return { dojo, turn: yield* supervisor.turn(dojo.id) } satisfies ListedDojo;
+  // A new Dojo has no mission yet.
+  return {
+    dojo,
+    turn: yield* supervisor.turn(dojo.id),
+    name: dojo.topic,
+    missionSaved: false,
+  } satisfies ListedDojo;
 });
 
 const requireConnection = Effect.fn(function* () {

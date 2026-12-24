@@ -7,9 +7,15 @@ import * as SessionSupervisor from "../../../application/supervisors/session/ses
 import teachPrompt from "../../../application/supervisors/session/teach.prompt.md?raw";
 import { Connection } from "../../../domain/entities/connection.entity";
 import { Dojo, LiveSession } from "../../../domain/entities/dojo.entity";
+import { Mission } from "../../../domain/entities/mission.entity";
+import { LearningRecord } from "../../../domain/entities/learning-record.entity";
+import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
+import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
@@ -44,6 +50,7 @@ describe("createDojoController", () => {
             turn: "tutor",
             model: null,
             effort: null,
+            missionSaved: false,
           },
         });
         expect({ dojos, sessions }).toEqual({
@@ -57,6 +64,7 @@ describe("createDojoController", () => {
               createdAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z"),
               model: Option.none(),
               effort: Option.none(),
+              missionSaved: false,
             }),
           ],
           sessions: [
@@ -68,6 +76,7 @@ describe("createDojoController", () => {
                 model: Option.none(),
                 effort: Option.none(),
                 resume: Option.none(),
+                validateWrite: expect.any(Function),
               },
               received: [KICKOFF],
               sends: [[KICKOFF]],
@@ -199,6 +208,8 @@ describe("createDojoController", () => {
                 InMemoryConnectionRepository.layer,
                 InMemoryTranscriptRepository.layer,
                 InMemoryClientEventRepository.layer,
+                InMemoryLearningRecordRepository.layer,
+                InMemoryMissionRepository.layer,
               ),
             ),
           ),
@@ -230,6 +241,8 @@ describe("createDojoController", () => {
                 InMemoryConnectionRepository.layer,
                 InMemoryTranscriptRepository.layer,
                 InMemoryClientEventRepository.layer,
+                InMemoryLearningRecordRepository.layer,
+                InMemoryMissionRepository.layer,
               ),
             ),
           ),
@@ -237,6 +250,197 @@ describe("createDojoController", () => {
       ),
     );
   });
+});
+
+describe("createDojoController's session", () => {
+  describe("given the tutor writes one of the Dojo's files", () => {
+    it.effect.each([
+      ["MISSION.md", "mission"],
+      ["RESOURCES.md", "resources"],
+      ["learning-records/0001-c.md", "learning-records"],
+      ["reference/ownership.md", "references"],
+    ])("should tell the client that %s changed, as %s", ([file, changed]) =>
+      Effect.gen(function* () {
+        // Given
+        const { id, folder } = yield* createWithSession();
+
+        // When
+        yield* emit([
+          { _tag: "FileWritten", path: join(folder, file!) },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+
+        // Then
+        expect(yield* InMemoryClientEventRepository.awaitPublished(3)).toEqual([
+          { topic: "dojo", event: { _tag: "SessionStarted", dojoId: id, seq: 1 } },
+          { topic: "dojo", event: { _tag: "DojoFileChanged", dojoId: id, seq: 1, file: changed } },
+          { topic: "dojo", event: { _tag: "TurnChanged", dojoId: id, seq: 2, turn: "learner" } },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the tutor writes a mission", () => {
+    it.effect.each([
+      ["meets its contract", MISSION, true],
+      ["breaks its contract", MISSION_WITHOUT_CONSTRAINTS, false],
+    ] as const)(
+      "that %s, should store whether it was saved before telling the client",
+      ([, text, saved]) =>
+        Effect.gen(function* () {
+          // Given
+          const { id, folder } = yield* createWithSession();
+          const missions = yield* InMemoryMissionRepository.InMemoryMissionStore;
+          yield* Ref.set(missions.missions, new Map([[id, new Mission({ text })]]));
+
+          // When
+          yield* emit([
+            { _tag: "FileWritten", path: join(folder, "MISSION.md") },
+            { _tag: "TurnEnded", reason: "completed" },
+          ]);
+          yield* InMemoryClientEventRepository.awaitPublished(2);
+
+          // Then
+          const { dojos } = yield* sideEffects();
+          expect(dojos.map((dojo) => dojo.missionSaved)).toEqual([saved]);
+        }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given the tutor writes a file no view shows", () => {
+    it.effect("should tell the client nothing about it", () =>
+      Effect.gen(function* () {
+        // Given
+        const { id, folder } = yield* createWithSession();
+
+        // When
+        yield* emit([
+          { _tag: "FileWritten", path: join(folder, "NOTES.md") },
+          { _tag: "TurnEnded", reason: "completed" },
+        ]);
+
+        // Then
+        expect(yield* InMemoryClientEventRepository.awaitPublished(2)).toEqual([
+          { topic: "dojo", event: { _tag: "SessionStarted", dojoId: id, seq: 1 } },
+          { topic: "dojo", event: { _tag: "TurnChanged", dojoId: id, seq: 2, turn: "learner" } },
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a MISSION.md written without its Constraints heading", () => {
+    it.effect("should give the tutor its issue with the file and line", () =>
+      Effect.gen(function* () {
+        // Given
+        const { folder, validateWrite } = yield* createWithSession();
+
+        // When
+        const issues = yield* validateWrite(
+          join(folder, "MISSION.md"),
+          MISSION_WITHOUT_CONSTRAINTS,
+        );
+
+        // Then
+        expect(issues).toEqual([
+          'MISSION.md line 7: MISSION.md needs a "## Constraints" section after "## Success looks like".',
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a MISSION.md that meets its contract", () => {
+    it.effect("should give the tutor no issue", () =>
+      Effect.gen(function* () {
+        // Given
+        const { folder, validateWrite } = yield* createWithSession();
+
+        // When
+        const issues = yield* validateWrite(join(folder, "MISSION.md"), MISSION);
+
+        // Then
+        expect(issues).toEqual([]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a learning record that supersedes one the Dojo doesn't have", () => {
+    it.effect("should give the tutor its issue with the file and line", () =>
+      Effect.gen(function* () {
+        // Given
+        const { id, folder, validateWrite } = yield* createWithSession();
+        const records = yield* InMemoryLearningRecordRepository.InMemoryLearningRecordStore;
+        yield* Ref.set(
+          records.records,
+          new Map([
+            [
+              id,
+              [1, 2, 3, 4, 5, 6].map(
+                (number) =>
+                  new LearningRecord({ number, fileName: `000${number}-x.md`, text: "# X\n" }),
+              ),
+            ],
+          ]),
+        );
+
+        // When
+        const issues = yield* validateWrite(
+          join(folder, "learning-records", "0007-asignar-un-string.md"),
+          "---\nkind: corrected\nlesson: 2\nsupersedes: 9\n---\n# Asignar un String no lo copia\nLo explicó.\n",
+        );
+
+        // Then
+        expect(issues).toEqual([
+          "learning-records/0007-asignar-un-string.md line 4: supersedes: 9 names no earlier learning record.",
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a file with no contract", () => {
+    it.effect("should give the tutor no issue", () =>
+      Effect.gen(function* () {
+        // Given
+        const { folder, validateWrite } = yield* createWithSession();
+
+        // When
+        const issues = yield* validateWrite(join(folder, "NOTES.md"), "anything");
+
+        // Then
+        expect(issues).toEqual([]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+});
+
+const MISSION = [
+  "# Rust para firmware en ESP32",
+  "Quiero llevar mi firmware de C a Rust.",
+  "## Success looks like",
+  "- Un blinky.",
+  "- Un sensor por I2C.",
+  "## Constraints",
+  "- 5 horas por semana.",
+  "## Out of scope",
+  "- Bluetooth.",
+  "",
+].join("\n");
+
+const MISSION_WITHOUT_CONSTRAINTS = MISSION.replace("## Constraints\n", "");
+
+// A Dojo whose first session started, with the folder its tutor writes in.
+const createWithSession = Effect.fn(function* () {
+  yield* connect(new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }));
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* provider.script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }]);
+  const response = yield* createDojoController({ topic: "Rust para firmware" });
+  const id = DojoId.make((response.body as DojoDto).id);
+  const { root, sessions } = yield* sideEffects();
+  return { id, folder: join(root, id), validateWrite: sessions[0]!.spec.validateWrite };
+});
+
+const emit = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>) {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+  yield* provider.emit(events);
 });
 
 function fakes() {
@@ -248,6 +452,8 @@ function fakes() {
         InMemoryConnectionRepository.layer,
         InMemoryTranscriptRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );

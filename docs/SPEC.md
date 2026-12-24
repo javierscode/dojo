@@ -35,10 +35,10 @@ The disk is the source of truth ([ADR](adr/2026-12-18-disk-is-the-source-of-trut
   RESOURCES.md                # agent
   NOTES.md                    # agent, never shown
   learning-records/NNNN-*.md  # agent
-  reference/*.md              # agent
+  reference/<slug>.md         # agent
   lessons/NNNN-*.md           # agent
   .dojo/                      # app only; the agent may read it
-    dojo.json                 # creation time (createdAt), live session (native id), lesson proposal, last model and effort used, archived flag
+    dojo.json                 # creation time (createdAt), live session (native id), lesson proposal, last model and effort used, archived flag, whether the mission was saved
     lessons/NNNN-*.json       # published flag, finished flag, answers, UI state, quiz history, feedback
     sessions/<id>.jsonl       # normalized transcript per session
 ```
@@ -207,9 +207,9 @@ Any Markdown.
 ````
 
 - **Mission:** the three sections are required, in that order. The heading is the Dojo's name.
-- **Resources:** the three sections are required, and "Still missing" may say there is nothing missing. Exactly one resource is marked `(primary)`, and it matches the primary source of the lessons.
-- **Learning records:** numbered like lessons and never edited once written. A record is superseded when a later one names it in `supersedes`. The Past lessons view lists the records whose `lesson` is that lesson.
-- **References:** a title, then any Markdown. A lesson links to one with a relative link (`../reference/ownership.md`), which opens it in the reader. `publish_lesson` rejects a link to a reference that doesn't exist.
+- **Resources:** the three sections are required, and "Still missing" may say there is nothing missing. Exactly one resource is marked `(primary)`, and it matches the primary source of the lessons. Each resource links to a web page (http or https). "People to ask" may also say something in prose, such as why there is no one to ask, and the view shows it under the heading.
+- **Learning records:** named `NNNN-<slug>.md`, numbered like lessons, and never edited once written and meeting their contract; one the app still reports issues with can be written again to fix them. A record is superseded when a later one names it in `supersedes`. The Past lessons view lists the records whose `lesson` is that lesson.
+- **References:** named `<slug>.md` (lowercase letters, digits and dashes); a title, then any Markdown. A lesson links to one with a relative link (`../reference/ownership.md`), and another reference with `ownership.md`; either opens it in the reader, whatever anchor follows `#`. `publish_lesson` rejects a link to a reference that doesn't exist.
 
 ## Blocks
 
@@ -268,6 +268,7 @@ When the learner finishes, the app reloads every `custom` block marked `answer` 
   - While the Dojo is planning, the Overview's tiles say what is coming and fill in as the tutor writes: the resources, then the lesson 1 proposal. Once the learner agrees, lesson 1 opens in the centre as a draft and builds up live, as every later lesson does.
   - Views that don't exist yet are dimmed in the sidebar.
   - The chat shows tool activity as quiet lines in plain words ("Mission saved", "Reading Tartine Bread, chapter 2"), never file names.
+  - The tutor's messages render as Markdown, as the Dojo views do; the learner's show as typed.
 - **Dojo views:** read-only, and integrated in the app, never shown as files ([prototype](prototypes/dojo-views.html)):
   - **Overview:** the page a Dojo opens on. It shows the mission and its success criteria, the latest three learning records, and tiles for resources and references, each with "See all".
   - **Mission:** read like a document, with "Success looks like", "Constraints" and "Out of scope".

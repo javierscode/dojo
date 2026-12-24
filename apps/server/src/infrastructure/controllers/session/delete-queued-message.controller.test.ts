@@ -9,7 +9,7 @@ import {
   Seq,
 } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Ref } from "effect";
+import { DateTime, Effect, Layer, Option, Ref, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
@@ -19,6 +19,8 @@ import type { ProviderEvent } from "../../../domain/repositories/provider.reposi
 import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -45,7 +47,7 @@ describe("deleteQueuedMessageController", () => {
         expect({
           response,
           transcript: (yield* transcript()).slice(2),
-          pushed: (yield* Ref.get(clientEvents.published)).slice(3),
+          pushed: (yield* SubscriptionRef.get(clientEvents.published)).slice(3),
         }).toEqual({
           response: { status: 200, body: {} },
           transcript: [
@@ -211,6 +213,8 @@ function fakes() {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -226,6 +230,8 @@ function fsFakes(folder: string) {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -249,7 +255,7 @@ const workingDojo = Effect.fn(function* () {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   yield* provider.script(OPEN_TURN);
   const response = yield* createDojoController({ topic: "Rust para firmware" });
-  yield* publishedOnce(2);
+  yield* InMemoryClientEventRepository.awaitPublished(2);
   return DojoId.make((response.body as DojoDto).id);
 });
 
@@ -264,7 +270,7 @@ const queue = Effect.fn(function* (dojoId: DojoId, text: string) {
 const endTurn = Effect.fn(function* (reason: "completed" | "interrupted", published: number) {
   const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
   yield* provider.emit([{ _tag: "TurnEnded", reason }]);
-  yield* publishedOnce(published);
+  yield* InMemoryClientEventRepository.awaitPublished(published);
 });
 
 const received = Effect.fn(function* () {
@@ -282,16 +288,6 @@ const transcriptOf = Effect.fn(function* (dojoId: DojoId) {
 const transcript = Effect.fn(function* () {
   const store = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
   return (yield* Ref.get(store.lines)).map((line) => line.entry);
-});
-
-// The supervisor consumes the session on a fiber of its own, so the test lets it run.
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
 });
 
 function entry(seq: number, event: TranscriptEntry["event"]) {

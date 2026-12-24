@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, ModelId, QueuedMessageId, Seq } from "@dojo/api-schema";
+import { DojoId, ModelId, QueuedMessageId, ReferenceSlug, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -11,15 +11,24 @@ import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
+import type { LearningRecord } from "../domain/entities/learning-record.entity";
+import type { Mission, ValidMission } from "../domain/entities/mission.entity";
+import type { Reference } from "../domain/entities/reference.entity";
+import type { Resources } from "../domain/entities/resources.entity";
 import { Model } from "../domain/entities/model.entity";
 import { Transcript } from "../domain/entities/transcript.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
+import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import { routeTree } from "../routeTree.gen";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
@@ -121,6 +130,49 @@ describe("InterviewPage", () => {
         status: "Your turn",
         switcher: ["Planning, your turn"],
         spinner: false,
+      });
+    });
+  });
+
+  describe("given a tutor reply written in Markdown", () => {
+    it("should render its emphasis and its list, not the marks", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [new Dojo({ id: RUST, name: "Effect", phase: "planning", turn: "learner" })],
+        transcripts: [
+          [
+            RUST,
+            new Transcript({
+              seq: Seq.make(1),
+              turn: "learner",
+              items: [
+                {
+                  kind: "message",
+                  role: "tutor",
+                  text: "Two questions:\n\n1. **Why Effect?** A project?\n2. **Your level?** `pipe`?",
+                },
+              ],
+              queued: [],
+            }),
+          ],
+        ],
+      });
+
+      // When
+      const thread = await screen.findByRole("log", { name: "Conversation" });
+      await within(thread).findByText("Why Effect?");
+
+      // Then
+      expect({
+        strong: [...thread.querySelectorAll("strong")].map((node) => node.textContent),
+        items: within(thread)
+          .getAllByRole("listitem")
+          .map((node) => node.textContent),
+        code: [...thread.querySelectorAll("code")].map((node) => node.textContent),
+      }).toEqual({
+        strong: ["Why Effect?", "Your level?"],
+        items: ["Why Effect? A project?", "Your level? pipe?"],
+        code: ["pipe"],
       });
     });
   });
@@ -1111,11 +1163,636 @@ function menuState(menu: HTMLElement) {
   };
 }
 
+describe("OverviewPage", () => {
+  describe("given the interview, with no mission yet", () => {
+    it("should keep the thread in the centre, with no chat column", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+
+      // When
+      await screen.findByText("Hola, ¿para qué?");
+
+      // Then
+      expect(moveState()).toEqual({
+        centreThread: ["Hola, ¿para qué?"],
+        chatThread: null,
+        overview: null,
+        flash: false,
+      });
+    });
+
+    it("should move the conversation aside once the tutor saves a valid mission", async () => {
+      // Given
+      const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      setMission(RUST, MISSION);
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+      await waitFor(() => expect(moveState().flash).toBe(true));
+      expect(moveState()).toEqual({
+        centreThread: null,
+        chatThread: ["Hola, ¿para qué?"],
+        overview: "Rust para firmware en ESP32",
+        flash: true,
+      });
+    });
+
+    it("should slide the interview out of the centre before the Overview takes its place", async () => {
+      // Given
+      const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      setMission(RUST, MISSION);
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+
+      // Then
+      await waitFor(() =>
+        expect(exitState()).toEqual({
+          centreThread: ["Hola, ¿para qué?"],
+          leaving: true,
+          overview: null,
+        }),
+      );
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+      expect(exitState()).toEqual({ centreThread: null, leaving: false, overview: MISSION.name });
+    });
+
+    it("should not flash the Mission tile again after the learner leaves the Overview and comes back", async () => {
+      // Given
+      const { user, emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+      setMission(RUST, MISSION);
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+      await waitFor(() => expect(moveState().flash).toBe(true));
+
+      // When
+      const sidebar = screen.getByRole("navigation");
+      await user.click(within(sidebar).getByRole("link", { name: "Mission" }));
+      await screen.findByRole("heading", { level: 1, name: "Mission" });
+      await user.click(within(sidebar).getByRole("link", { name: "Overview" }));
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+      await act(nextFrame);
+      expect(moveState().flash).toBe(false);
+    });
+
+    it("should move it without the flash when the learner prefers reduced motion", async () => {
+      // Given
+      prefersReducedMotion();
+      const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      setMission(RUST, MISSION);
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+      await act(nextFrame);
+      expect(moveState()).toEqual({
+        centreThread: null,
+        chatThread: ["Hola, ¿para qué?"],
+        overview: "Rust para firmware en ESP32",
+        flash: false,
+      });
+    });
+
+    it("should keep the interview when the mission breaks its contract", async () => {
+      // Given
+      const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({ id: RUST, name: "Rust para firmware", phase: "planning", turn: "learner" }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, { kind: "missing" }]],
+      });
+      await screen.findByText("Hola, ¿para qué?");
+
+      // When
+      setMission(RUST, { kind: "raw", markdown: "# Draft\nSome text" });
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+      await act(nextFrame);
+
+      // Then
+      expect(moveState()).toEqual({
+        centreThread: ["Hola, ¿para qué?"],
+        chatThread: null,
+        overview: null,
+        flash: false,
+      });
+    });
+  });
+
+  describe("given a Dojo opened with its mission already saved", () => {
+    it("should open on the Overview, with the thread in the chat column and no flash", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+
+      // When
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+      await act(nextFrame);
+
+      // Then
+      expect(moveState()).toEqual({
+        centreThread: null,
+        chatThread: ["Hola, ¿para qué?"],
+        overview: "Rust para firmware en ESP32",
+        flash: false,
+      });
+    });
+  });
+
+  describe("given a Dojo whose saved mission the tutor then breaks", () => {
+    it("should keep the Overview, showing the mission as the tutor wrote it", async () => {
+      // Given
+      const { emit, setMission } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // When
+      setMission(RUST, { kind: "raw", markdown: "Quiero **Rust** en mi ESP32." });
+      emit({ _tag: "DojoFileChanged", dojoId: RUST, seq: Seq.make(4), file: "mission" });
+
+      // Then
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware" });
+      expect({
+        ...moveState(),
+        mission: within(screen.getByRole("region", { name: "Mission" })).getByText(/Quiero/)
+          .textContent,
+      }).toEqual({
+        centreThread: null,
+        chatThread: ["Hola, ¿para qué?"],
+        overview: "Rust para firmware",
+        flash: false,
+        mission: "Quiero Rust en mi ESP32.",
+      });
+    });
+  });
+
+  describe("given the chat in its column", () => {
+    it("should name the tutor and say whose turn it is in the chat's bar, beside its toggle", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+
+      // When
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // Then
+      const chat = screen.getByRole("complementary", { name: "Chat" });
+      expect({
+        bar: within(chat).getByRole("button", { name: "Hide chat" }).parentElement?.textContent,
+        tutorLabels: within(chat).getAllByText("Tutor").length,
+      }).toEqual({ bar: "TutorPlanningYour turn", tutorLabels: 1 });
+    });
+  });
+
+  describe("given a planning Dojo with only its mission", () => {
+    it("should say what is coming in each tile", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+
+      // When
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // Then
+      expect(overviewState()).toEqual({
+        subheading: "Setting up with your tutor",
+        tiles: {
+          Mission: "See allQuiero llevar mi firmware de C a Rust.Un blinky.Un sensor por I2C.",
+          "Lesson 1": "Agreed with you in the chat, once the mission and resources are in.",
+          Resources: "Found after the mission.",
+          References: "Written by your tutor as lessons go.",
+          "Learning records":
+            "What you learn, already know or get wrong, from your first lesson on.",
+        },
+      });
+    });
+
+    it("should say the resources are being searched while the tutor works", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "tutor",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [
+          [
+            RUST,
+            new Transcript({ seq: Seq.make(5), turn: "tutor", items: ASKED.items, queued: [] }),
+          ],
+        ],
+        missions: [[RUST, MISSION]],
+      });
+
+      // When
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // Then
+      expect(overviewState().tiles.Resources).toEqual("Searching");
+    });
+
+    it("should dim the views whose file doesn't exist yet in the sidebar", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+      });
+
+      // When
+      await screen.findByRole("heading", { level: 1, name: "Rust para firmware en ESP32" });
+
+      // Then
+      expect(sidebarState()).toEqual({
+        views: {
+          Overview: "enabled",
+          Mission: "enabled",
+          Resources: "disabled",
+          "Learning records": "disabled",
+          References: "disabled",
+        },
+        lessons: "None yet",
+      });
+    });
+  });
+  describe("given a planning Dojo with its mission and resources", () => {
+    it("should list the sources in the Resources tile, with See all", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        resources: [[RUST, RESOURCES]],
+      });
+
+      // When
+      const tile = await screen.findByRole("region", { name: "Resources" });
+
+      // Then
+      expect({
+        sources: within(tile)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+        seeAll: within(tile).getByRole("link", { name: "See all" }).getAttribute("href"),
+      }).toEqual({
+        sources: ["The Rust Book, ch. 4–10", "Rust Embedded on Matrix"],
+        seeAll: `/dojos/${RUST}/resources/`,
+      });
+    });
+
+    it("should enable Resources in the sidebar", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, {
+        dojos: [
+          new Dojo({
+            id: RUST,
+            name: "Rust para firmware en ESP32",
+            phase: "planning",
+            turn: "learner",
+            missionSaved: true,
+          }),
+        ],
+        transcripts: [[RUST, ASKED]],
+        missions: [[RUST, MISSION]],
+        resources: [[RUST, RESOURCES]],
+      });
+
+      // When
+      await screen.findByRole("region", { name: "Resources" });
+
+      // Then
+      await waitFor(() => expect(sidebarState().views.Resources).toEqual("enabled"));
+    });
+  });
+
+  describe("given a studying Dojo with eight learning records and two references", () => {
+    it("should show the latest three records still current, with See all", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, STUDYING);
+
+      // When
+      const latest = await screen.findByRole("region", { name: "Latest learning records" });
+
+      // Then
+      expect({
+        subheading: overviewState().subheading,
+        records: within(latest)
+          .getAllByRole("article")
+          .map((card) => within(card).getByRole("heading", { level: 3 }).textContent),
+        seeAll: [within(latest).getByRole("link", { name: "See all 8" }).getAttribute("href")],
+      }).toEqual({
+        subheading: "8 learning records",
+        records: ["Registro 8", "Registro 7", "Registro 5"],
+        seeAll: [`/dojos/${RUST}/records/`],
+      });
+    });
+
+    it("should list the references in their tile, each opening in the reader, with See all", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, STUDYING);
+
+      // When
+      const tile = await screen.findByRole("region", { name: "References" });
+
+      // Then
+      expect(
+        within(tile)
+          .getAllByRole("link")
+          .map((link) => [link.textContent, link.getAttribute("href")]),
+      ).toEqual([
+        ["See all", `/dojos/${RUST}/references/`],
+        ["glossary", `/dojos/${RUST}/references/glossary/`],
+        ["Ownership cheat sheet", `/dojos/${RUST}/references/ownership/`],
+      ]);
+    });
+
+    it("should count the records and references in the sidebar, both enabled", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/`, STUDYING);
+
+      // When
+      await screen.findByRole("region", { name: "Latest learning records" });
+
+      // Then
+      await waitFor(() =>
+        expect(sidebarState().views).toEqual({
+          Overview: "enabled",
+          Mission: "enabled",
+          Resources: "disabled",
+          "Learning records 8": "enabled",
+          "References 2": "enabled",
+        }),
+      );
+    });
+  });
+});
+
+const MISSION: ValidMission = {
+  kind: "valid",
+  name: "Rust para firmware en ESP32",
+  why: "Quiero llevar mi firmware de C a Rust.",
+  successLooksLike: ["Un blinky.", "Un sensor por I2C."],
+  constraints: ["5 horas por semana."],
+  outOfScope: ["Bluetooth."],
+};
+
+const RESOURCES: Resources = {
+  kind: "valid",
+  toLearnFrom: [
+    {
+      title: "The Rust Book, ch. 4–10",
+      url: "https://doc.rust-lang.org/book/",
+      primary: true,
+      note: "why it is here and how to use it.",
+    },
+  ],
+  peopleToAsk: [
+    {
+      title: "Rust Embedded on Matrix",
+      url: "https://matrix.to/#/#rust-embedded:matrix.org",
+      primary: false,
+      note: "…",
+    },
+  ],
+  peopleToAskNote: "",
+  stillMissing: "A paragraph on what the tutor couldn't find yet.",
+};
+
+// Records 1 to 8, newest first, where 8 supersedes 6.
+const RECORDS: ReadonlyArray<LearningRecord> = [8, 7, 6, 5, 4, 3, 2, 1].map((number) => ({
+  number,
+  kind: "understood",
+  lesson: 1,
+  title: `Registro ${number}`,
+  body: `Lo que mostró en el registro ${number}.`,
+  supersededBy: number === 6 ? 8 : null,
+}));
+
+const REFERENCES: ReadonlyArray<Exclude<Reference, { kind: "missing" }>> = [
+  { kind: "raw", slug: ReferenceSlug.make("glossary"), markdown: "Some terms." },
+  {
+    kind: "valid",
+    slug: ReferenceSlug.make("ownership"),
+    title: "Ownership cheat sheet",
+    markdown: "Any Markdown.",
+  },
+];
+
+const STUDYING = {
+  dojos: [
+    new Dojo({
+      id: RUST,
+      name: "Rust para firmware en ESP32",
+      phase: "studying",
+      turn: "learner",
+      missionSaved: true,
+    }),
+  ],
+  transcripts: [[RUST, ASKED]],
+  missions: [[RUST, MISSION]],
+  learningRecords: [[RUST, RECORDS]],
+  references: [[RUST, REFERENCES]],
+} satisfies Parameters<typeof renderAt>[1];
+
+// Where the conversation is, the Overview's heading, and whether the Mission tile flashes.
+function moveState() {
+  const main = screen.getByRole("main");
+  const chat = screen.queryByRole("complementary", { name: "Chat" });
+  const articles = (container: HTMLElement | null) => {
+    const log = container === null ? null : within(container).queryByRole("log");
+    return log === null
+      ? null
+      : within(log)
+          .queryAllByRole("article")
+          .map((a) => a.textContent);
+  };
+  const mission = within(main).queryByRole("region", { name: "Mission" });
+  return {
+    centreThread: articles(main),
+    chatThread: articles(chat),
+    overview: within(main).queryByRole("heading", { level: 1 })?.textContent ?? null,
+    flash: mission?.hasAttribute("data-flash") ?? false,
+  };
+}
+
+// Whether the interview is still in the centre and sliding out, and the Overview's heading.
+function exitState() {
+  const main = screen.getByRole("main");
+  const log = within(main).queryByRole("log");
+  return {
+    centreThread:
+      log === null
+        ? null
+        : within(log)
+            .queryAllByRole("article")
+            .map((a) => a.textContent),
+    leaving: main.querySelector("[data-leaving]") !== null,
+    overview: within(main).queryByRole("heading", { level: 1 })?.textContent ?? null,
+  };
+}
+
+// The Overview's sub-heading, and each tile's text after its heading.
+function overviewState() {
+  const main = screen.getByRole("main");
+  const heading = within(main).getByRole("heading", { level: 1 });
+  return {
+    subheading: heading.nextElementSibling?.textContent ?? null,
+    tiles: Object.fromEntries(
+      within(main)
+        .getAllByRole("region")
+        .map((tile) => {
+          const title = within(tile).getByRole("heading", { level: 2 }).textContent ?? "";
+          return [title, (tile.textContent ?? "").replace(title, "")];
+        }),
+    ),
+  };
+}
+
+// Each view in the sidebar, enabled or disabled, and what the Lessons group lists.
+function sidebarState() {
+  const sidebar = screen.getByRole("navigation");
+  return {
+    views: Object.fromEntries(
+      within(within(sidebar).getByRole("list", { name: "This Dojo" }))
+        .getAllByRole("link")
+        .map((link) => [
+          // The label and its count are separate words to the eye.
+          [...link.children].map((part) => part.textContent).join(" ") || link.textContent,
+          link.getAttribute("aria-disabled") === "true" ? "disabled" : "enabled",
+        ]),
+    ),
+    lessons: within(sidebar).getByRole("list", { name: "Lessons" }).textContent,
+  };
+}
+
+function prefersReducedMotion() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+}
+
 function renderAt(
   path: string,
   main: {
     dojos: ReadonlyArray<Dojo>;
     transcripts: ReadonlyArray<readonly [DojoId, Transcript]>;
+    missions?: ReadonlyArray<readonly [DojoId, Mission]>;
+    resources?: ReadonlyArray<readonly [DojoId, Resources]>;
+    learningRecords?: ReadonlyArray<readonly [DojoId, ReadonlyArray<LearningRecord>]>;
+    references?: ReadonlyArray<
+      readonly [DojoId, ReadonlyArray<Exclude<Reference, { kind: "missing" }>>]
+    >;
     models?: ReadonlyArray<Model>;
     failedModelLists?: number;
     connection?: Connection;
@@ -1128,6 +1805,8 @@ function renderAt(
       InMemoryDojoRepository.layer,
       InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
+      InMemoryFilesRepository.layer,
+      InMemoryExternalLinkRepository.layer,
     ),
   );
   runtime.runSync(
@@ -1147,6 +1826,14 @@ function renderAt(
       InMemorySessionRepository.InMemorySessionStore.use((store) =>
         Ref.set(store.transcripts, new Map(main.transcripts)),
       ),
+      InMemoryFilesRepository.InMemoryFilesStore.use((store) =>
+        Effect.all([
+          Ref.set(store.missions, new Map(main.missions ?? [])),
+          Ref.set(store.resources, new Map(main.resources ?? [])),
+          Ref.set(store.learningRecords, new Map(main.learningRecords ?? [])),
+          Ref.set(store.references, new Map(main.references ?? [])),
+        ]),
+      ),
     ]),
   );
   // The models' one retry would otherwise wait a second.
@@ -1165,6 +1852,25 @@ function renderAt(
     // What main pushes may not decode, so a test can push anything.
     emit: (event: Api.DojoEventDto | Record<string, unknown>) =>
       act(() => events.emit("dojo", event)),
+    // Main reads the mission written since, and saves the first valid one in the Dojo; the page
+    // learns of either only from a pushed event.
+    setMission: (dojoId: DojoId, mission: Mission) =>
+      runtime.runSync(
+        Effect.all([
+          InMemoryFilesRepository.InMemoryFilesStore.use((store) =>
+            Ref.update(store.missions, (missions) => new Map(missions).set(dojoId, mission)),
+          ),
+          InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
+            Ref.update(store.dojos, (dojos) =>
+              dojos.map((dojo) =>
+                dojo.id === dojoId && mission.kind === "valid"
+                  ? new Dojo({ ...dojo, missionSaved: true })
+                  : dojo,
+              ),
+            ),
+          ),
+        ]),
+      ),
     // Refetches only the list, as creating a Dojo does, with main answering `dojos`.
     reloadDojos: async (dojos: ReadonlyArray<Dojo>) => {
       runtime.runSync(

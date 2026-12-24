@@ -1,9 +1,25 @@
 import { DojoId } from "@dojo/api-schema";
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatch } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { SelectiveProvider } from "react-selective-context";
+import {
+  MissionArrivalContext,
+  useMissionArrival,
+  useSetMissionArrival,
+} from "../application/contexts/dojo/mission-arrival.context";
+import { useSetLayout } from "../application/contexts/layout/layout.context";
 import { useDojo } from "../application/queries/dojo/use-dojo.query";
+import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
+import { useMission } from "../application/queries/files/use-mission.query";
+import { useReferences } from "../application/queries/files/use-references.query";
+import { useResources } from "../application/queries/files/use-resources.query";
 import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
-import { DojoSwitcherCard } from "../ui/components/dojo/DojoSwitcherCard";
+import { useTranscript } from "../application/queries/session/use-transcript.query";
+import type { Dojo } from "../domain/entities/dojo.entity";
+import { TutorChat } from "../ui/components/chat/TutorChat";
+import { DojoSidebar } from "../ui/components/dojo/DojoSidebar";
+import { DojoStatus } from "../ui/components/dojo/DojoStatus";
 import { AppShell } from "../ui/components/shell/AppShell";
 
 export const Route = createFileRoute("/dojos/$dojoId")({
@@ -11,11 +27,27 @@ export const Route = createFileRoute("/dojos/$dojoId")({
 });
 
 function DojoLayout() {
+  return (
+    <SelectiveProvider context={MissionArrivalContext} initialState={null}>
+      <DojoFrame />
+    </SelectiveProvider>
+  );
+}
+
+// The interview fills the centre until the tutor first saves a valid mission; from then on the
+// chat column holds it and the centre shows the Dojo's views, even if a later mission breaks.
+function DojoFrame() {
   const { dojoId } = Route.useParams();
   // An id that fails to decode is a Dojo that doesn't exist.
   const id = Schema.is(DojoId)(dojoId) ? dojoId : null;
   useDojoEvents(id);
   const { data: dojo } = useDojo(id);
+  const { data: mission, isPending } = useMission(id);
+  const { data: resources } = useResources(id);
+  const { data: records } = useLearningRecords(id);
+  const { data: references } = useReferences(id);
+  const leaving = useMoveOnArrival(id, dojo?.missionSaved);
+  const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
   if (dojo === null) {
     return (
       <AppShell sidebar={null}>
@@ -25,9 +57,89 @@ function DojoLayout() {
       </AppShell>
     );
   }
+  const sidebar =
+    dojo === undefined ? null : (
+      <DojoSidebar
+        dojo={dojo}
+        views={{
+          mission: mission !== undefined && mission.kind !== "missing",
+          resources: resources !== undefined && resources.kind !== "missing",
+          learningRecords: records?.length ?? 0,
+          references: references?.length ?? 0,
+        }}
+      />
+    );
+  if (dojo === undefined || (isPending && id !== null))
+    return <AppShell sidebar={sidebar}>{null}</AppShell>;
+  // The other views open from the sidebar during the interview, so only the Overview waits for it.
+  if (onOverview && (!dojo.missionSaved || leaving)) {
+    return (
+      <AppShell sidebar={sidebar}>
+        <TutorChat dojo={dojo} placement="centre" leaving={leaving} />
+      </AppShell>
+    );
+  }
   return (
-    <AppShell sidebar={dojo === undefined ? null : <DojoSwitcherCard dojo={dojo} />}>
+    <AppShell
+      sidebar={sidebar}
+      chatHeader={<ChatHeader dojo={dojo} />}
+      chat={<TutorChat dojo={dojo} placement="column" />}
+    >
       <Outlet />
     </AppShell>
   );
+}
+
+function ChatHeader({ dojo }: { dojo: Dojo }) {
+  // The list can be refetched behind a pushed TurnChanged; the transcript holds the newer turn.
+  const turn = useTranscript(dojo.id).data?.turn ?? dojo.turn;
+  return (
+    <>
+      <span className="truncate text-sm font-medium">Tutor</span>
+      <DojoStatus phase={dojo.phase} turn={turn} />
+    </>
+  );
+}
+
+/** How long the interview takes to slide out of the centre, matched by `TutorChat`'s exit. */
+const EXIT_MS = 180;
+
+type Move = { readonly id: DojoId; readonly motion: boolean };
+
+// Only a mission seen unsaved, then saved, on the same Dojo plays the move; a Dojo opened with
+// its mission already saved just opens on the Overview. It's caught while rendering, so the
+// interview stays mounted in the centre for its exit instead of the columns showing first.
+function useMoveOnArrival(id: DojoId | null, saved: boolean | undefined): boolean {
+  const setArrival = useSetMissionArrival();
+  const setLayout = useSetLayout();
+  const [seen, setSeen] = useState({ id, saved });
+  const [move, setMove] = useState<Move | null>(null);
+  if (seen.id !== id || seen.saved !== saved) {
+    setSeen({ id, saved });
+    const arrived = id !== null && saved === true && seen.id === id && seen.saved === false;
+    const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setMove(arrived ? { id, motion } : null);
+  }
+  useLayoutEffect(() => {
+    if (move === null) return;
+    // The conversation goes to the chat column, so a column hidden in another Dojo opens.
+    setLayout((layout) => ({ ...layout, chat: "shown" }));
+    if (!move.motion) return;
+    setArrival(move.id);
+    const exited = setTimeout(() => setMove(null), EXIT_MS);
+    return () => clearTimeout(exited);
+  }, [move, setArrival, setLayout]);
+  useClearArrivalAway(id);
+  return move !== null && move.motion && move.id === id;
+}
+
+// The Overview replays the move while the arrival is set, so it ends once the learner is
+// elsewhere. A cleanup on the Overview's unmount would run under StrictMode's mount check too.
+function useClearArrivalAway(id: DojoId | null) {
+  const setArrival = useSetMissionArrival();
+  const arrival = useMissionArrival((arrival) => arrival);
+  const onOverview = useMatch({ from: "/dojos/$dojoId/", shouldThrow: false }) !== undefined;
+  useEffect(() => {
+    if (arrival !== null && (arrival !== id || !onOverview)) setArrival(null);
+  }, [arrival, id, onOverview, setArrival]);
 }

@@ -1,4 +1,4 @@
-import { ManagedRuntime, Ref } from "effect";
+import { ManagedRuntime, SubscriptionRef } from "effect";
 import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it } from "vitest";
 import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
@@ -17,7 +17,7 @@ describe("appMenuTemplate", () => {
       // Then
       const published = await runtime.runPromise(
         InMemoryClientEventRepository.InMemoryClientEventStore.use((store) =>
-          Ref.get(store.published),
+          SubscriptionRef.get(store.published),
         ),
       );
       expect({ accelerator: settings.accelerator, published }).toEqual({

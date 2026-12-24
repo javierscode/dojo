@@ -82,6 +82,7 @@ export const providerRepositoryConformance = (
               model: Option.some(ModelId.make("claude-haiku-5-5")),
               effort: Option.none(),
               resume: Option.none(),
+              validateWrite: () => Effect.succeed([]),
             });
 
             // When
@@ -124,6 +125,7 @@ export const providerRepositoryConformance = (
               model: Option.some(ModelId.make("claude-haiku-5-5")),
               effort: Option.none(),
               resume: Option.none(),
+              validateWrite: () => Effect.succeed([]),
             });
             yield* session.send([{ text: "Count from 1 to 300, one number per line." }]);
             yield* session.events.pipe(

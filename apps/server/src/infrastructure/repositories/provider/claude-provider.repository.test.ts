@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   HookCallback,
@@ -13,12 +13,18 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { ApiKey, ModelId } from "@dojo/api-schema";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Option, Redacted, Stream } from "effect";
+import { Deferred, Effect, Fiber, Option, Redacted, Ref, Stream } from "effect";
 import {
   type ProviderEvent,
   ProviderRepository,
   type SessionSpec,
 } from "../../../domain/repositories/provider.repository";
+import { learningRecordContract } from "../../../domain/services/learning-record-contract.service";
+import { missionContract } from "../../../domain/services/mission-contract.service";
+import type {
+  ContractIssue,
+  ContractResult,
+} from "../../../domain/value-objects/contract-result.vo";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import { layer, type StartQuery } from "./claude-provider.repository";
 import { providerRepositoryConformance } from "./provider.repository.conformance";
@@ -72,6 +78,63 @@ describe.runIf(live)("ClaudeProviderRepository", () => {
           expect(check).toEqual("passed");
         }).pipe(Effect.provide(unpackaged)),
       30_000,
+    );
+  });
+
+  describe("given a MISSION.md that breaks its contract, written in a turn", () => {
+    it.effect(
+      "should have the tutor write it again, fixed, within the turn",
+      () =>
+        Effect.gen(function* () {
+          // Given
+          const provider = yield* ProviderRepository;
+          const folders = yield* temporaryFolders;
+          const session = yield* provider.open({
+            cwd: folders.dojo,
+            credentials: { method: "claude-code" },
+            systemPrompt: "You are a terse assistant who writes files when asked.",
+            model: Option.some(ModelId.make("claude-haiku-5-5")),
+            effort: Option.none(),
+            resume: Option.none(),
+            validateWrite: (path, content) =>
+              Effect.succeed(
+                path.endsWith("MISSION.md")
+                  ? issuesOf(missionContract(content)).map(
+                      (issue) => `MISSION.md line ${issue.line}: ${issue.message}`,
+                    )
+                  : [],
+              ),
+          });
+          const path = join(folders.dojo, "MISSION.md");
+
+          // When
+          yield* session.send([
+            {
+              text: [
+                `Use the Write tool to create ${path} with this content. If a hook reports issues`,
+                "with the file, fix them by writing the whole file again with the Write tool.",
+                "",
+                BROKEN_MISSION,
+              ].join("\n"),
+            },
+          ]);
+          const events = yield* untilTurnEnds(session.events);
+
+          // Then
+          const written = yield* Effect.promise(() => readFile(path, "utf8"));
+          expect({
+            writtenAgain:
+              events.filter((event) => event._tag === "FileWritten" && event.path === path)
+                .length >= 2,
+            meetsContract: missionContract(written)._tag,
+            last: events.at(-1),
+          }).toEqual({
+            writtenAgain: true,
+            meetsContract: "Valid",
+            last: { _tag: "TurnEnded", reason: "completed" },
+          });
+        }).pipe(Effect.scoped, Effect.provide(unpackaged)),
+      120_000,
     );
   });
 });
@@ -810,6 +873,337 @@ describe("ClaudeProviderRepository's session", () => {
   });
 });
 
+describe("ClaudeProviderRepository's written files", () => {
+  describe("given a Write", () => {
+    it.effect("should say the file was written once its tool is done", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(
+          events.flatMap((event): ReadonlyArray<unknown> =>
+            event._tag === "ToolActivity"
+              ? [`${event.tool} ${event.status}`]
+              : event._tag === "FileWritten"
+                ? [event]
+                : [],
+          ),
+        ).toEqual([
+          "Write running",
+          "Write done",
+          { _tag: "FileWritten", path: "/private/tmp/dojo-recording/dojo/essay.md" },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("write-file")))),
+    );
+  });
+
+  describe("given a Write the hook sent back, written again", () => {
+    it.effect("should say the file was written each time", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.filter((event) => event._tag === "FileWritten")).toEqual([
+          { _tag: "FileWritten", path: "/private/tmp/dojo-recording/dojo/notes.md" },
+          { _tag: "FileWritten", path: "/private/tmp/dojo-recording/dojo/notes.md" },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layerWith(replayOf("post-tool-use-issues.block")))),
+    );
+  });
+
+  describe("given an Edit that failed, and a Read", () => {
+    it.effect("should say no file was written", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* ProviderRepository;
+
+        // When
+        const session = yield* provider.open(spec({ cwd: "/d" }));
+        const events = yield* untilTurnEnds(session.events);
+
+        // Then
+        expect(events.filter((event) => event._tag === "FileWritten")).toEqual([]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerWith(
+            replayOf([
+              init,
+              toolUse("t1", "Edit", {
+                file_path: "/d/MISSION.md",
+                old_string: "a",
+                new_string: "b",
+              }),
+              toolResult("t1", true),
+              toolUse("t2", "Read", { file_path: "/d/MISSION.md" }),
+              toolResult("t2", false),
+              successResult("Hecho"),
+            ]),
+          ),
+        ),
+      ),
+    );
+  });
+
+  describe("given a Write or an Edit to a learning record already written", () => {
+    it.effect.each(["Write", "Edit"])("should deny the %s from the PreToolUse hook", (tool) =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const record = join(folders.dojo, "learning-records", "0005-x.md");
+        yield* writeText(record, "---\nkind: prior\n---\n# X\nY\n");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool,
+          input: { file_path: record, content: "# Z", old_string: "Y", new_string: "Z" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason:
+              "This learning record meets its format, so it is never edited again: write a new one that supersedes it. A record can be written again only while the app still reports issues with it.",
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("should allow a Write to a record the app still reports issues with", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const record = join(folders.dojo, "learning-records", "0005-x.md");
+        yield* writeText(record, "# X\nY\n");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo, validateWrite: recordValidator }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: record, content: "---\nkind: prior\n---\n# X\nY\n" },
+        });
+
+        // Then
+        expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("should allow a Write of a new record", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        yield* writeText(join(folders.dojo, "learning-records", "0005-x.md"), "# X\n");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: join(folders.dojo, "learning-records", "0008-y.md"), content: "# Y" },
+        });
+
+        // Then
+        expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Write of a new file the app could not show by its name", () => {
+    it.effect.each([
+      [
+        "learning-records/notes.md",
+        "A learning record's file is named NNNN-<slug>.md, as in 0007-asignar-un-string.md: four digits, a dash, then lowercase letters, digits and dashes.",
+      ],
+      [
+        "learning-records/0005-y.md",
+        "Another learning record already has that number. Number a new record from the highest existing one.",
+      ],
+      [
+        "reference/Cheat Sheet.md",
+        "A reference's file is named <dash-case-name>.md, as in borrow-checker.md: lowercase letters, digits and dashes only.",
+      ],
+    ] as const)("should deny %s, saying how to name it", ([file, reason]) =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        yield* writeText(join(folders.dojo, "learning-records", "0005-x.md"), "# X\n");
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo }));
+
+        // When
+        const output = yield* preToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: join(folders.dojo, file), content: "# Y" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: reason,
+          },
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Write of a MISSION.md that breaks its contract", () => {
+    it.effect("should send its issues back from the PostToolUse hook", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const validator = yield* missionValidator;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo, validateWrite: validator.validateWrite }));
+        const path = join(folders.dojo, "MISSION.md");
+
+        // When
+        const output = yield* postToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: path, content: BROKEN_MISSION },
+        });
+
+        // Then
+        expect({ output, checked: yield* Ref.get(validator.calls) }).toEqual({
+          output: { decision: "block", reason: CONSTRAINTS_ISSUE },
+          checked: [{ path, content: BROKEN_MISSION }],
+        });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("should send each issue on its own line", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(
+          spec({
+            cwd: folders.dojo,
+            validateWrite: () => Effect.succeed(["MISSION.md line 1: a.", "MISSION.md line 2: b."]),
+          }),
+        );
+
+        // When
+        const output = yield* postToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: join(folders.dojo, "MISSION.md"), content: "x" },
+        });
+
+        // Then
+        expect(output).toEqual({
+          decision: "block",
+          reason: "MISSION.md line 1: a.\nMISSION.md line 2: b.",
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given an Edit that leaves MISSION.md breaking its contract", () => {
+    it.effect("should check the file as it is on disk", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const path = join(folders.dojo, "MISSION.md");
+        yield* writeText(path, BROKEN_MISSION);
+        const validator = yield* missionValidator;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo, validateWrite: validator.validateWrite }));
+
+        // When
+        const output = yield* postToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Edit",
+          input: { file_path: path, old_string: "Bluetooth", new_string: "Wi-Fi" },
+        });
+
+        // Then
+        expect({ output, checked: yield* Ref.get(validator.calls) }).toEqual({
+          output: { decision: "block", reason: CONSTRAINTS_ISSUE },
+          checked: [{ path, content: BROKEN_MISSION }],
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a Write of a MISSION.md that meets its contract", () => {
+    it.effect("should send nothing back", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const validator = yield* missionValidator;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo, validateWrite: validator.validateWrite }));
+
+        // When
+        const output = yield* postToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Write",
+          input: { file_path: join(folders.dojo, "MISSION.md"), content: VALID_MISSION },
+        });
+
+        // Then
+        expect(output).toEqual({});
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  describe("given a tool that writes nothing", () => {
+    it.effect("should check nothing", () =>
+      Effect.gen(function* () {
+        // Given
+        const folders = yield* temporaryFolders;
+        const validator = yield* missionValidator;
+        const replay = replayOf("text-reply");
+        const provider = yield* ProviderRepository.pipe(Effect.provide(layerWith(replay)));
+        yield* provider.open(spec({ cwd: folders.dojo, validateWrite: validator.validateWrite }));
+
+        // When
+        const output = yield* postToolUse(replay.calls.options, {
+          cwd: folders.dojo,
+          tool: "Read",
+          input: { file_path: join(folders.dojo, "MISSION.md") },
+        });
+
+        // Then
+        expect({ output, checked: yield* Ref.get(validator.calls) }).toEqual({
+          output: {},
+          checked: [],
+        });
+      }).pipe(Effect.scoped),
+    );
+  });
+});
+
 describe("ClaudeProviderRepository's models", () => {
   describe("given the models the SDK lists", () => {
     it.effect("should map each, with no levels for a model without effort", () =>
@@ -990,6 +1384,69 @@ function executionError(error: string): SDKMessage {
   } as unknown as SDKMessage;
 }
 
+function toolUse(id: string, name: string, input: Record<string, unknown>): SDKMessage {
+  return {
+    type: "assistant",
+    message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] },
+    parent_tool_use_id: null,
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+function toolResult(id: string, isError: boolean): SDKMessage {
+  return {
+    type: "user",
+    message: {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: id, content: "ok", is_error: isError }],
+    },
+    parent_tool_use_id: null,
+    uuid: UUID,
+    session_id: "session-0",
+  } as unknown as SDKMessage;
+}
+
+const VALID_MISSION =
+  "# Rust\nPorque sí.\n## Success looks like\n- a\n## Constraints\n- b\n## Out of scope\n- Bluetooth\n";
+const BROKEN_MISSION =
+  "# Rust\nPorque sí.\n## Success looks like\n- a\n- b\n- c\n## Out of scope\n- Bluetooth\n";
+const CONSTRAINTS_ISSUE =
+  'MISSION.md line 7: MISSION.md needs a "## Constraints" section after "## Success looks like".';
+
+// Stands in for the supervisor's contracts: only a MISSION.md without Constraints has an issue.
+const missionValidator = Effect.gen(function* () {
+  const calls = yield* Ref.make<ReadonlyArray<{ path: string; content: string }>>([]);
+  const validateWrite: SessionSpec["validateWrite"] = (path, content) =>
+    Ref.update(calls, (all) => [...all, { path, content }]).pipe(
+      Effect.as(
+        path.endsWith("MISSION.md") && !content.includes("## Constraints")
+          ? [CONSTRAINTS_ISSUE]
+          : [],
+      ),
+    );
+  return { calls, validateWrite };
+});
+
+// Stands in for the supervisor's contracts on learning records, which it checks for real.
+const recordValidator: SessionSpec["validateWrite"] = (path, content) =>
+  Effect.succeed(
+    issuesOf(learningRecordContract({ text: content, fileName: basename(path), existing: [] })).map(
+      (issue) => issue.message,
+    ),
+  );
+
+function issuesOf<A>(result: ContractResult<A>): ReadonlyArray<ContractIssue> {
+  return result._tag === "Issues" ? result.issues : [];
+}
+
+function writeText(path: string, text: string) {
+  return Effect.promise(async () => {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, text);
+  });
+}
+
 const fixturesFolder = fileURLToPath(new URL("./fixtures/", import.meta.url));
 
 const layerWith = (replay: Replay) => layer({ claudeExecutable: undefined, query: replay.start });
@@ -1000,6 +1457,7 @@ const spec = (overrides: Partial<SessionSpec> & Pick<SessionSpec, "cwd">): Sessi
   model: Option.none(),
   effort: Option.none(),
   resume: Option.none(),
+  validateWrite: () => Effect.succeed([]),
   ...overrides,
 });
 
@@ -1139,6 +1597,37 @@ function preToolUse(
             cwd: call.cwd,
             tool_name: call.tool,
             tool_input: call.input,
+            tool_use_id: "toolu_test",
+          },
+          "toolu_test",
+          { signal: new AbortController().signal },
+        ),
+      );
+    }
+    return outputs.length === 1 ? outputs[0] : outputs;
+  });
+}
+
+function postToolUse(
+  options: Options | undefined,
+  call: { cwd: string; tool: string; input: Record<string, unknown> },
+) {
+  const hooks: ReadonlyArray<HookCallback> = (options?.hooks?.PostToolUse ?? []).flatMap(
+    (matcher) => matcher.hooks,
+  );
+  return Effect.promise(async () => {
+    const outputs = [];
+    for (const hook of hooks) {
+      outputs.push(
+        await hook(
+          {
+            hook_event_name: "PostToolUse",
+            session_id: "session-0",
+            transcript_path: "",
+            cwd: call.cwd,
+            tool_name: call.tool,
+            tool_input: call.input,
+            tool_response: {},
             tool_use_id: "toolu_test",
           },
           "toolu_test",

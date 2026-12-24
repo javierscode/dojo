@@ -19,6 +19,8 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   /** The last model and effort chosen, which a new session starts with; none leaves it to Claude. */
   model: Schema.Option(ModelId),
   effort: Schema.Option(Effort),
+  /** Whether the tutor ever wrote a mission that met its contract, which ends the interview. */
+  missionSaved: Schema.Boolean,
 }) {
   static create(input: {
     id: DojoId;
@@ -27,7 +29,11 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
     model: Option.Option<ModelId>;
     effort: Option.Option<Effort>;
   }): Dojo {
-    return new Dojo({ ...input, liveSession: Option.none() });
+    return new Dojo({ ...input, liveSession: Option.none(), missionSaved: false });
+  }
+
+  saveMission(): Dojo {
+    return new Dojo({ ...this, missionSaved: true });
   }
 
   withModelAndEffort(model: ModelId, effort: Option.Option<Effort>): Dojo {

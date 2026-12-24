@@ -12,6 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DojosDojoIdRouteImport } from './routes/dojos.$dojoId'
 import { Route as DojosDojoIdIndexRouteImport } from './routes/dojos.$dojoId.index'
+import { Route as DojosDojoIdMissionRouteImport } from './routes/dojos.$dojoId.mission'
+import { Route as DojosDojoIdRecordsRouteImport } from './routes/dojos.$dojoId.records'
+import { Route as DojosDojoIdResourcesRouteImport } from './routes/dojos.$dojoId.resources'
+import { Route as DojosDojoIdReferencesIndexRouteImport } from './routes/dojos.$dojoId.references.index'
+import { Route as DojosDojoIdReferencesSlugRouteImport } from './routes/dojos.$dojoId.references.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,28 +33,94 @@ const DojosDojoIdIndexRoute = DojosDojoIdIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DojosDojoIdRoute,
 } as any)
+const DojosDojoIdMissionRoute = DojosDojoIdMissionRouteImport.update({
+  id: '/mission',
+  path: '/mission',
+  getParentRoute: () => DojosDojoIdRoute,
+} as any)
+const DojosDojoIdRecordsRoute = DojosDojoIdRecordsRouteImport.update({
+  id: '/records',
+  path: '/records',
+  getParentRoute: () => DojosDojoIdRoute,
+} as any)
+const DojosDojoIdResourcesRoute = DojosDojoIdResourcesRouteImport.update({
+  id: '/resources',
+  path: '/resources',
+  getParentRoute: () => DojosDojoIdRoute,
+} as any)
+const DojosDojoIdReferencesIndexRoute =
+  DojosDojoIdReferencesIndexRouteImport.update({
+    id: '/references/',
+    path: '/references/',
+    getParentRoute: () => DojosDojoIdRoute,
+  } as any)
+const DojosDojoIdReferencesSlugRoute =
+  DojosDojoIdReferencesSlugRouteImport.update({
+    id: '/references/$slug',
+    path: '/references/$slug',
+    getParentRoute: () => DojosDojoIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dojos/$dojoId': typeof DojosDojoIdRouteWithChildren
+  '/dojos/$dojoId/mission': typeof DojosDojoIdMissionRoute
+  '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
+  '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
+  '/dojos/$dojoId/references/': typeof DojosDojoIdReferencesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dojos/$dojoId/mission': typeof DojosDojoIdMissionRoute
+  '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
+  '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
+  '/dojos/$dojoId/references': typeof DojosDojoIdReferencesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dojos/$dojoId': typeof DojosDojoIdRouteWithChildren
+  '/dojos/$dojoId/mission': typeof DojosDojoIdMissionRoute
+  '/dojos/$dojoId/records': typeof DojosDojoIdRecordsRoute
+  '/dojos/$dojoId/resources': typeof DojosDojoIdResourcesRoute
   '/dojos/$dojoId/': typeof DojosDojoIdIndexRoute
+  '/dojos/$dojoId/references/$slug': typeof DojosDojoIdReferencesSlugRoute
+  '/dojos/$dojoId/references/': typeof DojosDojoIdReferencesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dojos/$dojoId' | '/dojos/$dojoId/'
+  fullPaths:
+    | '/'
+    | '/dojos/$dojoId'
+    | '/dojos/$dojoId/mission'
+    | '/dojos/$dojoId/records'
+    | '/dojos/$dojoId/resources'
+    | '/dojos/$dojoId/'
+    | '/dojos/$dojoId/references/$slug'
+    | '/dojos/$dojoId/references/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dojos/$dojoId'
-  id: '__root__' | '/' | '/dojos/$dojoId' | '/dojos/$dojoId/'
+  to:
+    | '/'
+    | '/dojos/$dojoId/mission'
+    | '/dojos/$dojoId/records'
+    | '/dojos/$dojoId/resources'
+    | '/dojos/$dojoId'
+    | '/dojos/$dojoId/references/$slug'
+    | '/dojos/$dojoId/references'
+  id:
+    | '__root__'
+    | '/'
+    | '/dojos/$dojoId'
+    | '/dojos/$dojoId/mission'
+    | '/dojos/$dojoId/records'
+    | '/dojos/$dojoId/resources'
+    | '/dojos/$dojoId/'
+    | '/dojos/$dojoId/references/$slug'
+    | '/dojos/$dojoId/references/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -80,15 +151,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DojosDojoIdIndexRouteImport
       parentRoute: typeof DojosDojoIdRoute
     }
+    '/dojos/$dojoId/mission': {
+      id: '/dojos/$dojoId/mission'
+      path: '/mission'
+      fullPath: '/dojos/$dojoId/mission'
+      preLoaderRoute: typeof DojosDojoIdMissionRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
+    '/dojos/$dojoId/records': {
+      id: '/dojos/$dojoId/records'
+      path: '/records'
+      fullPath: '/dojos/$dojoId/records'
+      preLoaderRoute: typeof DojosDojoIdRecordsRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
+    '/dojos/$dojoId/resources': {
+      id: '/dojos/$dojoId/resources'
+      path: '/resources'
+      fullPath: '/dojos/$dojoId/resources'
+      preLoaderRoute: typeof DojosDojoIdResourcesRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
+    '/dojos/$dojoId/references/': {
+      id: '/dojos/$dojoId/references/'
+      path: '/references'
+      fullPath: '/dojos/$dojoId/references/'
+      preLoaderRoute: typeof DojosDojoIdReferencesIndexRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
+    '/dojos/$dojoId/references/$slug': {
+      id: '/dojos/$dojoId/references/$slug'
+      path: '/references/$slug'
+      fullPath: '/dojos/$dojoId/references/$slug'
+      preLoaderRoute: typeof DojosDojoIdReferencesSlugRouteImport
+      parentRoute: typeof DojosDojoIdRoute
+    }
   }
 }
 
 interface DojosDojoIdRouteChildren {
+  DojosDojoIdMissionRoute: typeof DojosDojoIdMissionRoute
+  DojosDojoIdRecordsRoute: typeof DojosDojoIdRecordsRoute
+  DojosDojoIdResourcesRoute: typeof DojosDojoIdResourcesRoute
   DojosDojoIdIndexRoute: typeof DojosDojoIdIndexRoute
+  DojosDojoIdReferencesSlugRoute: typeof DojosDojoIdReferencesSlugRoute
+  DojosDojoIdReferencesIndexRoute: typeof DojosDojoIdReferencesIndexRoute
 }
 
 const DojosDojoIdRouteChildren: DojosDojoIdRouteChildren = {
+  DojosDojoIdMissionRoute: DojosDojoIdMissionRoute,
+  DojosDojoIdRecordsRoute: DojosDojoIdRecordsRoute,
+  DojosDojoIdResourcesRoute: DojosDojoIdResourcesRoute,
   DojosDojoIdIndexRoute: DojosDojoIdIndexRoute,
+  DojosDojoIdReferencesSlugRoute: DojosDojoIdReferencesSlugRoute,
+  DojosDojoIdReferencesIndexRoute: DojosDojoIdReferencesIndexRoute,
 }
 
 const DojosDojoIdRouteWithChildren = DojosDojoIdRoute._addFileChildren(

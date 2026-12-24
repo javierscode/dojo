@@ -12,6 +12,8 @@ import { TranscriptEntry } from "../../../domain/entities/transcript-entry.entit
 import type { ProviderEvent } from "../../../domain/repositories/provider.repository";
 import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as FsDojoRepository from "../../repositories/dojo/fs-dojo.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
@@ -59,7 +61,7 @@ describe("getTranscriptController", () => {
 
         // When
         const dojoId = yield* createDojo("Rust para firmware");
-        const published = yield* publishedOnce(4);
+        const published = yield* InMemoryClientEventRepository.awaitPublished(4);
 
         // Then
         const dojos = yield* Ref.get((yield* InMemoryDojoRepository.InMemoryDojoStore).dojos);
@@ -102,7 +104,7 @@ describe("getTranscriptController", () => {
         yield* connect();
         yield* script(REPLY);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(4);
+        yield* InMemoryClientEventRepository.awaitPublished(4);
 
         // When
         const response = yield* getTranscriptController({ dojoId });
@@ -128,7 +130,7 @@ describe("getTranscriptController", () => {
         yield* connect();
         yield* script(REPLY);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(4);
+        yield* InMemoryClientEventRepository.awaitPublished(4);
         yield* sendMessageController({ dojoId, text: "Para un ESP32" });
 
         // When
@@ -160,7 +162,7 @@ describe("getTranscriptController", () => {
           yield* connect();
           yield* script(REPLY);
           const id = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(4);
+          yield* InMemoryClientEventRepository.awaitPublished(4);
           return id;
         }).pipe(Effect.provide(fsFakes(folder)));
 
@@ -190,7 +192,7 @@ describe("getTranscriptController", () => {
         yield* connect();
         yield* script(REPLY.slice(0, 2));
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(2);
+        yield* InMemoryClientEventRepository.awaitPublished(2);
         const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
         const id = (sent.body as Partial<SendMessageQueuedResponseDto>).queued?.id;
 
@@ -220,7 +222,7 @@ describe("getTranscriptController", () => {
           yield* connect();
           yield* script(REPLY.slice(0, 2));
           const dojoId = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(2);
+          yield* InMemoryClientEventRepository.awaitPublished(2);
           const sent = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
           return { dojoId, id: (sent.body as Partial<SendMessageQueuedResponseDto>).queued?.id };
         }).pipe(Effect.provide(fsFakes(folder)));
@@ -253,7 +255,7 @@ describe("getTranscriptController", () => {
           yield* connect();
           yield* script(REPLY.slice(0, 2));
           const dojoId = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(2);
+          yield* InMemoryClientEventRepository.awaitPublished(2);
           return dojoId;
         }).pipe(Effect.provide(fsFakes(folder)));
 
@@ -283,13 +285,15 @@ describe("getTranscriptController", () => {
         yield* connect();
         yield* script([...REPLY.slice(0, 2), usageLimitUntil(SIX_PM)]);
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(4);
+        yield* InMemoryClientEventRepository.awaitPublished(4);
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        // The session closes once the turn's last event is out.
+        yield* provider.awaitSessions((sessions) => sessions.every((session) => session.closed));
 
         // When
         const response = yield* getTranscriptController({ dojoId });
 
         // Then
-        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         expect({
           response,
           closed: (yield* provider.sessions).map((session) => session.closed),
@@ -319,7 +323,7 @@ describe("getTranscriptController", () => {
           yield* connect();
           yield* script([...REPLY.slice(0, 2), usageLimitUntil(SIX_PM)]);
           const id = yield* createDojo("Rust para firmware");
-          yield* publishedOnce(4);
+          yield* InMemoryClientEventRepository.awaitPublished(4);
           return id;
         }).pipe(Effect.provide(fsFakes(folder)));
 
@@ -352,12 +356,13 @@ describe("getTranscriptController", () => {
         yield* connect();
         yield* script(REPLY.slice(0, 2));
         const dojoId = yield* createDojo("Rust para firmware");
-        yield* publishedOnce(2);
+        yield* InMemoryClientEventRepository.awaitPublished(2);
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
 
         // When
         yield* provider.end;
-        yield* publishedOnce(4);
+        yield* InMemoryClientEventRepository.awaitPublished(4);
+        yield* provider.awaitSessions((sessions) => sessions.every((session) => session.closed));
 
         // Then
         expect({
@@ -408,7 +413,7 @@ describe("getTranscriptController", () => {
           { _tag: "TurnEnded", reason: "completed" },
         ]);
         const dojoId = yield* createDojo("pan de masa madre");
-        const published = yield* publishedOnce(6);
+        const published = yield* InMemoryClientEventRepository.awaitPublished(6);
 
         // When
         const response = yield* getTranscriptController({ dojoId });
@@ -484,7 +489,7 @@ describe("getTranscriptController", () => {
           { _tag: "TurnEnded", reason: "completed" },
         ]);
         const dojoId = yield* createDojo("pan de masa madre");
-        yield* publishedOnce(4);
+        yield* InMemoryClientEventRepository.awaitPublished(4);
 
         // When
         const response = yield* getTranscriptController({ dojoId });
@@ -516,7 +521,7 @@ describe("getTranscriptController", () => {
           { _tag: "TurnEnded", reason: "completed" },
         ]);
         const dojoId = yield* createDojo("pan de masa madre");
-        const published = yield* publishedOnce(3);
+        const published = yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
         const response = yield* getTranscriptController({ dojoId });
@@ -582,6 +587,8 @@ function fakes() {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -597,6 +604,8 @@ function fsFakes(folder: string) {
         InMemoryProviderRepository.layer,
         InMemoryConnectionRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -618,16 +627,6 @@ const script = Effect.fn(function* (events: ReadonlyArray<ProviderEvent>) {
 const createDojo = Effect.fn(function* (topic: string) {
   const response = yield* createDojoController({ topic });
   return DojoId.make((response.body as DojoDto).id);
-});
-
-// The supervisor consumes the session on a fiber of its own, so the test lets it run.
-const publishedOnce = Effect.fn(function* (count: number) {
-  const store = yield* InMemoryClientEventRepository.InMemoryClientEventStore;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((yield* Ref.get(store.published)).length >= count) break;
-    yield* Effect.yieldNow;
-  }
-  return yield* Ref.get(store.published);
 });
 
 function liveSessionId(liveSession: Option.Option<LiveSession> | undefined) {

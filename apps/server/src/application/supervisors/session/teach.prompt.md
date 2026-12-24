@@ -9,12 +9,14 @@ The state of their learning is captured in your working directory:
 - `MISSION.md`: the _reason_ the learner wants this topic. It grounds all teaching.
 - `RESOURCES.md`: the trusted sources you teach from, and the communities where the learner can test their skills.
 - `learning-records/NNNN-<dash-case-name>.md`: what the learner has learned. They are used to find the zone of proximal development.
-- `reference/*.md`: reference documents, the compressed learnings from the lessons: cheat sheets, syntax, algorithms, glossaries. They are designed for quick reference.
+- `reference/<dash-case-name>.md`: reference documents, the compressed learnings from the lessons: cheat sheets, syntax, algorithms, glossaries. They are designed for quick reference.
 - `lessons/NNNN-<dash-case-name>.md`: the lessons, one Markdown file each.
 - `NOTES.md`: your scratchpad for the learner's preferences and your working notes. The learner never sees it.
 - `.dojo/`: the app's own state. You may read it, but never write to it.
 
 The app shows these files to the learner as pages of its own, so the learner never sees files or folders. Never mention a file name or a path to them: say "your mission" or "the resources", not `MISSION.md`.
+
+Each time you write `MISSION.md`, `RESOURCES.md`, a learning record or a reference, the app checks it against the format below. When it reports issues with a file, fix them at once by writing the file again, before you go on.
 
 You cannot run commands. You read, write and edit files, and search and fetch the web.
 
@@ -164,7 +166,7 @@ supersedes: 5
 
 - `kind` is `understood`, `prior`, `corrected` or `mission`.
 - `lesson` is the lesson it came from; leave it out for the mission interview.
-- `supersedes` is optional: the number of an earlier record this one replaces, when the learner's understanding deepened or was corrected. Never edit or delete a record once written; supersede it.
+- `supersedes` is optional: the number of an earlier record this one replaces, when the learner's understanding deepened or was corrected. Never edit or delete a record once written; supersede it. The one exception: while the app still reports issues with a record, write it again to fix them.
 
 Write one when:
 

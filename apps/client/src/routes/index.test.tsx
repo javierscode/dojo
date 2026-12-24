@@ -14,6 +14,8 @@ import { Dojo } from "../domain/entities/dojo.entity";
 import { Model } from "../domain/entities/model.entity";
 import * as InMemoryConnectionRepository from "../infrastructure/repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryExternalLinkRepository from "../infrastructure/repositories/external-link/in-memory-external-link.repository";
+import * as InMemoryFilesRepository from "../infrastructure/repositories/files/in-memory-files.repository";
 import * as InMemorySessionRepository from "../infrastructure/repositories/session/in-memory-session.repository";
 import * as InMemoryServerEventRepository from "../infrastructure/repositories/server-event/in-memory-server-event.repository";
 import { routeTree } from "../routeTree.gen";
@@ -905,6 +907,8 @@ function mount(path: string, options: RenderOptions = {}) {
       InMemoryDojoRepository.layer,
       InMemorySessionRepository.layer,
       InMemoryServerEventRepository.layer,
+      InMemoryFilesRepository.layer,
+      InMemoryExternalLinkRepository.layer,
       // Provided last, so it replaces the working repository while the store stays seedable.
       options.connectionUnreadable === true
         ? InMemoryConnectionRepository.layerFailing

@@ -5,9 +5,12 @@ import { TestClock } from "effect/testing";
 import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
 import { Connection } from "../../../domain/entities/connection.entity";
 import * as DojoMother from "../../../domain/entities/dojo.mother";
+import { Mission } from "../../../domain/entities/mission.entity";
 import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
 import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
 import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { createDojoController } from "./create-dojo.controller";
@@ -38,6 +41,7 @@ describe("listDojosController", () => {
               turn: "tutor",
               model: "sonnet",
               effort: "high",
+              missionSaved: false,
             },
             {
               id: (a.body as DojoDto).id,
@@ -46,6 +50,7 @@ describe("listDojosController", () => {
               turn: "tutor",
               model: null,
               effort: null,
+              missionSaved: false,
             },
           ],
         });
@@ -81,10 +86,142 @@ describe("listDojosController", () => {
               turn: "learner",
               model: null,
               effort: null,
+              missionSaved: false,
             },
           ],
         });
       }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo whose mission meets its contract", () => {
+    it.effect("should name it after the mission's heading", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedRust(MISSION);
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: RUST,
+              name: "Rust para firmware en ESP32",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: true,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo whose mission breaks its contract", () => {
+    it.effect("should name it after its topic", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedRust("# Rust para firmware en ESP32\nSome text");
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: RUST,
+              name: "Rust para firmware",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: false,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo whose mission was saved, then broken", () => {
+    it.effect("should name it after its topic, and keep it saved", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* seedRust("# Rust para firmware en ESP32\nSome text", true);
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: RUST,
+              name: "Rust para firmware",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: true,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo whose mission cannot be read", () => {
+    it.effect("should still list it, named after its topic", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+        yield* Ref.set(dojos.dojos, [
+          DojoMother.create({ id: RUST, topic: DojoTopic.make("Rust para firmware") }),
+        ]);
+
+        // When
+        const response = yield* listDojosController({});
+
+        // Then
+        expect(response).toEqual({
+          status: 200,
+          body: [
+            {
+              id: RUST,
+              name: "Rust para firmware",
+              phase: "planning",
+              turn: "learner",
+              model: null,
+              effort: null,
+              missionSaved: false,
+            },
+          ],
+        });
+      }).pipe(
+        Effect.provide(
+          SessionSupervisor.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                InMemoryDojoRepository.layer,
+                InMemoryProviderRepository.layer,
+                InMemoryConnectionRepository.layer,
+                InMemoryTranscriptRepository.layer,
+                InMemoryClientEventRepository.layer,
+                InMemoryLearningRecordRepository.layer,
+                InMemoryMissionRepository.layerFailing,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   });
 
@@ -109,6 +246,8 @@ describe("listDojosController", () => {
                 InMemoryConnectionRepository.layer,
                 InMemoryTranscriptRepository.layer,
                 InMemoryClientEventRepository.layer,
+                InMemoryLearningRecordRepository.layer,
+                InMemoryMissionRepository.layer,
               ),
             ),
           ),
@@ -127,6 +266,8 @@ function fakes() {
         InMemoryConnectionRepository.layer,
         InMemoryTranscriptRepository.layer,
         InMemoryClientEventRepository.layer,
+        InMemoryLearningRecordRepository.layer,
+        InMemoryMissionRepository.layer,
       ),
     ),
   );
@@ -138,4 +279,27 @@ const connect = Effect.fn(function* () {
     connections.connection,
     new Connection({ inUse: Option.some("claude-code"), apiKey: Option.none() }),
   );
+});
+
+const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
+
+const MISSION = [
+  "# Rust para firmware en ESP32",
+  "Quiero llevar mi firmware de C a Rust.",
+  "## Success looks like",
+  "- Un blinky.",
+  "## Constraints",
+  "- 5 horas por semana.",
+  "## Out of scope",
+  "- Bluetooth.",
+  "",
+].join("\n");
+
+const seedRust = Effect.fn(function* (mission: string, missionSaved = false) {
+  const dojos = yield* InMemoryDojoRepository.InMemoryDojoStore;
+  yield* Ref.set(dojos.dojos, [
+    DojoMother.create({ id: RUST, topic: DojoTopic.make("Rust para firmware"), missionSaved }),
+  ]);
+  const missions = yield* InMemoryMissionRepository.InMemoryMissionStore;
+  yield* Ref.set(missions.missions, new Map([[RUST, new Mission({ text: mission })]]));
 });

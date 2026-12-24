@@ -1,3 +1,17 @@
 @import "@dojo/ui/globals.css";
 
 @source "../../../packages/ui/src";
+
+/* The Mission tile rings once in --primary as the interview moves aside, done within the move's second. */
+@keyframes mission-flash {
+  from {
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  to {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+[data-flash] {
+  animation: mission-flash 400ms ease-out 250ms;
+}

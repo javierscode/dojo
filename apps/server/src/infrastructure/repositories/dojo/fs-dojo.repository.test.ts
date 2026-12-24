@@ -41,7 +41,34 @@ describe("FsDojoRepository", () => {
           model: null,
           effort: null,
           archived: false,
+          missionSaved: false,
         });
+      }),
+    );
+  });
+
+  describe("given a dojo.json written before the mission was tracked", () => {
+    it.effect("should read the Dojo as having no mission saved", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        yield* writeDojoFile(folder, RUST, {
+          version: 1,
+          topic: "Rust para firmware",
+          createdAt: "2026-12-20T12:00:00.000Z",
+          liveSession: null,
+          proposal: null,
+          model: null,
+          effort: null,
+          archived: false,
+        });
+        const dojos = yield* DojoRepository.pipe(Effect.provide(layerIn(folder)));
+
+        // When
+        const found = yield* dojos.get(RUST);
+
+        // Then
+        expect(found).toEqual(Option.some(DojoMother.create({ id: RUST, missionSaved: false })));
       }),
     );
   });
