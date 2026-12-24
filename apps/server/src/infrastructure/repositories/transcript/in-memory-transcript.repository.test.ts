@@ -1,4 +1,4 @@
-import { layer } from "./in-memory-transcript.repository";
-import { transcriptRepositoryConformance } from "./transcript.repository.conformance";
+import { layer } from './in-memory-transcript.repository'
+import { transcriptRepositoryConformance } from './transcript.repository.conformance'
 
-transcriptRepositoryConformance(layer);
+transcriptRepositoryConformance(layer)

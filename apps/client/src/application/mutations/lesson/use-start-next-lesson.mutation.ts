@@ -1,17 +1,18 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+
+import { useRuntime } from '@/application/contexts/app/runtime.context'
 import {
   LessonRepository,
   type StartNextLessonInput,
-} from "@/domain/repositories/lesson.repository";
-import { useRuntime } from "@/application/contexts/app/runtime.context";
+} from '@/domain/repositories/lesson.repository'
 
 /**
  * Starts the lesson after the reviewed one: main opens a new session for it. It resolves once the
  * lesson list holds the new lesson, so its page opens on it.
  */
 export function useStartNextLesson() {
-  const runtime = useRuntime();
-  const queryClient = useQueryClient();
+  const runtime = useRuntime()
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: StartNextLessonInput) =>
       runtime.runPromise(LessonRepository.use((lessons) => lessons.startNext(input))),
@@ -20,10 +21,10 @@ export function useStartNextLesson() {
     // could lose to that copy by seq, so it starts empty: events pushed meanwhile wait for it.
     onSuccess: (_number, { dojoId }) =>
       Promise.all([
-        queryClient.resetQueries({ queryKey: ["transcript", dojoId, "live"] }),
-        queryClient.invalidateQueries({ queryKey: ["lessons", dojoId] }),
-        queryClient.invalidateQueries({ queryKey: ["dojos"] }),
-        queryClient.invalidateQueries({ queryKey: ["lesson", dojoId] }),
+        queryClient.resetQueries({ queryKey: ['transcript', dojoId, 'live'] }),
+        queryClient.invalidateQueries({ queryKey: ['lessons', dojoId] }),
+        queryClient.invalidateQueries({ queryKey: ['dojos'] }),
+        queryClient.invalidateQueries({ queryKey: ['lesson', dojoId] }),
       ]),
-  });
+  })
 }

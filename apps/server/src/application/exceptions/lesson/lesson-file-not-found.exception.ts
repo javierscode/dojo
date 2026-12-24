@@ -1,6 +1,6 @@
-import { Schema } from "effect";
+import { Schema } from 'effect'
 
 export class LessonFileNotFoundException extends Schema.TaggedError<
   LessonFileNotFoundException,
   { readonly brand: unique symbol }
->()("LessonFileNotFoundException", { path: Schema.String }) {}
+>()('LessonFileNotFoundException', { path: Schema.String }) {}

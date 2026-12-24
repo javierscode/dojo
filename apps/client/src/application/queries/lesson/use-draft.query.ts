@@ -1,6 +1,7 @@
-import type { DojoId, LessonNumber } from "@dojo/api-schema";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import type { LessonDraft } from "@/domain/entities/lesson-draft.entity";
+import type { DojoId, LessonNumber } from '@dojo/api-schema'
+import { skipToken, useQuery } from '@tanstack/react-query'
+
+import type { LessonDraft } from '@/domain/entities/lesson-draft.entity'
 
 /**
  * The lesson the tutor is writing, null once dropped. Nothing fetches it: `useDojoEvents` writes it
@@ -8,7 +9,7 @@ import type { LessonDraft } from "@/domain/entities/lesson-draft.entity";
  */
 export function useDraft(dojoId: DojoId | null, number: LessonNumber | null) {
   return useQuery<LessonDraft | null>({
-    queryKey: ["draft", dojoId, number],
+    queryKey: ['draft', dojoId, number],
     queryFn: skipToken,
-  });
+  })
 }

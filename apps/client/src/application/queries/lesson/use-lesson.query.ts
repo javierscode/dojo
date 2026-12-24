@@ -1,13 +1,14 @@
-import type { DojoId, LessonNumber } from "@dojo/api-schema";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { LessonRepository } from "@/domain/repositories/lesson.repository";
-import { useRuntime } from "@/application/contexts/app/runtime.context";
+import type { DojoId, LessonNumber } from '@dojo/api-schema'
+import { skipToken, useQuery } from '@tanstack/react-query'
+
+import { useRuntime } from '@/application/contexts/app/runtime.context'
+import { LessonRepository } from '@/domain/repositories/lesson.repository'
 
 /** A published lesson in full, which `useDojoEvents` reloads when the tutor publishes it again. */
 export function useLesson(dojoId: DojoId | null, number: LessonNumber | null) {
-  const runtime = useRuntime();
+  const runtime = useRuntime()
   return useQuery({
-    queryKey: ["lesson", dojoId, number],
+    queryKey: ['lesson', dojoId, number],
     queryFn:
       dojoId === null || number === null
         ? skipToken
@@ -17,5 +18,5 @@ export function useLesson(dojoId: DojoId | null, number: LessonNumber | null) {
               { signal },
             ),
     retry: false,
-  });
+  })
 }

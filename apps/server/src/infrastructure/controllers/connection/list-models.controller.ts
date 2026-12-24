@@ -1,8 +1,9 @@
-import type * as Api from "@dojo/api-schema";
-import { Effect } from "effect";
-import { listModels } from "@/application/use-cases/connection/list-models.use-case";
-import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
-import type { ProviderRepository } from "@/domain/repositories/provider.repository";
+import type * as Api from '@dojo/api-schema'
+import { Effect } from 'effect'
+
+import { listModels } from '@/application/use-cases/connection/list-models.use-case'
+import type { ConnectionRepository } from '@/domain/repositories/connection.repository'
+import type { ProviderRepository } from '@/domain/repositories/provider.repository'
 
 export const listModelsController = (
   _input: unknown,
@@ -25,14 +26,14 @@ export const listModelsController = (
       NoConnectionException: () =>
         Effect.succeed({
           status: 409,
-          body: { _tag: "NoConnection" } satisfies Api.NoConnectionErrorDto,
+          body: { _tag: 'NoConnection' } satisfies Api.NoConnectionErrorDto,
         }),
       InfrastructureException: (error) =>
-        Effect.logError("connection.listModels failed", error.cause).pipe(
+        Effect.logError('connection.listModels failed', error.cause).pipe(
           Effect.as({
             status: 500,
-            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+            body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
     }),
-  );
+  )

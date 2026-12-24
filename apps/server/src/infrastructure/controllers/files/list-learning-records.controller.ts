@@ -1,11 +1,12 @@
-import * as Api from "@dojo/api-schema";
-import { Effect, Option, Schema } from "effect";
+import * as Api from '@dojo/api-schema'
+import { Effect, Option, Schema } from 'effect'
+
 import {
   type LearningRecordReading,
   listLearningRecords,
-} from "@/application/use-cases/files/list-learning-records.use-case";
-import type { DojoRepository } from "@/domain/repositories/dojo.repository";
-import type { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
+} from '@/application/use-cases/files/list-learning-records.use-case'
+import type { DojoRepository } from '@/domain/repositories/dojo.repository'
+import type { LearningRecordRepository } from '@/domain/repositories/learning-record.repository'
 
 export const listLearningRecordsController = (
   input: unknown,
@@ -21,28 +22,28 @@ export const listLearningRecordsController = (
       SchemaError: () =>
         Effect.succeed({
           status: 400,
-          body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          body: { _tag: 'InvalidRequest' } satisfies Api.InvalidRequestErrorDto,
         }),
       DojoNotFoundException: () =>
         Effect.succeed({
           status: 404,
-          body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto,
+          body: { _tag: 'DojoNotFound' } satisfies Api.DojoNotFoundErrorDto,
         }),
       InfrastructureException: (error) =>
-        Effect.logError("files.listLearningRecords failed", error.cause).pipe(
+        Effect.logError('files.listLearningRecords failed', error.cause).pipe(
           Effect.as({
             status: 500,
-            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+            body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
     }),
-  );
+  )
 
-const decodeRequest = Schema.decodeUnknownEffect(Api.ListLearningRecordsRequestDto);
+const decodeRequest = Schema.decodeUnknownEffect(Api.ListLearningRecordsRequestDto)
 
 function toLearningRecordDto(reading: LearningRecordReading): Api.LearningRecordDto {
   switch (reading._tag) {
-    case "Valid":
+    case 'Valid':
       return {
         number: reading.content.number,
         kind: reading.content.kind,
@@ -50,8 +51,8 @@ function toLearningRecordDto(reading: LearningRecordReading): Api.LearningRecord
         title: reading.content.title,
         body: reading.content.body,
         supersededBy: Option.getOrNull(reading.supersededBy),
-      };
-    case "Raw":
-      return { number: reading.number, kind: null, raw: reading.text };
+      }
+    case 'Raw':
+      return { number: reading.number, kind: null, raw: reading.text }
   }
 }

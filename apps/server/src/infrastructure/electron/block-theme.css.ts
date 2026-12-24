@@ -47,4 +47,4 @@ code, kbd, pre, samp { font-family: var(--font-mono); font-size: 0.9em; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--primary); }
 ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
-`;
+`

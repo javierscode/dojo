@@ -1,7 +1,8 @@
-import * as Api from "@dojo/api-schema";
-import { Effect, Schema } from "effect";
-import { openExternal } from "@/application/use-cases/app/open-external.use-case";
-import type { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
+import * as Api from '@dojo/api-schema'
+import { Effect, Schema } from 'effect'
+
+import { openExternal } from '@/application/use-cases/app/open-external.use-case'
+import type { ExternalLinkRepository } from '@/domain/repositories/external-link.repository'
 
 export const openExternalController = (
   input: unknown,
@@ -13,16 +14,16 @@ export const openExternalController = (
       SchemaError: () =>
         Effect.succeed({
           status: 400,
-          body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          body: { _tag: 'InvalidRequest' } satisfies Api.InvalidRequestErrorDto,
         }),
       InfrastructureException: (error) =>
-        Effect.logError("app.openExternal failed", error.cause).pipe(
+        Effect.logError('app.openExternal failed', error.cause).pipe(
           Effect.as({
             status: 500,
-            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+            body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
     }),
-  );
+  )
 
-const decodeRequest = Schema.decodeUnknownEffect(Api.OpenExternalRequestDto);
+const decodeRequest = Schema.decodeUnknownEffect(Api.OpenExternalRequestDto)

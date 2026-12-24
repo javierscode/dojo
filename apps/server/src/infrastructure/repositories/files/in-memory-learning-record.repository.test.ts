@@ -1,6 +1,7 @@
-import { Ref } from "effect";
-import { InMemoryLearningRecordStore, layer } from "./in-memory-learning-record.repository";
-import { learningRecordRepositoryConformance } from "./learning-record.repository.conformance";
+import { Ref } from 'effect'
+
+import { InMemoryLearningRecordStore, layer } from './in-memory-learning-record.repository'
+import { learningRecordRepositoryConformance } from './learning-record.repository.conformance'
 
 learningRecordRepositoryConformance(layer, (dojoId, record) =>
   InMemoryLearningRecordStore.use((store) =>
@@ -8,4 +9,4 @@ learningRecordRepositoryConformance(layer, (dojoId, record) =>
       new Map(all).set(dojoId, [...(all.get(dojoId) ?? []), record]),
     ),
   ),
-);
+)

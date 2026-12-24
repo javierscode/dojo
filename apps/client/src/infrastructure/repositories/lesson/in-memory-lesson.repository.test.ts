@@ -1,8 +1,9 @@
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
-import { InMemoryLessonStore, layer } from "./in-memory-lesson.repository";
-import { lessonRepositoryConformance, type MainState } from "./lesson.repository.conformance";
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Ref from 'effect/Ref'
+
+import { InMemoryLessonStore, layer } from './in-memory-lesson.repository'
+import { lessonRepositoryConformance, type MainState } from './lesson.repository.conformance'
 
 lessonRepositoryConformance((main: MainState) =>
   Layer.effectDiscard(
@@ -15,4 +16,4 @@ lessonRepositoryConformance((main: MainState) =>
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),
-);
+)

@@ -1,7 +1,8 @@
-import type * as Api from "@dojo/api-schema";
-import { Effect } from "effect";
-import { checkClaudeCodeLogin } from "@/application/use-cases/connection/check-claude-code-login.use-case";
-import type { ProviderRepository } from "@/domain/repositories/provider.repository";
+import type * as Api from '@dojo/api-schema'
+import { Effect } from 'effect'
+
+import { checkClaudeCodeLogin } from '@/application/use-cases/connection/check-claude-code-login.use-case'
+import type { ProviderRepository } from '@/domain/repositories/provider.repository'
 
 export const checkClaudeCodeLoginController = (
   _input: unknown,
@@ -13,11 +14,11 @@ export const checkClaudeCodeLoginController = (
     })),
     Effect.catchTags({
       InfrastructureException: (error) =>
-        Effect.logError("connection.checkClaudeCodeLogin failed", error.cause).pipe(
+        Effect.logError('connection.checkClaudeCodeLogin failed', error.cause).pipe(
           Effect.as({
             status: 500,
-            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+            body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
     }),
-  );
+  )

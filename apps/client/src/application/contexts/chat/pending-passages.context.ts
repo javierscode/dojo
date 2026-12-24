@@ -2,11 +2,12 @@ import {
   createContextSelector,
   createContextSetter,
   createSelectiveContext,
-} from "react-selective-context";
-import type { PendingPassages } from "@/domain/states/pending-passages.state";
+} from 'react-selective-context'
 
-export const PendingPassagesContext = createSelectiveContext<PendingPassages>();
+import type { PendingPassages } from '@/domain/states/pending-passages.state'
 
-export const usePendingPassages = createContextSelector(PendingPassagesContext);
+export const PendingPassagesContext = createSelectiveContext<PendingPassages>()
 
-export const useSetPendingPassages = createContextSetter(PendingPassagesContext);
+export const usePendingPassages = createContextSelector(PendingPassagesContext)
+
+export const useSetPendingPassages = createContextSetter(PendingPassagesContext)

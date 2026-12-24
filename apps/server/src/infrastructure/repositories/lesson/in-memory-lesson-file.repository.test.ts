@@ -1,6 +1,7 @@
-import { Ref } from "effect";
-import { InMemoryLessonFileStore, layer } from "./in-memory-lesson-file.repository";
-import { lessonFileRepositoryConformance } from "./lesson-file.repository.conformance";
+import { Ref } from 'effect'
+
+import { InMemoryLessonFileStore, layer } from './in-memory-lesson-file.repository'
+import { lessonFileRepositoryConformance } from './lesson-file.repository.conformance'
 
 lessonFileRepositoryConformance(layer, (dojoId, lesson) =>
   InMemoryLessonFileStore.use((store) =>
@@ -8,4 +9,4 @@ lessonFileRepositoryConformance(layer, (dojoId, lesson) =>
       new Map(all).set(dojoId, [...(all.get(dojoId) ?? []), lesson]),
     ),
   ),
-);
+)

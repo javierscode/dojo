@@ -1,16 +1,17 @@
-import * as Api from "@dojo/api-schema";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { FilesRepository } from "@/domain/repositories/files.repository";
-import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
+import * as Api from '@dojo/api-schema'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Schema from 'effect/Schema'
+
+import { FilesRepository } from '@/domain/repositories/files.repository'
+import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
     FilesRepository,
     FilesRepository.of({
       mission: (dojoId) =>
-        send(invoke, "files.getMission", { dojoId } satisfies Api.GetMissionRequestDto).pipe(
+        send(invoke, 'files.getMission', { dojoId } satisfies Api.GetMissionRequestDto).pipe(
           Effect.flatMap((response) =>
             response.status === 200
               ? decode(Api.MissionDto, response.body)
@@ -18,7 +19,7 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
       resources: (dojoId) =>
-        send(invoke, "files.getResources", {
+        send(invoke, 'files.getResources', {
           dojoId,
         } satisfies Api.GetResourcesRequestDto).pipe(
           Effect.flatMap((response) =>
@@ -28,7 +29,7 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
       learningRecords: (dojoId) =>
-        send(invoke, "files.listLearningRecords", {
+        send(invoke, 'files.listLearningRecords', {
           dojoId,
         } satisfies Api.ListLearningRecordsRequestDto).pipe(
           Effect.flatMap((response) =>
@@ -38,7 +39,7 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
       references: (dojoId) =>
-        send(invoke, "files.listReferences", {
+        send(invoke, 'files.listReferences', {
           dojoId,
         } satisfies Api.ListReferencesRequestDto).pipe(
           Effect.flatMap((response) =>
@@ -48,7 +49,7 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
       reference: (dojoId, slug) =>
-        send(invoke, "files.getReference", {
+        send(invoke, 'files.getReference', {
           dojoId,
           slug,
         } satisfies Api.GetReferenceRequestDto).pipe(
@@ -59,4 +60,4 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
     }),
-  );
+  )

@@ -1,10 +1,11 @@
-import type { WebUrl } from "@dojo/api-schema";
-import { Effect } from "effect";
-import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
+import type { WebUrl } from '@dojo/api-schema'
+import { Effect } from 'effect'
 
-export type OpenExternalRequest = { readonly url: WebUrl };
+import { ExternalLinkRepository } from '@/domain/repositories/external-link.repository'
 
-export const openExternal = Effect.fn("openExternal")(function* (request: OpenExternalRequest) {
-  const links = yield* ExternalLinkRepository;
-  yield* links.open(request.url);
-});
+export type OpenExternalRequest = { readonly url: WebUrl }
+
+export const openExternal = Effect.fn('openExternal')(function* (request: OpenExternalRequest) {
+  const links = yield* ExternalLinkRepository
+  yield* links.open(request.url)
+})

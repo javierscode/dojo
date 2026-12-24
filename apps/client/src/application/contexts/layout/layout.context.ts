@@ -2,11 +2,12 @@ import {
   createContextSelector,
   createContextSetter,
   createSelectiveContext,
-} from "react-selective-context";
-import type { LayoutState } from "@/domain/states/layout.state";
+} from 'react-selective-context'
 
-export const LayoutContext = createSelectiveContext<LayoutState>();
+import type { LayoutState } from '@/domain/states/layout.state'
 
-export const useLayout = createContextSelector(LayoutContext);
+export const LayoutContext = createSelectiveContext<LayoutState>()
 
-export const useSetLayout = createContextSetter(LayoutContext);
+export const useLayout = createContextSelector(LayoutContext)
+
+export const useSetLayout = createContextSetter(LayoutContext)

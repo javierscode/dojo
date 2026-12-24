@@ -1,11 +1,12 @@
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Ref from 'effect/Ref'
+
 import {
   type MainState,
   connectionRepositoryConformance,
-} from "./connection.repository.conformance";
-import { InMemoryConnectionStore, layer } from "./in-memory-connection.repository";
+} from './connection.repository.conformance'
+import { InMemoryConnectionStore, layer } from './in-memory-connection.repository'
 
 connectionRepositoryConformance((main: MainState) =>
   Layer.effectDiscard(
@@ -18,4 +19,4 @@ connectionRepositoryConformance((main: MainState) =>
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),
-);
+)

@@ -1,4 +1,4 @@
-import * as Schema from "effect/Schema";
+import * as Schema from 'effect/Schema'
 
 /** One source the tutor vetted; `note` is Markdown. */
 export const ResourceDto = Schema.Struct({
@@ -6,5 +6,5 @@ export const ResourceDto = Schema.Struct({
   url: Schema.String,
   primary: Schema.Boolean,
   note: Schema.String,
-});
-export type ResourceDto = typeof ResourceDto.Type;
+})
+export type ResourceDto = typeof ResourceDto.Type

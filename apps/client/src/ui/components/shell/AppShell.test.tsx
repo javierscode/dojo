@@ -1,100 +1,102 @@
-import { cleanup, isInaccessible, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
-import { SelectiveProvider } from "react-selective-context";
-import { afterEach, describe, expect, it } from "vitest";
-import { LayoutContext } from "@/application/contexts/layout/layout.context";
-import { SettingsPanelContext } from "@/application/contexts/settings/settings-panel.context";
-import { initialLayout } from "@/domain/states/layout.state";
-import { initialSettingsPanel } from "@/domain/states/settings-panel.state";
-import { AppShell } from "./AppShell";
+import { cleanup, isInaccessible, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
+import { SelectiveProvider } from 'react-selective-context'
+import { afterEach, describe, expect, it } from 'vitest'
 
-afterEach(cleanup);
+import { LayoutContext } from '@/application/contexts/layout/layout.context'
+import { SettingsPanelContext } from '@/application/contexts/settings/settings-panel.context'
+import { initialLayout } from '@/domain/states/layout.state'
+import { initialSettingsPanel } from '@/domain/states/settings-panel.state'
 
-describe("AppShell", () => {
-  describe("given a chat slot", () => {
-    it("should hide the chat on ⌥⌘B", async () => {
+import { AppShell } from './AppShell'
+
+afterEach(cleanup)
+
+describe('AppShell', () => {
+  describe('given a chat slot', () => {
+    it('should hide the chat on ⌥⌘B', async () => {
       // Given
-      const user = renderShell();
+      const user = renderShell()
 
       // When
-      await user.keyboard("{Meta>}{Alt>}b{/Alt}{/Meta}");
+      await user.keyboard('{Meta>}{Alt>}b{/Alt}{/Meta}')
 
       // Then
-      expect(screenState()).toEqual({ chat: false, showChat: true });
-    });
+      expect(screenState()).toEqual({ chat: false, showChat: true })
+    })
 
-    it("should show the chat again from the title bar", async () => {
+    it('should show the chat again from the title bar', async () => {
       // Given
-      const user = renderShell();
-      await user.keyboard("{Meta>}{Alt>}b{/Alt}{/Meta}");
+      const user = renderShell()
+      await user.keyboard('{Meta>}{Alt>}b{/Alt}{/Meta}')
 
       // When
-      await user.click(screen.getByRole("button", { name: "Show chat" }));
+      await user.click(screen.getByRole('button', { name: 'Show chat' }))
 
       // Then
-      expect(screenState()).toEqual({ chat: true, showChat: false });
-    });
+      expect(screenState()).toEqual({ chat: true, showChat: false })
+    })
 
-    it("should ignore ⇧⌥⌘B", async () => {
+    it('should ignore ⇧⌥⌘B', async () => {
       // Given
-      const user = renderShell();
+      const user = renderShell()
 
       // When
-      await user.keyboard("{Meta>}{Alt>}{Shift>}b{/Shift}{/Alt}{/Meta}");
+      await user.keyboard('{Meta>}{Alt>}{Shift>}b{/Shift}{/Alt}{/Meta}')
 
       // Then
-      expect(screenState()).toEqual({ chat: true, showChat: false });
-    });
+      expect(screenState()).toEqual({ chat: true, showChat: false })
+    })
 
-    it("should name ⌥⌘B in the show chat tooltip", async () => {
+    it('should name ⌥⌘B in the show chat tooltip', async () => {
       // Given
-      const user = renderShell();
-      await user.keyboard("{Meta>}{Alt>}b{/Alt}{/Meta}");
+      const user = renderShell()
+      await user.keyboard('{Meta>}{Alt>}b{/Alt}{/Meta}')
 
       // When
-      await user.hover(screen.getByRole("button", { name: "Show chat" }));
+      await user.hover(screen.getByRole('button', { name: 'Show chat' }))
 
       // Then
-      const kbd = await screen.findByText("⌥⌘B", { selector: "kbd" });
-      expect(kbd.parentElement?.textContent).toEqual("Show chat⌥⌘B");
-    });
-  });
+      const kbd = await screen.findByText('⌥⌘B', { selector: 'kbd' })
+      expect(kbd.parentElement?.textContent).toEqual('Show chat⌥⌘B')
+    })
+  })
 
-  describe("given a chat header", () => {
+  describe('given a chat header', () => {
     it("should show it in the chat's bar, before the toggle", () => {
       // Given
-      renderShell(<span>Tutor</span>);
+      renderShell(<span>Tutor</span>)
 
       // When
-      const bar = screen.getByRole("button", { name: "Hide chat" }).parentElement;
+      const bar = screen.getByRole('button', { name: 'Hide chat' }).parentElement
 
       // Then
       expect(
-        [...(bar?.querySelectorAll("span, button") ?? [])].map(
-          (node) => node.textContent || node.getAttribute("aria-label"),
+        [...(bar?.querySelectorAll('span, button') ?? [])].map(
+          (node) => node.textContent || node.getAttribute('aria-label'),
         ),
-      ).toEqual(["Tutor", "Hide chat"]);
-    });
-  });
+      ).toEqual(['Tutor', 'Hide chat'])
+    })
+  })
 
-  describe("given the sidebar shown", () => {
-    it("should name ⌘B in the hide sidebar tooltip", async () => {
+  describe('given the sidebar shown', () => {
+    it('should name ⌘B in the hide sidebar tooltip', async () => {
       // Given
-      const user = renderShell();
+      const user = renderShell()
 
       // When
-      await user.hover(screen.getByRole("button", { name: "Hide sidebar" }));
+      await user.hover(screen.getByRole('button', { name: 'Hide sidebar' }))
 
       // Then
-      const kbd = await screen.findByText("⌘B", { selector: "kbd" });
-      expect(kbd.parentElement?.textContent).toEqual("Hide sidebar⌘B");
-    });
-  });
-});
+      const kbd = await screen.findByText('⌘B', { selector: 'kbd' })
+      expect(kbd.parentElement?.textContent).toEqual('Hide sidebar⌘B')
+    })
+  })
+})
 
 function renderShell(chatHeader?: ReactNode) {
-  const user = userEvent.setup();
+  const user = userEvent.setup()
   render(
     <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
       <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
@@ -103,13 +105,13 @@ function renderShell(chatHeader?: ReactNode) {
         </AppShell>
       </SelectiveProvider>
     </SelectiveProvider>,
-  );
-  return user;
+  )
+  return user
 }
 
 function screenState() {
   return {
-    chat: !isInaccessible(screen.getByText("Chat")),
-    showChat: screen.queryByRole("button", { name: "Show chat" }) !== null,
-  };
+    chat: !isInaccessible(screen.getByText('Chat')),
+    showChat: screen.queryByRole('button', { name: 'Show chat' }) !== null,
+  }
 }

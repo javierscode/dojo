@@ -1,8 +1,8 @@
-import { DojoId, Effort, ModelId, Phase, Turn } from "@dojo/api-schema";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
+import { DojoId, Effort, ModelId, Phase, Turn } from '@dojo/api-schema'
+import * as Effect from 'effect/Effect'
+import * as Schema from 'effect/Schema'
 
-export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>("Dojo")({
+export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>('Dojo')({
   id: DojoId,
   name: Schema.String,
   phase: Phase,

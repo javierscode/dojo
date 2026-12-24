@@ -1,6 +1,6 @@
-import { Schema } from "effect";
+import { Schema } from 'effect'
 
 export class NoApiKeyException extends Schema.TaggedError<
   NoApiKeyException,
   { readonly brand: unique symbol }
->()("NoApiKeyException", {}) {}
+>()('NoApiKeyException', {}) {}

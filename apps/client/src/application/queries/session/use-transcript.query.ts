@@ -1,17 +1,18 @@
-import type { DojoId, SessionId } from "@dojo/api-schema";
-import { useQuery } from "@tanstack/react-query";
-import type { Transcript } from "@/domain/entities/transcript.entity";
-import { SessionRepository } from "@/domain/repositories/session.repository";
-import { useRuntime } from "@/application/contexts/app/runtime.context";
+import type { DojoId, SessionId } from '@dojo/api-schema'
+import { useQuery } from '@tanstack/react-query'
+
+import { useRuntime } from '@/application/contexts/app/runtime.context'
+import type { Transcript } from '@/domain/entities/transcript.entity'
+import { SessionRepository } from '@/domain/repositories/session.repository'
 
 /**
  * The Dojo's live conversation, which `useDojoEvents` keeps current between fetches, or with
  * `sessionId`, an earlier session's, which never changes once closed.
  */
 export function useTranscript(dojoId: DojoId, sessionId?: SessionId) {
-  const runtime = useRuntime();
+  const runtime = useRuntime()
   return useQuery({
-    queryKey: ["transcript", dojoId, sessionId ?? "live"],
+    queryKey: ['transcript', dojoId, sessionId ?? 'live'],
     queryFn: ({ signal }) =>
       runtime.runPromise(
         SessionRepository.use((sessions) => sessions.transcript(dojoId, sessionId)),
@@ -22,9 +23,9 @@ export function useTranscript(dojoId: DojoId, sessionId?: SessionId) {
       newest(current as Transcript | undefined, fetched as Transcript),
     staleTime: sessionId === undefined ? 0 : Infinity,
     retry: false,
-  });
+  })
 }
 
 function newest(current: Transcript | undefined, fetched: Transcript): Transcript {
-  return current !== undefined && current.seq > fetched.seq ? current : fetched;
+  return current !== undefined && current.seq > fetched.seq ? current : fetched
 }

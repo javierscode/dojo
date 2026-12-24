@@ -1,73 +1,74 @@
-import { onlineManager } from "@tanstack/react-query";
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Ref from "effect/Ref";
-import { afterEach, describe, expect, it } from "vitest";
-import type * as Api from "@dojo/api-schema";
-import { DojoId, LessonNumber, ModelId, Seq } from "@dojo/api-schema";
-import { createQueryClient } from "@/application/contexts/app/query-client.context";
-import { Connection } from "@/domain/entities/connection.entity";
-import { Dojo } from "@/domain/entities/dojo.entity";
-import { Model } from "@/domain/entities/model.entity";
-import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
-import * as InMemoryDojoRepository from "@/infrastructure/repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryExternalLinkRepository from "@/infrastructure/repositories/external-link/in-memory-external-link.repository";
-import * as InMemoryFilesRepository from "@/infrastructure/repositories/files/in-memory-files.repository";
-import * as InMemoryLessonRepository from "@/infrastructure/repositories/lesson/in-memory-lesson.repository";
-import * as InMemorySessionRepository from "@/infrastructure/repositories/session/in-memory-session.repository";
-import * as InMemoryServerEventRepository from "@/infrastructure/repositories/server-event/in-memory-server-event.repository";
-import { routeTree } from "@/routeTree.gen";
+import type * as Api from '@dojo/api-schema'
+import { DojoId, LessonNumber, ModelId, Seq } from '@dojo/api-schema'
+import { onlineManager } from '@tanstack/react-query'
+import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
+import * as Ref from 'effect/Ref'
+import { afterEach, describe, expect, it } from 'vitest'
 
-const systemMatchMedia = window.matchMedia;
+import { createQueryClient } from '@/application/contexts/app/query-client.context'
+import { Connection } from '@/domain/entities/connection.entity'
+import { Dojo } from '@/domain/entities/dojo.entity'
+import { Model } from '@/domain/entities/model.entity'
+import * as InMemoryConnectionRepository from '@/infrastructure/repositories/connection/in-memory-connection.repository'
+import * as InMemoryDojoRepository from '@/infrastructure/repositories/dojo/in-memory-dojo.repository'
+import * as InMemoryExternalLinkRepository from '@/infrastructure/repositories/external-link/in-memory-external-link.repository'
+import * as InMemoryFilesRepository from '@/infrastructure/repositories/files/in-memory-files.repository'
+import * as InMemoryLessonRepository from '@/infrastructure/repositories/lesson/in-memory-lesson.repository'
+import * as InMemoryServerEventRepository from '@/infrastructure/repositories/server-event/in-memory-server-event.repository'
+import * as InMemorySessionRepository from '@/infrastructure/repositories/session/in-memory-session.repository'
+import { routeTree } from '@/routeTree.gen'
+
+const systemMatchMedia = window.matchMedia
 
 const A = new Dojo({
-  id: DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f"),
-  name: "A",
-  phase: "planning",
-  turn: "learner",
-});
+  id: DojoId.make('0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f'),
+  name: 'A',
+  phase: 'planning',
+  turn: 'learner',
+})
 
 const B = new Dojo({
-  id: DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d"),
-  name: "B",
-  phase: "planning",
-  turn: "learner",
-});
+  id: DojoId.make('9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d'),
+  name: 'B',
+  phase: 'planning',
+  turn: 'learner',
+})
 
 const MODELS = [
   new Model({
-    id: ModelId.make("sonnet"),
-    name: "Sonnet 5.5",
-    description: "Balanced",
-    efforts: ["low", "medium", "high", "xhigh", "max"],
+    id: ModelId.make('sonnet'),
+    name: 'Sonnet 5.5',
+    description: 'Balanced',
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   }),
   new Model({
-    id: ModelId.make("haiku"),
-    name: "Haiku 5.5",
-    description: "Fastest",
+    id: ModelId.make('haiku'),
+    name: 'Haiku 5.5',
+    description: 'Fastest',
     efforts: [],
   }),
-];
+]
 
 afterEach(() => {
-  cleanup();
-  onlineManager.setOnline(true);
-  window.matchMedia = systemMatchMedia;
-  document.documentElement.className = "";
-});
+  cleanup()
+  onlineManager.setOnline(true)
+  window.matchMedia = systemMatchMedia
+  document.documentElement.className = ''
+})
 
-describe("LauncherPage", () => {
-  describe("given the app opens at /", () => {
-    it("should show the sidebar and the launcher, with no chat", async () => {
+describe('LauncherPage', () => {
+  describe('given the app opens at /', () => {
+    it('should show the sidebar and the launcher, with no chat', async () => {
       // Given
-      renderAt("/");
+      renderAt('/')
 
       // When
-      await screen.findByRole("heading", { name: "What do you want to learn?" });
+      await screen.findByRole('heading', { name: 'What do you want to learn?' })
 
       // Then
       expect(screenState()).toEqual({
@@ -75,15 +76,15 @@ describe("LauncherPage", () => {
         showSidebar: false,
         chat: false,
         showChat: false,
-      });
-    });
+      })
+    })
 
-    it("should hide the sidebar on ⌘B", async () => {
+    it('should hide the sidebar on ⌘B', async () => {
       // Given
-      const { user } = await renderAt("/");
+      const { user } = await renderAt('/')
 
       // When
-      await user.keyboard("{Meta>}b{/Meta}");
+      await user.keyboard('{Meta>}b{/Meta}')
 
       // Then
       expect(screenState()).toEqual({
@@ -91,16 +92,16 @@ describe("LauncherPage", () => {
         showSidebar: true,
         chat: false,
         showChat: false,
-      });
-    });
+      })
+    })
 
-    it("should show the sidebar again on a second ⌘B", async () => {
+    it('should show the sidebar again on a second ⌘B', async () => {
       // Given
-      const { user } = await renderAt("/");
-      await user.keyboard("{Meta>}b{/Meta}");
+      const { user } = await renderAt('/')
+      await user.keyboard('{Meta>}b{/Meta}')
 
       // When
-      await user.keyboard("{Meta>}b{/Meta}");
+      await user.keyboard('{Meta>}b{/Meta}')
 
       // Then
       expect(screenState()).toEqual({
@@ -108,15 +109,15 @@ describe("LauncherPage", () => {
         showSidebar: false,
         chat: false,
         showChat: false,
-      });
-    });
+      })
+    })
 
-    it("should hide the sidebar on ⌘ with the key that types b where the layout puts it", async () => {
+    it('should hide the sidebar on ⌘ with the key that types b where the layout puts it', async () => {
       // Given
-      await renderAt("/");
+      await renderAt('/')
 
       // When
-      fireEvent.keyDown(window, { key: "b", code: "KeyN", metaKey: true });
+      fireEvent.keyDown(window, { key: 'b', code: 'KeyN', metaKey: true })
 
       // Then
       await waitFor(() =>
@@ -126,29 +127,29 @@ describe("LauncherPage", () => {
           chat: false,
           showChat: false,
         }),
-      );
-    });
+      )
+    })
 
-    it("should ignore ⌘ with the key where B sits on QWERTY but that types another letter", async () => {
+    it('should ignore ⌘ with the key where B sits on QWERTY but that types another letter', async () => {
       // Given
-      await renderAt("/");
+      await renderAt('/')
 
       // When
-      const notPrevented = fireEvent.keyDown(window, { key: "x", code: "KeyB", metaKey: true });
+      const notPrevented = fireEvent.keyDown(window, { key: 'x', code: 'KeyB', metaKey: true })
 
       // Then
       expect({ notPrevented, screen: screenState() }).toEqual({
         notPrevented: true,
         screen: { navigation: true, showSidebar: false, chat: false, showChat: false },
-      });
-    });
+      })
+    })
 
-    it("should ignore ⌃⌘B", async () => {
+    it('should ignore ⌃⌘B', async () => {
       // Given
-      const { user } = await renderAt("/");
+      const { user } = await renderAt('/')
 
       // When
-      await user.keyboard("{Control>}{Meta>}b{/Meta}{/Control}");
+      await user.keyboard('{Control>}{Meta>}b{/Meta}{/Control}')
 
       // Then
       expect(screenState()).toEqual({
@@ -156,179 +157,179 @@ describe("LauncherPage", () => {
         showSidebar: false,
         chat: false,
         showChat: false,
-      });
-    });
-  });
+      })
+    })
+  })
 
-  describe("given the system in dark mode", () => {
-    it("should load dark", async () => {
+  describe('given the system in dark mode', () => {
+    it('should load dark', async () => {
       // Given
-      fakeColorScheme("dark");
+      fakeColorScheme('dark')
 
       // When
-      await renderAt("/");
+      await renderAt('/')
 
       // Then
-      expect(document.documentElement.classList.contains("dark")).toEqual(true);
-    });
+      expect(document.documentElement.classList.contains('dark')).toEqual(true)
+    })
 
-    it("should turn light when the system does", async () => {
+    it('should turn light when the system does', async () => {
       // Given
-      const system = fakeColorScheme("dark");
-      await renderAt("/");
-      const before = document.documentElement.classList.contains("dark");
+      const system = fakeColorScheme('dark')
+      await renderAt('/')
+      const before = document.documentElement.classList.contains('dark')
 
       // When
-      system.change("light");
+      system.change('light')
 
       // Then
-      expect({ before, after: document.documentElement.classList.contains("dark") }).toEqual({
+      expect({ before, after: document.documentElement.classList.contains('dark') }).toEqual({
         before: true,
         after: false,
-      });
-    });
-  });
+      })
+    })
+  })
 
-  describe("given no connection in use", () => {
-    it("should lock the launcher beside the first-run panel", async () => {
+  describe('given no connection in use', () => {
+    it('should lock the launcher beside the first-run panel', async () => {
       // Given
-      await renderAt("/", { connection: { inUse: null, hasApiKey: false } });
+      await renderAt('/', { connection: { inUse: null, hasApiKey: false } })
 
       // When
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
 
       // Then
       expect({ launcher: launcherState(), panel: panelState(panel) }).toEqual({
-        launcher: { disabled: true, placeholder: "Connect Claude first", chip: "No model yet" },
+        launcher: { disabled: true, placeholder: 'Connect Claude first', chip: 'No model yet' },
         panel: {
-          intro: "Your tutor runs on Claude. Choose how it signs in.",
+          intro: 'Your tutor runs on Claude. Choose how it signs in.',
           radios: [
-            { name: "Claude Code login", checked: false },
-            { name: "API key", checked: false },
+            { name: 'Claude Code login', checked: false },
+            { name: 'API key', checked: false },
           ],
           continue: { disabled: true },
           close: false,
         },
-      });
-    });
+      })
+    })
 
-    it("should ignore Esc", async () => {
+    it('should ignore Esc', async () => {
       // Given
-      const { user } = await renderAt("/", { connection: { inUse: null, hasApiKey: false } });
-      await screen.findByRole("region", { name: "Connect Claude" });
+      const { user } = await renderAt('/', { connection: { inUse: null, hasApiKey: false } })
+      await screen.findByRole('region', { name: 'Connect Claude' })
 
       // When
-      await user.keyboard("{Escape}");
+      await user.keyboard('{Escape}')
 
       // Then
-      expect(settingsRegions()).toEqual(["Connect Claude"]);
-    });
+      expect(settingsRegions()).toEqual(['Connect Claude'])
+    })
 
-    it("should ask for a key before checking it", async () => {
+    it('should ask for a key before checking it', async () => {
       // Given
-      const { user } = await renderAt("/", { connection: { inUse: null, hasApiKey: false } });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      const { user } = await renderAt('/', { connection: { inUse: null, hasApiKey: false } })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
 
       // Then
-      const link = within(panel).getByRole("link", { name: /Get a key in the Anthropic Console/ });
+      const link = within(panel).getByRole('link', { name: /Get a key in the Anthropic Console/ })
       expect({
         checkKey: {
           disabled: within(panel)
-            .getByRole("button", { name: "Check key" })
-            .hasAttribute("disabled"),
+            .getByRole('button', { name: 'Check key' })
+            .hasAttribute('disabled'),
         },
-        link: { href: link.getAttribute("href"), target: link.getAttribute("target") },
+        link: { href: link.getAttribute('href'), target: link.getAttribute('target') },
       }).toEqual({
         checkKey: { disabled: true },
-        link: { href: "https://console.anthropic.com/settings/keys", target: "_blank" },
-      });
-    });
+        link: { href: 'https://console.anthropic.com/settings/keys', target: '_blank' },
+      })
+    })
 
-    it("should enable Continue once the key works, keeping the launcher locked", async () => {
+    it('should enable Continue once the key works, keeping the launcher locked', async () => {
       // Given
-      const { user } = await renderAt("/", {
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
-        workingApiKeys: ["sk-ant-good"],
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+        workingApiKeys: ['sk-ant-good'],
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
 
       // When
-      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
-      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+      await user.type(within(panel).getByPlaceholderText('sk-ant-…'), 'sk-ant-good')
+      await user.click(within(panel).getByRole('button', { name: 'Check key' }))
 
       // Then
-      await within(panel).findByText("The key works. Saved encrypted on this Mac.");
+      await within(panel).findByText('The key works. Saved encrypted on this Mac.')
       expect({
         messages: panelMessages(panel),
         continue: panelState(panel).continue,
         launcher: launcherState().disabled,
       }).toEqual({
-        messages: ["The key works. Saved encrypted on this Mac."],
+        messages: ['The key works. Saved encrypted on this Mac.'],
         continue: { disabled: false },
         launcher: true,
-      });
-    });
+      })
+    })
 
-    it("should unlock the launcher on Continue", async () => {
+    it('should unlock the launcher on Continue', async () => {
       // Given
-      const { user } = await renderAt("/", {
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
-        workingApiKeys: ["sk-ant-good"],
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
-      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
-      await user.click(within(panel).getByRole("button", { name: "Check key" }));
-      await within(panel).findByText("The key works. Saved encrypted on this Mac.");
+        workingApiKeys: ['sk-ant-good'],
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
+      await user.type(within(panel).getByPlaceholderText('sk-ant-…'), 'sk-ant-good')
+      await user.click(within(panel).getByRole('button', { name: 'Check key' }))
+      await within(panel).findByText('The key works. Saved encrypted on this Mac.')
 
       // When
-      await user.click(within(panel).getByRole("button", { name: "Continue" }));
+      await user.click(within(panel).getByRole('button', { name: 'Continue' }))
 
       // Then
       expect({ regions: settingsRegions(), launcher: launcherState() }).toEqual({
         regions: [],
-        launcher: { disabled: false, placeholder: "A topic, a skill or a question", chip: null },
-      });
-    });
+        launcher: { disabled: false, placeholder: 'A topic, a skill or a question', chip: null },
+      })
+    })
 
-    it("should fail a key that does not work, keeping Continue disabled", async () => {
+    it('should fail a key that does not work, keeping Continue disabled', async () => {
       // Given
-      const { user } = await renderAt("/", {
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
-        workingApiKeys: ["sk-ant-good"],
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+        workingApiKeys: ['sk-ant-good'],
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
 
       // When
-      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-bad");
-      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+      await user.type(within(panel).getByPlaceholderText('sk-ant-…'), 'sk-ant-bad')
+      await user.click(within(panel).getByRole('button', { name: 'Check key' }))
 
       // Then
-      await within(panel).findByText("The key didn't work. Check it and try again.");
+      await within(panel).findByText("The key didn't work. Check it and try again.")
       expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
         messages: ["The key didn't work. Check it and try again."],
         continue: { disabled: true },
-      });
-    });
+      })
+    })
 
-    it("should find the Claude Code login and enable Continue, keeping the launcher locked", async () => {
+    it('should find the Claude Code login and enable Continue, keeping the launcher locked', async () => {
       // Given
-      const { user } = await renderAt("/", {
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
         claudeCodeLogin: true,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
 
       // Then
-      await within(panel).findByText(FOUND_LOGIN);
+      await within(panel).findByText(FOUND_LOGIN)
       expect({
         messages: panelMessages(panel),
         continue: panelState(panel).continue,
@@ -337,121 +338,121 @@ describe("LauncherPage", () => {
         messages: [FOUND_LOGIN],
         continue: { disabled: false },
         launcher: true,
-      });
-    });
+      })
+    })
 
-    it("should unlock the launcher on Continue with the Claude Code login", async () => {
+    it('should unlock the launcher on Continue with the Claude Code login', async () => {
       // Given
-      const { user } = await renderAt("/", {
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
         claudeCodeLogin: true,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
-      await within(panel).findByText(FOUND_LOGIN);
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
+      await within(panel).findByText(FOUND_LOGIN)
 
       // When
-      await user.click(within(panel).getByRole("button", { name: "Continue" }));
+      await user.click(within(panel).getByRole('button', { name: 'Continue' }))
 
       // Then
       expect({ regions: settingsRegions(), launcher: launcherState() }).toEqual({
         regions: [],
-        launcher: { disabled: false, placeholder: "A topic, a skill or a question", chip: null },
-      });
-    });
+        launcher: { disabled: false, placeholder: 'A topic, a skill or a question', chip: null },
+      })
+    })
 
-    it("should say how to sign in when there is no Claude Code login, keeping Continue disabled", async () => {
+    it('should say how to sign in when there is no Claude Code login, keeping Continue disabled', async () => {
       // Given
-      const { user } = await renderAt("/", {
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
         claudeCodeLogin: false,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
 
       // Then
-      await within(panel).findByRole("button", { name: "Check again" });
+      await within(panel).findByRole('button', { name: 'Check again' })
       expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
         messages: [NO_LOGIN],
         continue: { disabled: true },
-      });
-    });
+      })
+    })
 
-    it("should find the Claude Code login on Check again once the learner signs in", async () => {
+    it('should find the Claude Code login on Check again once the learner signs in', async () => {
       // Given
-      const { user, setClaudeCodeLogin } = await renderAt("/", {
+      const { user, setClaudeCodeLogin } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
         claudeCodeLogin: false,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
-      const checkAgain = await within(panel).findByRole("button", { name: "Check again" });
-      setClaudeCodeLogin(true);
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
+      const checkAgain = await within(panel).findByRole('button', { name: 'Check again' })
+      setClaudeCodeLogin(true)
 
       // When
-      await user.click(checkAgain);
+      await user.click(checkAgain)
 
       // Then
-      await within(panel).findByText(FOUND_LOGIN);
+      await within(panel).findByText(FOUND_LOGIN)
       expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
         messages: [FOUND_LOGIN],
         continue: { disabled: false },
-      });
-    });
+      })
+    })
 
-    it("should keep the Claude Code login out of reach while a key is checked", async () => {
+    it('should keep the Claude Code login out of reach while a key is checked', async () => {
       // Given
-      const { user, holdAnswers, releaseAnswers, storedConnection } = await renderAt("/", {
+      const { user, holdAnswers, releaseAnswers, storedConnection } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
-        workingApiKeys: ["sk-ant-good"],
+        workingApiKeys: ['sk-ant-good'],
         claudeCodeLogin: true,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
-      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
-      holdAnswers();
-      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
+      await user.type(within(panel).getByPlaceholderText('sk-ant-…'), 'sk-ant-good')
+      holdAnswers()
+      await user.click(within(panel).getByRole('button', { name: 'Check key' }))
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
-      releaseAnswers();
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
+      releaseAnswers()
 
       // Then
-      await within(panel).findByText("The key works. Saved encrypted on this Mac.");
+      await within(panel).findByText('The key works. Saved encrypted on this Mac.')
       expect({
         messages: panelMessages(panel),
         radios: panelState(panel).radios,
         continue: panelState(panel).continue,
         inUse: storedConnection().inUse,
       }).toEqual({
-        messages: ["The key works. Saved encrypted on this Mac."],
+        messages: ['The key works. Saved encrypted on this Mac.'],
         radios: [
-          { name: "Claude Code login", checked: false },
-          { name: "API key", checked: true },
+          { name: 'Claude Code login', checked: false },
+          { name: 'API key', checked: true },
         ],
         continue: { disabled: false },
-        inUse: "api-key",
-      });
-    });
+        inUse: 'api-key',
+      })
+    })
 
-    it("should keep the API key out of reach while looking for the Claude Code login", async () => {
+    it('should keep the API key out of reach while looking for the Claude Code login', async () => {
       // Given
-      const { user, holdAnswers, releaseAnswers, storedConnection } = await renderAt("/", {
+      const { user, holdAnswers, releaseAnswers, storedConnection } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
         claudeCodeLogin: true,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
-      holdAnswers();
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      holdAnswers()
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
-      releaseAnswers();
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
+      releaseAnswers()
 
       // Then
-      await within(panel).findByText(FOUND_LOGIN);
+      await within(panel).findByText(FOUND_LOGIN)
       expect({
         messages: panelMessages(panel),
         radios: panelState(panel).radios,
@@ -460,516 +461,516 @@ describe("LauncherPage", () => {
       }).toEqual({
         messages: [FOUND_LOGIN],
         radios: [
-          { name: "Claude Code login", checked: true },
-          { name: "API key", checked: false },
+          { name: 'Claude Code login', checked: true },
+          { name: 'API key', checked: false },
         ],
         continue: { disabled: false },
-        inUse: "claude-code",
-      });
-    });
-  });
+        inUse: 'claude-code',
+      })
+    })
+  })
 
-  describe("given the system reports no network", () => {
-    it("should still find the Claude Code login, since main answers over local IPC", async () => {
+  describe('given the system reports no network', () => {
+    it('should still find the Claude Code login, since main answers over local IPC', async () => {
       // Given
-      onlineManager.setOnline(false);
-      const { user } = await renderAt("/", {
+      onlineManager.setOnline(false)
+      const { user } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
         claudeCodeLogin: true,
-      });
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
 
       // Then
-      await within(panel).findByText(FOUND_LOGIN);
+      await within(panel).findByText(FOUND_LOGIN)
       expect({ messages: panelMessages(panel), continue: panelState(panel).continue }).toEqual({
         messages: [FOUND_LOGIN],
         continue: { disabled: false },
-      });
-    });
-  });
+      })
+    })
+  })
 
-  describe("given a stored connection Dojo cannot read", () => {
-    it("should lock the launcher beside the first-run panel", async () => {
+  describe('given a stored connection Dojo cannot read', () => {
+    it('should lock the launcher beside the first-run panel', async () => {
       // Given
-      await renderAt("/", { connectionUnreadable: true });
+      await renderAt('/', { connectionUnreadable: true })
 
       // When
-      const panel = await screen.findByRole("region", { name: "Connect Claude" });
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
 
       // Then
       expect({ launcher: launcherState(), panel: panelState(panel) }).toEqual({
-        launcher: { disabled: true, placeholder: "Connect Claude first", chip: "No model yet" },
+        launcher: { disabled: true, placeholder: 'Connect Claude first', chip: 'No model yet' },
         panel: {
-          intro: "Your tutor runs on Claude. Choose how it signs in.",
+          intro: 'Your tutor runs on Claude. Choose how it signs in.',
           radios: [
-            { name: "Claude Code login", checked: false },
-            { name: "API key", checked: false },
+            { name: 'Claude Code login', checked: false },
+            { name: 'API key', checked: false },
           ],
           continue: { disabled: true },
           close: false,
         },
-      });
-    });
-  });
+      })
+    })
+  })
 
-  describe("given the Claude Code login in use", () => {
-    it("should switch to a key that works", async () => {
+  describe('given the Claude Code login in use', () => {
+    it('should switch to a key that works', async () => {
       // Given
-      const { user, emit } = await renderAt("/", {
-        connection: { inUse: "claude-code", hasApiKey: false },
-        workingApiKeys: ["sk-ant-good"],
-      });
-      emit({ _tag: "SettingsToggleRequested" });
-      const panel = await screen.findByRole("region", { name: "Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      const { user, emit } = await renderAt('/', {
+        connection: { inUse: 'claude-code', hasApiKey: false },
+        workingApiKeys: ['sk-ant-good'],
+      })
+      emit({ _tag: 'SettingsToggleRequested' })
+      const panel = await screen.findByRole('region', { name: 'Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
 
       // When
-      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-good");
-      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+      await user.type(within(panel).getByPlaceholderText('sk-ant-…'), 'sk-ant-good')
+      await user.click(within(panel).getByRole('button', { name: 'Check key' }))
 
       // Then
-      await within(panel).findByText(SWITCHED_TO_API_KEY);
+      await within(panel).findByText(SWITCHED_TO_API_KEY)
       expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
         radios: [
-          { name: "Claude Code login", checked: false },
-          { name: "API key In use", checked: true },
+          { name: 'Claude Code login', checked: false },
+          { name: 'API key In use', checked: true },
         ],
-        messages: ["The key works. Saved encrypted on this Mac.", SWITCHED_TO_API_KEY],
-      });
-    });
+        messages: ['The key works. Saved encrypted on this Mac.', SWITCHED_TO_API_KEY],
+      })
+    })
 
-    it("should stay on the login when the key does not work", async () => {
+    it('should stay on the login when the key does not work', async () => {
       // Given
-      const { user, emit } = await renderAt("/", {
-        connection: { inUse: "claude-code", hasApiKey: false },
-        workingApiKeys: ["sk-ant-good"],
-      });
-      emit({ _tag: "SettingsToggleRequested" });
-      const panel = await screen.findByRole("region", { name: "Claude" });
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      const { user, emit } = await renderAt('/', {
+        connection: { inUse: 'claude-code', hasApiKey: false },
+        workingApiKeys: ['sk-ant-good'],
+      })
+      emit({ _tag: 'SettingsToggleRequested' })
+      const panel = await screen.findByRole('region', { name: 'Claude' })
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
 
       // When
-      await user.type(within(panel).getByPlaceholderText("sk-ant-…"), "sk-ant-bad");
-      await user.click(within(panel).getByRole("button", { name: "Check key" }));
+      await user.type(within(panel).getByPlaceholderText('sk-ant-…'), 'sk-ant-bad')
+      await user.click(within(panel).getByRole('button', { name: 'Check key' }))
 
       // Then
-      await within(panel).findByText("The key didn't work. Check it and try again.");
+      await within(panel).findByText("The key didn't work. Check it and try again.")
       expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
         radios: [
-          { name: "Claude Code login In use", checked: false },
-          { name: "API key", checked: true },
+          { name: 'Claude Code login In use', checked: false },
+          { name: 'API key', checked: true },
         ],
         messages: ["The key didn't work. Check it and try again."],
-      });
-    });
-  });
+      })
+    })
+  })
 
-  describe("given the Claude Code login in use and a key stored", () => {
-    it("should re-check the stored key and switch to it when API key is chosen", async () => {
+  describe('given the Claude Code login in use and a key stored', () => {
+    it('should re-check the stored key and switch to it when API key is chosen', async () => {
       // Given
-      const { user, emit } = await renderAt("/", {
-        connection: { inUse: "claude-code", hasApiKey: true },
-      });
-      emit({ _tag: "SettingsToggleRequested" });
-      const panel = await screen.findByRole("region", { name: "Claude" });
+      const { user, emit } = await renderAt('/', {
+        connection: { inUse: 'claude-code', hasApiKey: true },
+      })
+      emit({ _tag: 'SettingsToggleRequested' })
+      const panel = await screen.findByRole('region', { name: 'Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "API key" }));
+      await user.click(within(panel).getByRole('radio', { name: 'API key' }))
 
       // Then
-      await within(panel).findByText(SWITCHED_TO_API_KEY);
+      await within(panel).findByText(SWITCHED_TO_API_KEY)
       expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
         radios: [
-          { name: "Claude Code login", checked: false },
-          { name: "API key In use", checked: true },
+          { name: 'Claude Code login', checked: false },
+          { name: 'API key In use', checked: true },
         ],
-        messages: ["The key works. Saved encrypted on this Mac.", SWITCHED_TO_API_KEY],
-      });
-    });
-  });
+        messages: ['The key works. Saved encrypted on this Mac.', SWITCHED_TO_API_KEY],
+      })
+    })
+  })
 
-  describe("given the API key in use", () => {
-    it("should switch to the Claude Code login once it is found", async () => {
+  describe('given the API key in use', () => {
+    it('should switch to the Claude Code login once it is found', async () => {
       // Given
-      const { user, emit } = await renderAt("/", {
-        connection: { inUse: "api-key", hasApiKey: true },
+      const { user, emit } = await renderAt('/', {
+        connection: { inUse: 'api-key', hasApiKey: true },
         claudeCodeLogin: true,
-      });
-      emit({ _tag: "SettingsToggleRequested" });
-      const panel = await screen.findByRole("region", { name: "Claude" });
+      })
+      emit({ _tag: 'SettingsToggleRequested' })
+      const panel = await screen.findByRole('region', { name: 'Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
 
       // Then
-      await within(panel).findByText(SWITCHED_TO_LOGIN);
+      await within(panel).findByText(SWITCHED_TO_LOGIN)
       expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
         radios: [
-          { name: "Claude Code login In use", checked: true },
-          { name: "API key", checked: false },
+          { name: 'Claude Code login In use', checked: true },
+          { name: 'API key', checked: false },
         ],
         messages: [FOUND_LOGIN, SWITCHED_TO_LOGIN],
-      });
-    });
+      })
+    })
 
-    it("should stay on the API key when there is no Claude Code login", async () => {
+    it('should stay on the API key when there is no Claude Code login', async () => {
       // Given
-      const { user, emit } = await renderAt("/", {
-        connection: { inUse: "api-key", hasApiKey: true },
+      const { user, emit } = await renderAt('/', {
+        connection: { inUse: 'api-key', hasApiKey: true },
         claudeCodeLogin: false,
-      });
-      emit({ _tag: "SettingsToggleRequested" });
-      const panel = await screen.findByRole("region", { name: "Claude" });
+      })
+      emit({ _tag: 'SettingsToggleRequested' })
+      const panel = await screen.findByRole('region', { name: 'Claude' })
 
       // When
-      await user.click(within(panel).getByRole("radio", { name: "Claude Code login" }));
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
 
       // Then
-      await within(panel).findByRole("button", { name: "Check again" });
+      await within(panel).findByRole('button', { name: 'Check again' })
       expect({ radios: panelState(panel).radios, messages: panelMessages(panel) }).toEqual({
         radios: [
-          { name: "Claude Code login", checked: true },
-          { name: "API key In use", checked: false },
+          { name: 'Claude Code login', checked: true },
+          { name: 'API key In use', checked: false },
         ],
         messages: [NO_LOGIN],
-      });
-    });
+      })
+    })
 
-    it("should open the launcher with Settings closed", async () => {
+    it('should open the launcher with Settings closed', async () => {
       // Given
-      await renderAt("/", { connection: { inUse: "api-key", hasApiKey: true } });
+      await renderAt('/', { connection: { inUse: 'api-key', hasApiKey: true } })
 
       // When
-      await screen.findByPlaceholderText("A topic, a skill or a question");
+      await screen.findByPlaceholderText('A topic, a skill or a question')
 
       // Then
       expect({ launcher: launcherState(), regions: settingsRegions() }).toEqual({
-        launcher: { disabled: false, placeholder: "A topic, a skill or a question", chip: null },
+        launcher: { disabled: false, placeholder: 'A topic, a skill or a question', chip: null },
         regions: [],
-      });
-    });
+      })
+    })
 
-    it("should open Settings from the app menu, with the API key in use", async () => {
+    it('should open Settings from the app menu, with the API key in use', async () => {
       // Given
-      const { emit } = await renderUnlocked();
+      const { emit } = await renderUnlocked()
 
       // When
-      emit({ _tag: "SettingsToggleRequested" });
+      emit({ _tag: 'SettingsToggleRequested' })
 
       // Then
-      const panel = await screen.findByRole("region", { name: "Claude" });
+      const panel = await screen.findByRole('region', { name: 'Claude' })
       expect(panelState(panel)).toEqual({
-        intro: "How your tutor signs in to Claude.",
+        intro: 'How your tutor signs in to Claude.',
         radios: [
-          { name: "Claude Code login", checked: false },
-          { name: "API key In use", checked: true },
+          { name: 'Claude Code login', checked: false },
+          { name: 'API key In use', checked: true },
         ],
         continue: null,
         close: true,
-      });
-    });
+      })
+    })
 
-    it("should close Settings from the app menu", async () => {
+    it('should close Settings from the app menu', async () => {
       // Given
-      const { emit } = await renderUnlocked();
-      emit({ _tag: "SettingsToggleRequested" });
-      await screen.findByRole("region", { name: "Claude" });
+      const { emit } = await renderUnlocked()
+      emit({ _tag: 'SettingsToggleRequested' })
+      await screen.findByRole('region', { name: 'Claude' })
 
       // When
-      emit({ _tag: "SettingsToggleRequested" });
+      emit({ _tag: 'SettingsToggleRequested' })
 
       // Then
-      expect(settingsRegions()).toEqual([]);
-    });
+      expect(settingsRegions()).toEqual([])
+    })
 
-    it("should close Settings on Esc", async () => {
+    it('should close Settings on Esc', async () => {
       // Given
-      const { user, emit } = await renderUnlocked();
-      emit({ _tag: "SettingsToggleRequested" });
-      await screen.findByRole("region", { name: "Claude" });
+      const { user, emit } = await renderUnlocked()
+      emit({ _tag: 'SettingsToggleRequested' })
+      await screen.findByRole('region', { name: 'Claude' })
 
       // When
-      await user.keyboard("{Escape}");
+      await user.keyboard('{Escape}')
 
       // Then
-      expect(settingsRegions()).toEqual([]);
-    });
+      expect(settingsRegions()).toEqual([])
+    })
 
-    it("should close Settings from its close button", async () => {
+    it('should close Settings from its close button', async () => {
       // Given
-      const { user, emit } = await renderUnlocked();
-      emit({ _tag: "SettingsToggleRequested" });
-      await screen.findByRole("region", { name: "Claude" });
+      const { user, emit } = await renderUnlocked()
+      emit({ _tag: 'SettingsToggleRequested' })
+      await screen.findByRole('region', { name: 'Claude' })
 
       // When
-      await user.click(screen.getByRole("button", { name: "Close" }));
+      await user.click(screen.getByRole('button', { name: 'Close' }))
 
       // Then
-      expect(settingsRegions()).toEqual([]);
-    });
+      expect(settingsRegions()).toEqual([])
+    })
 
-    it("should ignore an app event it does not know", async () => {
+    it('should ignore an app event it does not know', async () => {
       // Given
-      const { emit } = await renderUnlocked();
+      const { emit } = await renderUnlocked()
 
       // When
-      emit({ _tag: "SomethingElse" });
+      emit({ _tag: 'SomethingElse' })
 
       // Then
-      expect(settingsRegions()).toEqual([]);
-    });
-  });
+      expect(settingsRegions()).toEqual([])
+    })
+  })
 
-  describe("given no Dojos", () => {
-    it("should invite the first one in the sidebar and above the launcher", async () => {
+  describe('given no Dojos', () => {
+    it('should invite the first one in the sidebar and above the launcher', async () => {
       // Given
-      await renderUnlocked();
+      await renderUnlocked()
 
       // When
-      const sidebar = screen.getByRole("navigation");
+      const sidebar = screen.getByRole('navigation')
 
       // Then
       expect({
-        card: ["New Dojo", "No Dojos yet", "Pick a topic to start", "⌘N"].filter(
+        card: ['New Dojo', 'No Dojos yet', 'Pick a topic to start', '⌘N'].filter(
           (text) => within(sidebar).queryByText(text) !== null,
         ),
-        intro: screen.queryByText("Each Dojo is one topic you learn with a tutor.") !== null,
+        intro: screen.queryByText('Each Dojo is one topic you learn with a tutor.') !== null,
         subText:
           screen.queryByText(
-            "Say it in your own words, in any language. Your tutor starts by asking what you want it for.",
+            'Say it in your own words, in any language. Your tutor starts by asking what you want it for.',
           ) !== null,
       }).toEqual({
-        card: ["New Dojo", "No Dojos yet", "Pick a topic to start", "⌘N"],
+        card: ['New Dojo', 'No Dojos yet', 'Pick a topic to start', '⌘N'],
         intro: true,
         subText: true,
-      });
-    });
+      })
+    })
 
-    it("should start the Dojo on ↵ and open its interview", async () => {
+    it('should start the Dojo on ↵ and open its interview', async () => {
       // Given
-      const { user, router, storedDojos } = await renderUnlocked();
-      await user.type(launcherBox(), "Rust");
+      const { user, router, storedDojos } = await renderUnlocked()
+      await user.type(launcherBox(), 'Rust')
 
       // When
-      await user.keyboard("{Enter}");
+      await user.keyboard('{Enter}')
 
       // Then
-      await screen.findByRole("textbox", { name: "Message your tutor" });
-      const [created] = storedDojos();
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
+      const [created] = storedDojos()
       expect({
         path: router.state.location.pathname,
-        chat: screen.queryByRole("complementary") !== null,
-        switcher: switcherTexts("R", "Rust", "Planning, tutor is working"),
+        chat: screen.queryByRole('complementary') !== null,
+        switcher: switcherTexts('R', 'Rust', 'Planning, tutor is working'),
       }).toEqual({
         path: `/dojos/${created?.id}/`,
         chat: false,
-        switcher: ["R", "Rust", "Planning, tutor is working"],
-      });
-    });
+        switcher: ['R', 'Rust', 'Planning, tutor is working'],
+      })
+    })
 
-    it("should add a new line on ⇧↵ instead of starting", async () => {
+    it('should add a new line on ⇧↵ instead of starting', async () => {
       // Given
-      const { user, router, storedDojos } = await renderUnlocked();
-      await user.type(launcherBox(), "Rust");
+      const { user, router, storedDojos } = await renderUnlocked()
+      await user.type(launcherBox(), 'Rust')
 
       // When
-      await user.keyboard("{Shift>}{Enter}{/Shift}firmware");
+      await user.keyboard('{Shift>}{Enter}{/Shift}firmware')
 
       // Then
       expect({
         value: (launcherBox() as HTMLTextAreaElement).value,
         path: router.state.location.pathname,
         dojos: storedDojos(),
-      }).toEqual({ value: "Rust\nfirmware", path: "/", dojos: [] });
-    });
+      }).toEqual({ value: 'Rust\nfirmware', path: '/', dojos: [] })
+    })
 
-    it("should keep Start disabled while the box is empty", async () => {
+    it('should keep Start disabled while the box is empty', async () => {
       // Given
-      const { user } = await renderUnlocked();
-      await user.type(launcherBox(), "   ");
+      const { user } = await renderUnlocked()
+      await user.type(launcherBox(), '   ')
 
       // When
-      const start = screen.getByRole("button", { name: "Start" });
+      const start = screen.getByRole('button', { name: 'Start' })
 
       // Then
-      expect(start.hasAttribute("disabled")).toEqual(true);
-    });
+      expect(start.hasAttribute('disabled')).toEqual(true)
+    })
 
-    it("should name ↵ in the Start tooltip", async () => {
+    it('should name ↵ in the Start tooltip', async () => {
       // Given
-      const { user } = await renderUnlocked();
-      await user.type(launcherBox(), "Rust");
+      const { user } = await renderUnlocked()
+      await user.type(launcherBox(), 'Rust')
 
       // When
-      await user.hover(screen.getByRole("button", { name: "Start" }));
+      await user.hover(screen.getByRole('button', { name: 'Start' }))
 
       // Then
-      const kbd = await screen.findByText("↵", { selector: "kbd" });
-      expect(kbd.parentElement?.textContent).toEqual("Start↵");
-    });
+      const kbd = await screen.findByText('↵', { selector: 'kbd' })
+      expect(kbd.parentElement?.textContent).toEqual('Start↵')
+    })
 
-    it("should start the Dojo from the Start button", async () => {
+    it('should start the Dojo from the Start button', async () => {
       // Given
-      const { user, router, storedDojos } = await renderUnlocked();
-      await user.type(launcherBox(), "Rust");
+      const { user, router, storedDojos } = await renderUnlocked()
+      await user.type(launcherBox(), 'Rust')
 
       // When
-      await user.click(screen.getByRole("button", { name: "Start" }));
+      await user.click(screen.getByRole('button', { name: 'Start' }))
 
       // Then
-      await screen.findByRole("textbox", { name: "Message your tutor" });
-      expect(router.state.location.pathname).toEqual(`/dojos/${storedDojos()[0]?.id}/`);
-    });
-  });
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
+      expect(router.state.location.pathname).toEqual(`/dojos/${storedDojos()[0]?.id}/`)
+    })
+  })
 
-  describe("given a connection and the models Claude offers", () => {
-    it("should show the first model on the chip, at Default effort", async () => {
+  describe('given a connection and the models Claude offers', () => {
+    it('should show the first model on the chip, at Default effort', async () => {
       // Given
-      await renderAt("/", {
-        connection: { inUse: "claude-code", hasApiKey: false },
+      await renderAt('/', {
+        connection: { inUse: 'claude-code', hasApiKey: false },
         models: MODELS,
-      });
+      })
 
       // When
-      const chip = await screen.findByRole("button", { name: "Sonnet 5.5" });
+      const chip = await screen.findByRole('button', { name: 'Sonnet 5.5' })
 
       // Then
-      expect({ chip: chip.getAttribute("aria-haspopup"), noModel: launcherState().chip }).toEqual({
-        chip: "dialog",
+      expect({ chip: chip.getAttribute('aria-haspopup'), noModel: launcherState().chip }).toEqual({
+        chip: 'dialog',
         noModel: null,
-      });
-    });
+      })
+    })
 
-    it("should start the Dojo with the model and effort on the chip", async () => {
+    it('should start the Dojo with the model and effort on the chip', async () => {
       // Given
-      const { user, storedDojos } = await renderAt("/", {
-        connection: { inUse: "claude-code", hasApiKey: false },
+      const { user, storedDojos } = await renderAt('/', {
+        connection: { inUse: 'claude-code', hasApiKey: false },
         models: MODELS,
-      });
-      await user.click(await screen.findByRole("button", { name: "Sonnet 5.5" }));
-      const menu = await screen.findByRole("dialog", { name: "Claude" });
-      await user.click(within(menu).getByRole("radio", { name: "High" }));
-      await user.keyboard("{Escape}");
-      await screen.findByRole("button", { name: "Sonnet 5.5 High" });
+      })
+      await user.click(await screen.findByRole('button', { name: 'Sonnet 5.5' }))
+      const menu = await screen.findByRole('dialog', { name: 'Claude' })
+      await user.click(within(menu).getByRole('radio', { name: 'High' }))
+      await user.keyboard('{Escape}')
+      await screen.findByRole('button', { name: 'Sonnet 5.5 High' })
 
       // When
-      await user.type(launcherBox(), "Rust{Enter}");
+      await user.type(launcherBox(), 'Rust{Enter}')
 
       // Then
-      await screen.findByRole("textbox", { name: "Message your tutor" });
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
       expect(
         storedDojos().map((dojo) => ({ name: dojo.name, model: dojo.model, effort: dojo.effort })),
-      ).toEqual([{ name: "Rust", model: "sonnet", effort: "high" }]);
-    });
-  });
+      ).toEqual([{ name: 'Rust', model: 'sonnet', effort: 'high' }])
+    })
+  })
 
-  describe("given Dojos", () => {
-    it("should open on the newest when the app starts", async () => {
+  describe('given Dojos', () => {
+    it('should open on the newest when the app starts', async () => {
       // Given
-      const { router } = mount("/", {
-        connection: { inUse: "api-key", hasApiKey: true },
+      const { router } = mount('/', {
+        connection: { inUse: 'api-key', hasApiKey: true },
         dojos: [B, A],
-      });
+      })
 
       // When
-      await screen.findByRole("textbox", { name: "Message your tutor" });
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
 
       // Then
       expect({
         path: router.state.location.pathname,
-        switcher: switcherTexts("B", "Planning, your turn"),
-      }).toEqual({ path: `/dojos/${B.id}/`, switcher: ["B", "Planning, your turn"] });
-    });
+        switcher: switcherTexts('B', 'Planning, your turn'),
+      }).toEqual({ path: `/dojos/${B.id}/`, switcher: ['B', 'Planning, your turn'] })
+    })
 
-    it("should open on the newest active one, passing over an archived one", async () => {
+    it('should open on the newest active one, passing over an archived one', async () => {
       // Given
-      const { router } = mount("/", {
-        connection: { inUse: "api-key", hasApiKey: true },
+      const { router } = mount('/', {
+        connection: { inUse: 'api-key', hasApiKey: true },
         dojos: [new Dojo({ ...B, archived: true }), A],
-      });
+      })
 
       // When
-      await screen.findByRole("textbox", { name: "Message your tutor" });
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
 
       // Then
       expect({
         path: router.state.location.pathname,
-        switcher: switcherTexts("A", "Planning, your turn"),
-      }).toEqual({ path: `/dojos/${A.id}/`, switcher: ["A", "Planning, your turn"] });
-    });
+        switcher: switcherTexts('A', 'Planning, your turn'),
+      }).toEqual({ path: `/dojos/${A.id}/`, switcher: ['A', 'Planning, your turn'] })
+    })
 
-    it("should show the launcher at / after that", async () => {
+    it('should show the launcher at / after that', async () => {
       // Given
-      const { router } = mount("/", {
-        connection: { inUse: "api-key", hasApiKey: true },
+      const { router } = mount('/', {
+        connection: { inUse: 'api-key', hasApiKey: true },
         dojos: [B, A],
-      });
-      await screen.findByRole("textbox", { name: "Message your tutor" });
+      })
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
 
       // When
-      await act(() => router.navigate({ to: "/" }));
+      await act(() => router.navigate({ to: '/' }))
 
       // Then
-      await screen.findByPlaceholderText("A topic, a skill or a question");
-      const sidebar = screen.getByRole("navigation");
+      await screen.findByPlaceholderText('A topic, a skill or a question')
+      const sidebar = screen.getByRole('navigation')
       expect({
         path: router.state.location.pathname,
-        card: ["New Dojo", "No Dojos yet", "Pick a topic to start"].filter(
+        card: ['New Dojo', 'No Dojos yet', 'Pick a topic to start'].filter(
           (text) => within(sidebar).queryByText(text) !== null,
         ),
-        intro: screen.queryByText("Each Dojo is one topic you learn with a tutor.") !== null,
-      }).toEqual({ path: "/", card: ["New Dojo", "Pick a topic to start"], intro: false });
-    });
-  });
-});
+        intro: screen.queryByText('Each Dojo is one topic you learn with a tutor.') !== null,
+      }).toEqual({ path: '/', card: ['New Dojo', 'Pick a topic to start'], intro: false })
+    })
+  })
+})
 
-describe("LauncherSwitcher", () => {
-  describe("given Dojos, at the launcher", () => {
-    it("should show the switcher, with New Dojo in place of an open Dojo", async () => {
+describe('LauncherSwitcher', () => {
+  describe('given Dojos, at the launcher', () => {
+    it('should show the switcher, with New Dojo in place of an open Dojo', async () => {
       // Given
-      const { user } = await launcherWith([B, A]);
+      const { user } = await launcherWith([B, A])
 
       // When
-      await user.click(await launcherSwitcher());
+      await user.click(await launcherSwitcher())
 
       // Then
-      expect(menuRows(await screen.findByRole("dialog", { name: "Dojos" }))).toEqual([
-        { text: "B · Planning", current: false },
-        { text: "A · Planning", current: false },
-      ]);
-    });
+      expect(menuRows(await screen.findByRole('dialog', { name: 'Dojos' }))).toEqual([
+        { text: 'B · Planning', current: false },
+        { text: 'A · Planning', current: false },
+      ])
+    })
 
-    it("should open the Dojo picked in its menu", async () => {
+    it('should open the Dojo picked in its menu', async () => {
       // Given
-      const { user, router } = await launcherWith([B, A]);
-      await user.click(await launcherSwitcher());
+      const { user, router } = await launcherWith([B, A])
+      await user.click(await launcherSwitcher())
 
       // When
       await user.click(
-        within(await screen.findByRole("dialog", { name: "Dojos" })).getByRole("link", {
+        within(await screen.findByRole('dialog', { name: 'Dojos' })).getByRole('link', {
           name: /A/,
         }),
-      );
+      )
 
       // Then
-      await screen.findByRole("textbox", { name: "Message your tutor" });
-      expect(router.state.location.pathname).toEqual(`/dojos/${A.id}/`);
-    });
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
+      expect(router.state.location.pathname).toEqual(`/dojos/${A.id}/`)
+    })
 
-    it("should stay at the launcher on Undo of a Dojo archived from there", async () => {
+    it('should stay at the launcher on Undo of a Dojo archived from there', async () => {
       // Given
-      const { user, router, storedDojos } = await launcherWith([B, A]);
-      await user.click(await launcherSwitcher());
-      const menu = await screen.findByRole("dialog", { name: "Dojos" });
-      await user.hover(rowOf(menu, "A"));
-      await user.click(within(rowOf(menu, "A")).getByRole("button", { name: "Archive" }));
-      const undo = within(await findToast()).getByRole("button", { name: "Undo" });
+      const { user, router, storedDojos } = await launcherWith([B, A])
+      await user.click(await launcherSwitcher())
+      const menu = await screen.findByRole('dialog', { name: 'Dojos' })
+      await user.hover(rowOf(menu, 'A'))
+      await user.click(within(rowOf(menu, 'A')).getByRole('button', { name: 'Archive' }))
+      const undo = within(await findToast()).getByRole('button', { name: 'Undo' })
 
       // When
-      await user.click(undo);
+      await user.click(undo)
 
       // Then
       await waitFor(() =>
@@ -977,130 +978,130 @@ describe("LauncherSwitcher", () => {
           path: router.state.location.pathname,
           archived: storedDojos().map((dojo) => [dojo.name, dojo.archived]),
         }).toEqual({
-          path: "/",
+          path: '/',
           archived: [
-            ["B", false],
-            ["A", false],
+            ['B', false],
+            ['A', false],
           ],
         }),
-      );
-    });
-  });
+      )
+    })
+  })
 
   describe("given a Dojo's tutor ends its turn while the learner is at the launcher", () => {
-    it("should count it on the badge and mark it in the menu", async () => {
+    it('should count it on the badge and mark it in the menu', async () => {
       // Given
       const { user, emitDojo } = await launcherWith([
-        new Dojo({ ...B, turn: "tutor" }),
-        new Dojo({ ...A, turn: "tutor" }),
-      ]);
-      await user.click(await launcherSwitcher());
+        new Dojo({ ...B, turn: 'tutor' }),
+        new Dojo({ ...A, turn: 'tutor' }),
+      ])
+      await user.click(await launcherSwitcher())
       const before = {
-        badge: within(screen.getByRole("navigation")).queryByRole("status"),
-        a: turnOf(await screen.findByRole("dialog", { name: "Dojos" }), "A"),
-      };
+        badge: within(screen.getByRole('navigation')).queryByRole('status'),
+        a: turnOf(await screen.findByRole('dialog', { name: 'Dojos' }), 'A'),
+      }
 
       // When
-      emitDojo({ _tag: "TurnChanged", dojoId: A.id, seq: Seq.make(3), turn: "learner" });
+      emitDojo({ _tag: 'TurnChanged', dojoId: A.id, seq: Seq.make(3), turn: 'learner' })
 
       // Then
       expect({
         before,
-        badge: (await within(screen.getByRole("navigation")).findByRole("status")).textContent,
-        a: turnOf(screen.getByRole("dialog", { name: "Dojos" }), "A"),
-      }).toEqual({ before: { badge: null, a: "tutor" }, badge: "1", a: "learner" });
-    });
-  });
+        badge: (await within(screen.getByRole('navigation')).findByRole('status')).textContent,
+        a: turnOf(screen.getByRole('dialog', { name: 'Dojos' }), 'A'),
+      }).toEqual({ before: { badge: null, a: 'tutor' }, badge: '1', a: 'learner' })
+    })
+  })
 
   describe("given a Dojo's tutor publishes its lesson while the learner is at the launcher", () => {
-    it("should show its new phase in the menu", async () => {
+    it('should show its new phase in the menu', async () => {
       // Given
-      const { user, emitDojo, setDojos } = await launcherWith([B, A]);
-      await user.click(await launcherSwitcher());
-      const before = menuRows(await screen.findByRole("dialog", { name: "Dojos" }))[1]?.text;
-      setDojos([B, new Dojo({ ...A, phase: "studying" })]);
+      const { user, emitDojo, setDojos } = await launcherWith([B, A])
+      await user.click(await launcherSwitcher())
+      const before = menuRows(await screen.findByRole('dialog', { name: 'Dojos' }))[1]?.text
+      setDojos([B, new Dojo({ ...A, phase: 'studying' })])
 
       // When
-      emitDojo({ _tag: "LessonPublished", dojoId: A.id, number: LessonNumber.make(1) });
+      emitDojo({ _tag: 'LessonPublished', dojoId: A.id, number: LessonNumber.make(1) })
 
       // Then
       await waitFor(() =>
         expect({
           before,
-          after: menuRows(screen.getByRole("dialog", { name: "Dojos" }))[1]?.text,
-        }).toEqual({ before: "A · Planning", after: "A · Studying" }),
-      );
-    });
-  });
+          after: menuRows(screen.getByRole('dialog', { name: 'Dojos' }))[1]?.text,
+        }).toEqual({ before: 'A · Planning', after: 'A · Studying' }),
+      )
+    })
+  })
 
-  describe("given only archived Dojos", () => {
-    it("should show the switcher, so the learner can restore one", async () => {
+  describe('given only archived Dojos', () => {
+    it('should show the switcher, so the learner can restore one', async () => {
       // Given
-      const { user } = await launcherWith([new Dojo({ ...A, archived: true })]);
+      const { user } = await launcherWith([new Dojo({ ...A, archived: true })])
 
       // When
-      await user.click(await launcherSwitcher());
+      await user.click(await launcherSwitcher())
 
       // Then
-      const menu = await screen.findByRole("dialog", { name: "Dojos" });
+      const menu = await screen.findByRole('dialog', { name: 'Dojos' })
       expect({
         rows: menuRows(menu),
-        archived: within(menu).getByRole("button", { name: /Archived/ }).textContent,
-      }).toEqual({ rows: [], archived: "Archived1" });
-    });
-  });
+        archived: within(menu).getByRole('button', { name: /Archived/ }).textContent,
+      }).toEqual({ rows: [], archived: 'Archived1' })
+    })
+  })
 
-  describe("given the open Dojo archived, the last one active", () => {
-    it("should open it again on Undo from the launcher", async () => {
+  describe('given the open Dojo archived, the last one active', () => {
+    it('should open it again on Undo from the launcher', async () => {
       // Given
-      const { user, router } = mount("/", {
-        connection: { inUse: "api-key", hasApiKey: true },
+      const { user, router } = mount('/', {
+        connection: { inUse: 'api-key', hasApiKey: true },
         dojos: [A],
-      });
-      await screen.findByRole("textbox", { name: "Message your tutor" });
+      })
+      await screen.findByRole('textbox', { name: 'Message your tutor' })
       await user.click(
-        await within(screen.getByRole("navigation")).findByRole("button", { name: /^A\b/ }),
-      );
-      const menu = await screen.findByRole("dialog", { name: "Dojos" });
-      await user.hover(rowOf(menu, "A"));
-      await user.click(within(rowOf(menu, "A")).getByRole("button", { name: "Archive" }));
-      await screen.findByPlaceholderText("A topic, a skill or a question");
+        await within(screen.getByRole('navigation')).findByRole('button', { name: /^A\b/ }),
+      )
+      const menu = await screen.findByRole('dialog', { name: 'Dojos' })
+      await user.hover(rowOf(menu, 'A'))
+      await user.click(within(rowOf(menu, 'A')).getByRole('button', { name: 'Archive' }))
+      await screen.findByPlaceholderText('A topic, a skill or a question')
 
       // When
-      await user.click(within(await findToast()).getByRole("button", { name: "Undo" }));
+      await user.click(within(await findToast()).getByRole('button', { name: 'Undo' }))
 
       // Then
-      await waitFor(() => expect(router.state.location.pathname).toEqual(`/dojos/${A.id}/`));
-    });
-  });
-});
+      await waitFor(() => expect(router.state.location.pathname).toEqual(`/dojos/${A.id}/`))
+    })
+  })
+})
 
-type FakeConnection = ConstructorParameters<typeof Connection>[0];
+type FakeConnection = ConstructorParameters<typeof Connection>[0]
 
 async function renderAt(path: string, options: RenderOptions = {}) {
-  const rendered = mount(path, options);
-  await screen.findByRole("heading", { name: "What do you want to learn?" });
-  return rendered;
+  const rendered = mount(path, options)
+  await screen.findByRole('heading', { name: 'What do you want to learn?' })
+  return rendered
 }
 
 type RenderOptions = {
-  connection?: FakeConnection;
-  workingApiKeys?: ReadonlyArray<string>;
-  claudeCodeLogin?: boolean;
-  connectionUnreadable?: boolean;
-  dojos?: ReadonlyArray<Dojo>;
-  models?: ReadonlyArray<Model>;
-};
+  connection?: FakeConnection
+  workingApiKeys?: ReadonlyArray<string>
+  claudeCodeLogin?: boolean
+  connectionUnreadable?: boolean
+  dojos?: ReadonlyArray<Dojo>
+  models?: ReadonlyArray<Model>
+}
 
 function mount(path: string, options: RenderOptions = {}) {
-  const user = userEvent.setup();
+  const user = userEvent.setup()
   const {
     connection,
     workingApiKeys = [],
     claudeCodeLogin = false,
     dojos = [],
     models = [],
-  } = options;
+  } = options
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       InMemoryConnectionRepository.layer,
@@ -1115,7 +1116,7 @@ function mount(path: string, options: RenderOptions = {}) {
         ? InMemoryConnectionRepository.layerFailing
         : Layer.empty,
     ),
-  );
+  )
   runtime.runSync(
     Effect.all([
       InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
@@ -1130,17 +1131,17 @@ function mount(path: string, options: RenderOptions = {}) {
       ),
       InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, dojos)),
     ]),
-  );
+  )
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
-    trailingSlash: "always",
+    trailingSlash: 'always',
     context: { runtime, queryClient: createQueryClient() },
-  });
-  render(<RouterProvider router={router} />);
+  })
+  render(<RouterProvider router={router} />)
   const events = runtime.runSync(
     InMemoryServerEventRepository.InMemoryServerEventStore.useSync((store) => store),
-  );
+  )
   return {
     user,
     router,
@@ -1148,8 +1149,8 @@ function mount(path: string, options: RenderOptions = {}) {
       runtime.runSync(
         InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.dojos)),
       ),
-    emit: (event: unknown) => act(() => events.emit("app", event)),
-    emitDojo: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
+    emit: (event: unknown) => act(() => events.emit('app', event)),
+    emitDojo: (event: Api.DojoEventDto) => act(() => events.emit('dojo', event)),
     // Main lists the Dojos as they are now; the page learns of it only from a pushed event.
     setDojos: (next: ReadonlyArray<Dojo>) =>
       runtime.runSync(
@@ -1169,7 +1170,7 @@ function mount(path: string, options: RenderOptions = {}) {
       act(() => {
         runtime.runSync(
           InMemoryConnectionRepository.InMemoryConnectionStore.use((store) => store.answers.open),
-        );
+        )
       }),
     storedConnection: () =>
       runtime.runSync(
@@ -1177,159 +1178,159 @@ function mount(path: string, options: RenderOptions = {}) {
           Ref.get(store.connection),
         ),
       ),
-  };
+  }
 }
 
 // The app opens on the newest active Dojo, so the launcher is reached from there.
 async function launcherWith(dojos: ReadonlyArray<Dojo>) {
-  const rendered = mount("/", { connection: { inUse: "api-key", hasApiKey: true }, dojos });
+  const rendered = mount('/', { connection: { inUse: 'api-key', hasApiKey: true }, dojos })
   if (dojos.some((dojo) => !dojo.archived))
-    await screen.findByRole("textbox", { name: "Message your tutor" });
-  await act(() => rendered.router.navigate({ to: "/" }));
-  await screen.findByPlaceholderText("A topic, a skill or a question");
-  return rendered;
+    await screen.findByRole('textbox', { name: 'Message your tutor' })
+  await act(() => rendered.router.navigate({ to: '/' }))
+  await screen.findByPlaceholderText('A topic, a skill or a question')
+  return rendered
 }
 
 // At the launcher the switcher is named after New Dojo, which takes the open Dojo's place.
 function launcherSwitcher() {
-  return within(screen.getByRole("navigation")).findByRole("button", { name: /^New Dojo\b/ });
+  return within(screen.getByRole('navigation')).findByRole('button', { name: /^New Dojo\b/ })
 }
 
 // Each active Dojo's row as the words the eye sees, and whether it is the open one.
 function menuRows(menu: HTMLElement) {
-  const [active] = within(menu).getAllByRole("list");
+  const [active] = within(menu).getAllByRole('list')
   return within(active as HTMLElement)
-    .queryAllByRole("link")
+    .queryAllByRole('link')
     .map((row) => ({
       text: [...row.children]
-        .filter((part) => part.getAttribute("aria-hidden") !== "true")
+        .filter((part) => part.getAttribute('aria-hidden') !== 'true')
         .map((part) => part.textContent)
-        .join(" · "),
-      current: row.getAttribute("aria-current") === "page",
-    }));
+        .join(' · '),
+      current: row.getAttribute('aria-current') === 'page',
+    }))
 }
 
 // The turn the marker on the row of the Dojo with this name shows.
 function turnOf(menu: HTMLElement, name: string) {
   return (
     rowOf(menu, name).querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn ?? null
-  );
+  )
 }
 
 function rowOf(menu: HTMLElement, name: string) {
   const found = within(menu)
-    .getAllByRole("listitem")
+    .getAllByRole('listitem')
     // A one-letter name matches its monogram too.
-    .find((item) => within(item).queryAllByText(name, { exact: true }).length > 0);
-  expect(found).toBeDefined();
-  return found as HTMLElement;
+    .find((item) => within(item).queryAllByText(name, { exact: true }).length > 0)
+  expect(found).toBeDefined()
+  return found as HTMLElement
 }
 
 // The toast sits outside the sidebar, whose badge is a status too.
 function findToast() {
   return waitFor(() => {
-    const found = screen.queryAllByRole("status").find((status) => status.closest("nav") === null);
-    expect(found).toBeDefined();
-    return found as HTMLElement;
-  });
+    const found = screen.queryAllByRole('status').find((status) => status.closest('nav') === null)
+    expect(found).toBeDefined()
+    return found as HTMLElement
+  })
 }
 
 async function renderUnlocked() {
-  const rendered = await renderAt("/", { connection: { inUse: "api-key", hasApiKey: true } });
-  await screen.findByPlaceholderText("A topic, a skill or a question");
-  return rendered;
+  const rendered = await renderAt('/', { connection: { inUse: 'api-key', hasApiKey: true } })
+  await screen.findByPlaceholderText('A topic, a skill or a question')
+  return rendered
 }
 
 function launcherBox() {
-  return screen.getByRole("textbox", { name: "What do you want to learn?" });
+  return screen.getByRole('textbox', { name: 'What do you want to learn?' })
 }
 
 // The texts of the switcher card that the sidebar shows, in the order asked.
 function switcherTexts(...texts: ReadonlyArray<string>) {
-  const sidebar = screen.getByRole("navigation");
-  return texts.filter((text) => within(sidebar).queryAllByText(text).length > 0);
+  const sidebar = screen.getByRole('navigation')
+  return texts.filter((text) => within(sidebar).queryAllByText(text).length > 0)
 }
 
 function launcherState() {
-  const box = screen.getByRole("textbox", { name: "What do you want to learn?" });
+  const box = screen.getByRole('textbox', { name: 'What do you want to learn?' })
   return {
-    disabled: box.hasAttribute("disabled"),
-    placeholder: box.getAttribute("placeholder"),
-    chip: screen.queryByText("No model yet")?.textContent ?? null,
-  };
+    disabled: box.hasAttribute('disabled'),
+    placeholder: box.getAttribute('placeholder'),
+    chip: screen.queryByText('No model yet')?.textContent ?? null,
+  }
 }
 
 // Each card's radio is named by its title, plus "In use" on the card in use.
-const RADIO_NAMES = ["Claude Code login", "Claude Code login In use", "API key", "API key In use"];
+const RADIO_NAMES = ['Claude Code login', 'Claude Code login In use', 'API key', 'API key In use']
 
 function panelState(panel: HTMLElement) {
-  const inPanel = within(panel);
-  const continueButton = inPanel.queryByRole("button", { name: "Continue" });
+  const inPanel = within(panel)
+  const continueButton = inPanel.queryByRole('button', { name: 'Continue' })
   return {
     intro: inPanel.getByText(/^(Your tutor runs|How your tutor)/).textContent,
     radios: RADIO_NAMES.flatMap((name) => {
-      const radio = inPanel.queryByRole("radio", { name });
+      const radio = inPanel.queryByRole('radio', { name })
       return radio === null
         ? []
-        : [{ name, checked: radio.getAttribute("aria-checked") === "true" }];
+        : [{ name, checked: radio.getAttribute('aria-checked') === 'true' }]
     }),
     continue:
-      continueButton === null ? null : { disabled: continueButton.hasAttribute("disabled") },
-    close: inPanel.queryByRole("button", { name: "Close" }) !== null,
-  };
+      continueButton === null ? null : { disabled: continueButton.hasAttribute('disabled') },
+    close: inPanel.queryByRole('button', { name: 'Close' }) !== null,
+  }
 }
 
-const SWITCHED_TO_API_KEY = "Switched to your API key. Your tutor uses it from its next turn.";
+const SWITCHED_TO_API_KEY = 'Switched to your API key. Your tutor uses it from its next turn.'
 
 const SWITCHED_TO_LOGIN =
-  "Switched to your Claude Code login. Your tutor uses it from its next turn.";
+  'Switched to your Claude Code login. Your tutor uses it from its next turn.'
 
-const FOUND_LOGIN = "Found on this Mac";
+const FOUND_LOGIN = 'Found on this Mac'
 
 const NO_LOGIN =
-  "No Claude Code login on this Mac. Open Terminal, run claude and sign in, then check again.";
+  'No Claude Code login on this Mac. Open Terminal, run claude and sign in, then check again.'
 
 const PANEL_MESSAGES = [
-  "The key works. Saved encrypted on this Mac.",
+  'The key works. Saved encrypted on this Mac.',
   "The key didn't work. Check it and try again.",
   FOUND_LOGIN,
   NO_LOGIN,
   SWITCHED_TO_API_KEY,
   SWITCHED_TO_LOGIN,
-];
+]
 
 // A message may set part of its text in code, so it is matched on its element's whole text.
 function panelMessages(panel: HTMLElement) {
   return PANEL_MESSAGES.filter(
     (message) =>
       within(panel).queryAllByText((_, element) => element?.textContent === message).length > 0,
-  );
+  )
 }
 
 function settingsRegions() {
-  return ["Connect Claude", "Claude"].filter(
-    (name) => screen.queryByRole("region", { name }) !== null,
-  );
+  return ['Connect Claude', 'Claude'].filter(
+    (name) => screen.queryByRole('region', { name }) !== null,
+  )
 }
 
 function screenState() {
   return {
-    navigation: screen.queryByRole("navigation") !== null,
-    showSidebar: screen.queryByRole("button", { name: "Show sidebar" }) !== null,
-    chat: screen.queryByRole("complementary") !== null,
-    showChat: screen.queryByRole("button", { name: /chat/ }) !== null,
-  };
+    navigation: screen.queryByRole('navigation') !== null,
+    showSidebar: screen.queryByRole('button', { name: 'Show sidebar' }) !== null,
+    chat: screen.queryByRole('complementary') !== null,
+    showChat: screen.queryByRole('button', { name: /chat/ }) !== null,
+  }
 }
 
 // The system appearance is a boundary the test drives, so matchMedia answers from a switch.
-function fakeColorScheme(scheme: "light" | "dark") {
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
-  let dark = scheme === "dark";
+function fakeColorScheme(scheme: 'light' | 'dark') {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>()
+  let dark = scheme === 'dark'
   window.matchMedia = (media: string) =>
     ({
       media,
       get matches() {
-        return media === "(prefers-color-scheme: dark)" && dark;
+        return media === '(prefers-color-scheme: dark)' && dark
       },
       onchange: null,
       addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
@@ -1339,12 +1340,12 @@ function fakeColorScheme(scheme: "light" | "dark") {
       addListener: () => undefined,
       removeListener: () => undefined,
       dispatchEvent: () => true,
-    }) as MediaQueryList;
+    }) as MediaQueryList
   return {
-    change(next: "light" | "dark") {
-      dark = next === "dark";
+    change(next: 'light' | 'dark') {
+      dark = next === 'dark'
       for (const listener of listeners)
-        listener({ matches: dark, media: "" } as MediaQueryListEvent);
+        listener({ matches: dark, media: '' } as MediaQueryListEvent)
     },
-  };
+  }
 }
