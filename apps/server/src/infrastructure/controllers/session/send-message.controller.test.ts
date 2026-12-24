@@ -4,10 +4,12 @@ import { join } from "node:path";
 import {
   type DojoDto,
   DojoId,
+  LessonNumber,
   ModelId,
   QueuedMessageId,
   type SendMessageQueuedResponseDto,
   Seq,
+  type TranscriptDto,
 } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref, SubscriptionRef } from "effect";
@@ -32,6 +34,7 @@ import * as FsTranscriptRepository from "../../repositories/transcript/fs-transc
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
 import { archiveDojoController } from "../dojo/archive-dojo.controller";
 import { createDojoController } from "../dojo/create-dojo.controller";
+import { getTranscriptController } from "./get-transcript.controller";
 import { sendMessageController } from "./send-message.controller";
 
 const AT = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
@@ -57,7 +60,10 @@ describe("sendMessageController", () => {
         yield* InMemoryClientEventRepository.awaitPublished(4);
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Para un ESP32" }],
+        });
 
         // Then
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
@@ -83,11 +89,180 @@ describe("sendMessageController", () => {
           pushed: [
             {
               topic: "dojo",
-              event: { _tag: "LearnerMessage", dojoId, seq: 5, text: "Para un ESP32" },
+              event: {
+                _tag: "LearnerMessage",
+                dojoId,
+                seq: 5,
+                segments: [{ _tag: "Text", text: "Para un ESP32" }],
+              },
             },
             { topic: "dojo", event: { _tag: "TurnChanged", dojoId, seq: 6, turn: "tutor" } },
           ],
         });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message quoting a passage of a lesson", () => {
+    it.effect("should send the passage to the tutor inline, tagged with its lesson and block", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        const response = yield* sendMessageController({ dojoId, segments: WHY_IT_FAILS });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          received: (yield* provider.sessions).map((session) => session.received),
+        }).toEqual({
+          response: { status: 200, body: { seq: 4 } },
+          received: [
+            [
+              KICKOFF,
+              {
+                text: '¿Por qué <passage lesson="4" block="w1">let b = a; mueve el String</passage> falla?',
+              },
+            ],
+          ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should keep the message's segments in the transcript", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        yield* sendMessageController({ dojoId, segments: WHY_IT_FAILS });
+
+        // Then
+        expect(yield* getTranscriptController({ dojoId })).toEqual({
+          status: 200,
+          body: {
+            seq: 4,
+            turn: "tutor",
+            items: [{ kind: "message", role: "learner", segments: WHY_IT_FAILS }],
+            queued: [],
+            tutorWriting: false,
+            previous: null,
+          },
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+
+    it.effect("should escape the passage's text", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        yield* sendMessageController({
+          dojoId,
+          segments: [
+            {
+              _tag: "Passage",
+              text: "Vec<&str>",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received)).toEqual([
+          [KICKOFF, { text: '<passage lesson="4" block="prose">Vec&lt;&amp;str&gt;</passage>' }],
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message quoting a passage of the Mission", () => {
+    it.effect("should send the passage to the tutor inline, tagged as the Mission's", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        yield* sendMessageController({
+          dojoId,
+          segments: [
+            { _tag: "Text", text: "¿Esto incluye " },
+            {
+              _tag: "Passage",
+              text: "Un sensor por I2C.",
+              source: { _tag: "View", view: "mission" },
+            },
+            { _tag: "Text", text: "?" },
+          ],
+        });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received)).toEqual([
+          [
+            KICKOFF,
+            { text: '¿Esto incluye <passage source="mission">Un sensor por I2C.</passage>?' },
+          ],
+        ]);
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message quoting a passage of a reference", () => {
+    it.effect("should send the passage to the tutor inline, tagged with the reference's slug", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(REPLIED);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+
+        // When
+        yield* sendMessageController({
+          dojoId,
+          segments: [
+            {
+              _tag: "Passage",
+              text: "Un valor, un dueño.",
+              source: {
+                _tag: "View",
+                view: "reference",
+                slug: "ownership",
+                title: "Ownership cheat sheet",
+              },
+            },
+          ],
+        });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect((yield* provider.sessions).map((session) => session.received)).toEqual([
+          [
+            KICKOFF,
+            { text: '<passage source="reference:ownership">Un valor, un dueño.</passage>' },
+          ],
+        ]);
       }).pipe(Effect.provide(fakes())),
     );
   });
@@ -103,7 +278,10 @@ describe("sendMessageController", () => {
         yield* InMemoryClientEventRepository.awaitPublished(2);
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Y en no_std?" }],
+        });
 
         // Then
         const id = queuedIdOf(response);
@@ -131,12 +309,50 @@ describe("sendMessageController", () => {
                 dojoId,
                 seq: 3,
                 id,
-                text: "Y en no_std?",
+                segments: [{ _tag: "Text", text: "Y en no_std?" }],
                 from: "learner",
                 lessonFinished: null,
               },
             },
           ],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a message quoting a passage, queued during the tutor's turn", () => {
+    it.effect("should send the passage inline once the turn ends, keeping its segments", () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds);
+        yield* connect();
+        yield* script(OPEN_TURN);
+        const dojoId = yield* createDojo("Rust para firmware");
+        yield* InMemoryClientEventRepository.awaitPublished(2);
+        yield* sendMessageController({ dojoId, segments: WHY_IT_FAILS });
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+
+        // When
+        yield* provider.emit([{ _tag: "TurnEnded", reason: "completed" }]);
+        yield* InMemoryClientEventRepository.awaitPublished(6);
+
+        // Then
+        const transcript = yield* getTranscriptController({ dojoId });
+        expect({
+          received: (yield* provider.sessions).map((session) => session.received),
+          learner: (transcript.body as TranscriptDto).items.filter(
+            (item) => item.kind === "message" && item.role === "learner",
+          ),
+        }).toEqual({
+          received: [
+            [
+              KICKOFF,
+              {
+                text: '¿Por qué <passage lesson="4" block="w1">let b = a; mueve el String</passage> falla?',
+              },
+            ],
+          ],
+          learner: [{ kind: "message", role: "learner", segments: WHY_IT_FAILS }],
         });
       }).pipe(Effect.provide(fakes())),
     );
@@ -151,8 +367,12 @@ describe("sendMessageController", () => {
         yield* script(OPEN_TURN);
         const dojoId = yield* createDojo("Rust para firmware");
         yield* InMemoryClientEventRepository.awaitPublished(2);
-        const a = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
-        const b = queuedIdOf(yield* sendMessageController({ dojoId, text: "b" }));
+        const a = queuedIdOf(
+          yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "a" }] }),
+        );
+        const b = queuedIdOf(
+          yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "b" }] }),
+        );
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
 
         // When
@@ -197,7 +417,10 @@ describe("sendMessageController", () => {
         yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Para un ESP32" }],
+        });
 
         // Then
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
@@ -228,7 +451,9 @@ describe("sendMessageController", () => {
         yield* script(OPEN_TURN);
         const dojoId = yield* createDojo("Rust para firmware");
         yield* InMemoryClientEventRepository.awaitPublished(2);
-        const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+        const queued = queuedIdOf(
+          yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "a" }] }),
+        );
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
         yield* provider.emit([
           {
@@ -242,7 +467,10 @@ describe("sendMessageController", () => {
         yield* InMemoryClientEventRepository.awaitPublished(5);
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "b" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "b" }],
+        });
 
         // Then
         const transcript = yield* InMemoryTranscriptRepository.InMemoryTranscriptStore;
@@ -274,7 +502,10 @@ describe("sendMessageController", () => {
         yield* InMemoryClientEventRepository.awaitPublished(3);
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Para un ESP32" }],
+        });
 
         // Then
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
@@ -331,7 +562,10 @@ describe("sendMessageController", () => {
           yield* connect();
           const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
           const openedAtLaunch = (yield* provider.sessions).length;
-          const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+          const response = yield* sendMessageController({
+            dojoId,
+            segments: [{ _tag: "Text", text: "Para un ESP32" }],
+          });
           return { openedAtLaunch, response, sessions: yield* provider.sessions };
         }).pipe(Effect.provide(fsFakes(folder)));
 
@@ -371,14 +605,19 @@ describe("sendMessageController", () => {
           yield* script(OPEN_TURN);
           const dojoId = yield* createDojo("Rust para firmware");
           yield* InMemoryClientEventRepository.awaitPublished(2);
-          const queued = queuedIdOf(yield* sendMessageController({ dojoId, text: "a" }));
+          const queued = queuedIdOf(
+            yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text: "a" }] }),
+          );
           return { dojoId, queued };
         }).pipe(Effect.provide(fsFakes(folder)));
 
         // When
         const { response, sessions, transcript } = yield* Effect.gen(function* () {
           yield* connect();
-          const response = yield* sendMessageController({ dojoId, text: "b" });
+          const response = yield* sendMessageController({
+            dojoId,
+            segments: [{ _tag: "Text", text: "b" }],
+          });
           const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
           return {
             response,
@@ -423,7 +662,10 @@ describe("sendMessageController", () => {
           ]);
           const dojoId = yield* createDojo("Rust para firmware");
           yield* InMemoryClientEventRepository.awaitPublished(4);
-          yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+          yield* sendMessageController({
+            dojoId,
+            segments: [{ _tag: "Text", text: "Para un ESP32" }],
+          });
           const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
           yield* provider.emit([
             { _tag: "TextDelta", text: "Hola, ¿para qué?" },
@@ -438,7 +680,10 @@ describe("sendMessageController", () => {
           yield* connect();
           yield* script([{ _tag: "ResumeFailed" }]);
           yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n2") }]);
-          const response = yield* sendMessageController({ dojoId, text: "Y en no_std?" });
+          const response = yield* sendMessageController({
+            dojoId,
+            segments: [{ _tag: "Text", text: "Y en no_std?" }],
+          });
           yield* InMemoryClientEventRepository.awaitPublished(3);
           const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
           const dojo = Option.getOrThrow(yield* (yield* DojoRepository).get(dojoId));
@@ -491,7 +736,10 @@ describe("sendMessageController", () => {
         yield* script([{ _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") }, CRASHED]);
         const dojoId = yield* createDojo("Rust para firmware");
         yield* InMemoryClientEventRepository.awaitPublished(3);
-        yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Para un ESP32" }],
+        });
         const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore;
         yield* Ref.set(
           connections.connection,
@@ -537,7 +785,10 @@ describe("sendMessageController", () => {
         yield* archiveDojoController({ dojoId });
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "Para un ESP32" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "Para un ESP32" }],
+        });
 
         // Then
         const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
@@ -562,7 +813,10 @@ describe("sendMessageController", () => {
         const dojoId = "9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d";
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "x" });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "x" }],
+        });
 
         // Then
         expect(response).toEqual({ status: 404, body: { _tag: "DojoNotFound" } });
@@ -578,7 +832,10 @@ describe("sendMessageController", () => {
         const dojoId = yield* createDojo("Rust para firmware");
 
         // When
-        const response = yield* sendMessageController({ dojoId, text: "  \n " });
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: "Text", text: "  \n " }],
+        });
 
         // Then
         expect(response).toEqual({ status: 400, body: { _tag: "InvalidRequest" } });
@@ -586,6 +843,27 @@ describe("sendMessageController", () => {
     );
   });
 });
+
+// The tutor's first reply, written and done, so the learner has the turn.
+const REPLIED: ReadonlyArray<ProviderEvent> = [
+  { _tag: "SessionStarted", nativeId: SessionNativeId.make("n1") },
+  { _tag: "TurnEnded", reason: "completed" },
+];
+
+const WHY_IT_FAILS = [
+  { _tag: "Text", text: "¿Por qué " },
+  {
+    _tag: "Passage",
+    text: "let b = a; mueve el String",
+    source: {
+      _tag: "LessonBlock",
+      lesson: LessonNumber.make(4),
+      blockId: "w1",
+      label: "quiz 01",
+    },
+  },
+  { _tag: "Text", text: " falla?" },
+] as const;
 
 // The tutor's first reply, still being written.
 const OPEN_TURN: ReadonlyArray<ProviderEvent> = [

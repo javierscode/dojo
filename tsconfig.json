@@ -4,7 +4,7 @@
     "lib": ["ES2024", "DOM"],
     "types": ["node"]
   },
-  "include": ["*.config.ts", "*.test.ts", "smoke"],
+  "include": ["*.config.ts", "*.test.ts", "apps/client/vitest.setup.ts", "smoke"],
   "references": [
     { "path": "./apps/server" },
     { "path": "./apps/client" },

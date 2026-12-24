@@ -8,6 +8,7 @@ import { Markdown } from "../shared/Markdown";
 import { ActivityLine } from "./ActivityLine";
 import { FailureNotice } from "./FailureNotice";
 import { FoldRow } from "./FoldRow";
+import { MessageSegments } from "./MessageSegments";
 import { QueuedMessage } from "./QueuedMessage";
 import { TurnIndicator } from "./TurnIndicator";
 
@@ -100,9 +101,10 @@ export function ChatThread({
           ) : item.role === "learner" ? (
             <article
               key={index}
+              data-slot="learner-message"
               className="ml-auto max-w-[85%] rounded-2xl bg-secondary px-3.5 py-2 whitespace-pre-wrap"
             >
-              {item.text}
+              <MessageSegments segments={item.segments} />
             </article>
           ) : (
             <article key={index}>

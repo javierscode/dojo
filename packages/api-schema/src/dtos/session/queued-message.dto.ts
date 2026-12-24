@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { LessonNumber } from "../../value-objects/lesson-number.vo";
 import { MessageSender } from "../../value-objects/message-sender.vo";
 import { QueuedMessageId } from "../../value-objects/queued-message-id.vo";
+import { MessageSegmentDto } from "../shared/message-segment.dto";
 
 /**
  * A message sent during the tutor's turn, waiting for that turn to end; the learner can delete
@@ -9,7 +10,7 @@ import { QueuedMessageId } from "../../value-objects/queued-message-id.vo";
  */
 export const QueuedMessageDto = Schema.Struct({
   id: QueuedMessageId,
-  text: Schema.String,
+  segments: Schema.Array(MessageSegmentDto),
   from: MessageSender,
   lessonFinished: Schema.NullOr(LessonNumber),
 });

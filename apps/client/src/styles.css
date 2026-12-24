@@ -15,3 +15,8 @@
 [data-flash] {
   animation: mission-flash 400ms ease-out 250ms;
 }
+
+/* A passage the learner asked about, while its token waits in the composer; AskAboutThis registers it. */
+::highlight(passage-pending) {
+  background-color: color-mix(in oklch, var(--primary) 18%, transparent);
+}

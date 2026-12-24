@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
 import { Transcript } from "../../../domain/entities/transcript.entity";
 import { SessionRepository } from "../../../domain/repositories/session.repository";
+import type { Message } from "../../../domain/value-objects/message.vo";
 
 /** What main holds: each Dojo's live transcript, and its earlier sessions' by id. */
 export type MainState = {
@@ -58,13 +59,30 @@ const FAILED = new Transcript({
   queued: [],
 });
 
+const WHY_IT_FAILS: Message = [
+  { _tag: "Text", text: "¿Por qué " },
+  {
+    _tag: "Passage",
+    text: "let b = a; mueve el String",
+    source: { _tag: "LessonBlock", lesson: LessonNumber.make(4), blockId: "w1", label: "quiz 01" },
+  },
+  { _tag: "Text", text: " falla?" },
+];
+
 const QUEUED_ID = QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b");
 
 const QUEUED = new Transcript({
   seq: Seq.make(3),
   turn: "tutor",
   items: [{ kind: "message", role: "tutor", text: "Hola" }],
-  queued: [{ id: QUEUED_ID, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+  queued: [
+    {
+      id: QUEUED_ID,
+      segments: [{ _tag: "Text", text: "Y en no_std?" }],
+      from: "learner",
+      lessonFinished: null,
+    },
+  ],
 });
 
 export const sessionRepositoryConformance = (
@@ -171,10 +189,33 @@ export const sessionRepositoryConformance = (
               turn: "tutor",
               items: [
                 { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
-                { kind: "message", role: "learner", text: "Para un ESP32" },
+                {
+                  kind: "message",
+                  role: "learner",
+                  segments: [{ _tag: "Text", text: "Para un ESP32" }],
+                },
               ],
               queued: [],
             }),
+          });
+        }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
+      );
+    });
+
+    describe("given the learner's turn, and a message quoting a passage", () => {
+      it.effect("should keep the passage in place in the sent message", () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository;
+
+          // When
+          yield* sessions.send({ dojoId: RUST, message: WHY_IT_FAILS });
+
+          // Then
+          expect((yield* sessions.transcript(RUST)).items.at(-1)).toEqual({
+            kind: "message",
+            role: "learner",
+            segments: WHY_IT_FAILS,
           });
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
       );
@@ -200,7 +241,14 @@ export const sessionRepositoryConformance = (
               seq: Seq.make(3),
               turn: "tutor",
               items: [{ kind: "message", role: "tutor", text: "Hola" }],
-              queued: [{ id, text: "Y en no_std?", from: "learner", lessonFinished: null }],
+              queued: [
+                {
+                  id,
+                  segments: [{ _tag: "Text", text: "Y en no_std?" }],
+                  from: "learner",
+                  lessonFinished: null,
+                },
+              ],
             }),
           });
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, WORKING]]) }))),

@@ -1,5 +1,5 @@
 import type * as Api from "@dojo/api-schema";
-import { DojoId, LessonNumber, Seq, SessionId, WebUrl } from "@dojo/api-schema";
+import { DojoId, LessonNumber, QueuedMessageId, Seq, SessionId, WebUrl } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -250,7 +250,7 @@ const LESSON_1_SESSION = new Transcript({
   items: [
     { kind: "date", at: "2026-12-20T09:30:00.000Z" },
     { kind: "message", role: "tutor", text: "Te propongo moves." },
-    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Vale." }] },
     { kind: "event", text: "Lesson 1 finished" },
     { kind: "activity", id: "t1", label: "Feedback saved", status: "done" },
     { kind: "message", role: "tutor", text: SUMMARY },
@@ -275,11 +275,11 @@ const LESSON_2_SESSION = new Transcript({
   items: [
     { kind: "date", at: "2026-12-20T11:00:00.000Z" },
     { kind: "message", role: "tutor", text: "Te propongo borrowing." },
-    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Vale." }] },
     { kind: "activity", id: "t2", label: "Wrote lesson 2", status: "done" },
     { kind: "message", role: "tutor", text: "Lista." },
     { kind: "failure", failure: "connection", retryAt: null },
-    { kind: "message", role: "learner", text: "Gracias." },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Gracias." }] },
   ],
   queued: [],
 });
@@ -293,16 +293,72 @@ const LONG_LIVE = new Transcript({
   ...LIVE,
   items: [
     ...LIVE.items,
-    { kind: "message", role: "learner", text: "¿Con structs?" },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "¿Con structs?" }] },
     { kind: "message", role: "tutor", text: "Sí, y con slices." },
-    { kind: "message", role: "learner", text: "Vale." },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Vale." }] },
     { kind: "message", role: "tutor", text: "Empezamos." },
   ],
 });
 
+const QUEUED_LIVE = new Transcript({
+  ...LIVE,
+  turn: "tutor",
+  queued: [
+    {
+      id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"),
+      segments: [{ _tag: "Text", text: "¿Con structs?" }],
+      from: "learner",
+      lessonFinished: null,
+    },
+  ],
+});
+
+const HINT = "Select text in a lesson, the Mission or a reference, then press ⌘L";
+
 const CLOSED_ON_YOUR_TURN = "This conversation is closed. Lesson 2's chat is live, your turn.";
 
 const SUMMED_UP = ["Feedback is in", "Your tutor also summed it up in the chat."];
+
+const BORROWS_SUMMARY: LessonSummary = {
+  number: LessonNumber.make(4),
+  status: "published",
+  title: "Préstamos mutables y Vec",
+  objective: "Predecir cuándo un préstamo impide modificar un vector.",
+  duration: 20,
+  warmup: null,
+};
+
+const BORROWS: Lesson = {
+  ...LESSON,
+  number: LessonNumber.make(4),
+  title: "Préstamos mutables y Vec",
+  objective: "Predecir cuándo un préstamo impide modificar un vector.",
+  duration: 20,
+  blocks: [
+    {
+      _tag: "Prose",
+      markdown:
+        "Por eso `push` pide `&mut self`: mientras exista una referencia compartida a un elemento, el compilador no te deja modificar el vector.",
+    },
+    {
+      _tag: "Quiz",
+      id: "w1",
+      warmup: true,
+      question: "¿Compila `let primero = &v[0];` antes de `v.push(4)`?",
+      attempts: 2,
+      options: [{ text: "Sí" }, { text: "No" }],
+      picks: [],
+      reveal: null,
+    },
+  ],
+};
+
+const SHARED = "mientras exista una referencia compartida";
+
+const FIRST = "let primero = &v[0];";
+
+// From the prose that opens lesson 1.
+const OWNER = "Each value has one owner";
 
 function lessonOf(...blocks: ReadonlyArray<LessonBlock>): Lesson {
   return { ...LESSON, blocks: [LESSON.blocks[0] as LessonBlock, ...blocks] };
@@ -2061,6 +2117,721 @@ describe("LessonPage", () => {
     });
   });
 
+  describe("given lesson 4 open, with text selected in it", () => {
+    it("should offer to ask about it, with ⌘L", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+
+      // When
+      select(SHARED);
+
+      // Then
+      const ask = await askButton();
+      expect({
+        name: nameOf(ask),
+        keys: ask.querySelector('[data-slot="kbd"]')?.textContent,
+      }).toEqual({ name: "Ask about this", keys: "⌘L" });
+    });
+
+    it("should insert it as a token where the cursor is, the cursor after it", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      await user.keyboard("¿Por qué ?{ArrowLeft}");
+      select(FIRST);
+
+      // When
+      await user.click(await askButton());
+      await user.keyboard(" falla");
+
+      // Then
+      expect(composerContent()).toEqual([`¿Por qué [${FIRST}] falla?`]);
+    });
+
+    it("should show the start of a long passage on its token", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+
+      // When
+      select(`Por eso push pide &mut self: ${SHARED}`);
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() => expect(composerContent()).toEqual(["[Por eso push pide &mut self:…]"]));
+    });
+
+    it("should name the passage's lesson and quiz, and show it whole, on hovering its token", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(FIRST);
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // When
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual(`Lesson 4, quiz 01: ${FIRST}`);
+    });
+
+    it("should name the passage's lesson as text, on hovering a token from its prose", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(SHARED);
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // When
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual(`Lesson 4, text: ${SHARED}`);
+    });
+
+    it("should keep offering to ask about it while the chat scrolls", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      const chat = await findChatHeaded("Tutor");
+      select(SHARED);
+      await askButton();
+
+      // When
+      fireEvent.scroll(threadScroll(chat));
+
+      // Then
+      expect(nameOf(await askButton())).toEqual("Ask about this");
+    });
+
+    it("should tint the passage in the lesson while its token waits in the composer", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(SHARED);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await composerToken(0);
+      expect(tinted()).toEqual([SHARED]);
+    });
+  });
+
+  describe("given lesson 4 open, with a paragraph of its prose triple-clicked", () => {
+    it("should ask about that whole paragraph", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      tripleClick(SHARED);
+
+      // When
+      await user.click(await askButton());
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual(
+        "Lesson 4, text: Por eso push pide &mut self: mientras exista una referencia compartida a un elemento, el compilador no te deja modificar el vector.",
+      );
+    });
+  });
+
+  describe("given lesson 4 open, with a selection from its quiz into the chat", () => {
+    it("should ask about only the part in the quiz", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      selectIntoChat("No");
+
+      // When
+      await user.click(await askButton());
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Lesson 4, quiz 01: No");
+    });
+  });
+
+  describe("given lesson 4 open, offering to ask about a selection that has since moved into the chat", () => {
+    it("should stop offering it", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      select(SHARED);
+      await askButton();
+
+      // When
+      moveSelectionToChat();
+      fireEvent(document, new Event("selectionchange"));
+
+      // Then
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: /^Ask about this/ })).toBeNull(),
+      );
+    });
+
+    it("should ignore a click on the offer, inserting nothing", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(SHARED);
+      const ask = await askButton();
+      moveSelectionToChat();
+
+      // When
+      fireEvent.click(ask);
+
+      // Then
+      await settle();
+      expect({ composer: composerContent(), tinted: tinted() }).toEqual({
+        composer: [""],
+        tinted: [],
+      });
+    });
+  });
+
+  describe("given lesson 4 open, with prose over a formula selected in it", () => {
+    it("should send the formula once, as the tutor wrote it", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, voltage());
+      await findLesson4();
+      await focusedComposer();
+      selectAcross("voltaje ", " sube");
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "voltaje $V(t)$ sube",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it("should take the whole formula when the selection ends inside it", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, voltage());
+      await findLesson4();
+      await focusedComposer();
+      selectAcross("voltaje ", "V");
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "voltaje $V(t)$",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe("given lesson 4 open, with lines of its code selected", () => {
+    it("should send them with their line breaks and indentation", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, {
+        lessons: [BORROWS_SUMMARY],
+        published: [
+          {
+            ...BORROWS,
+            blocks: [
+              {
+                _tag: "Code",
+                language: "python",
+                code: "def total(xs):\n    s = 0\n    for x in xs:\n        s += x\n    return s",
+              },
+            ],
+          },
+        ],
+      });
+      await findLesson4();
+      await focusedComposer();
+      await highlightedCode();
+      select("def total(xs):\n    s = 0\n    for x in xs:\n        s += x");
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "def total(xs):\n    s = 0\n    for x in xs:\n        s += x",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe("given lesson 4 open, with a selection from its prose over its quiz", () => {
+    it("should send each block on its own line, without the quiz's number and head", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      selectAcross("el vector", "v.push(4)");
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "el vector.\n¿Compila let primero = &v[0]; antes de v.push(4)",
+              source: { _tag: "LessonBlock", lesson: 4, blockId: "prose", label: "text" },
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe("given lesson 4 open, with a passage in the composer", () => {
+    it("should add another token on the next ⌘L, after the first", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(SHARED);
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      select(FIRST);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() =>
+        expect(composerContent()).toEqual([`[${SHARED.slice(0, 28)}…][${FIRST}]`]),
+      );
+    });
+
+    it("should remove the token on ⌫ right after it, and nothing else", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      await user.keyboard("Mira ");
+      select(FIRST);
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.keyboard("{Backspace}");
+
+      // Then
+      expect(composerContent()).toEqual(["Mira "]);
+    });
+
+    it("should keep the tint of a passage inside it once its own token goes", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      select(`Por eso push pide &mut self: ${SHARED}`);
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      select(SHARED);
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(1);
+
+      // When
+      await user.keyboard("{ArrowLeft}{Backspace}");
+
+      // Then
+      await waitFor(() => expect(composerContent()).toEqual([`[${SHARED.slice(0, 28)}…]`]));
+      expect(tinted()).toEqual([SHARED]);
+    });
+
+    it("should send the message with its passage in place, and untint it", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      await user.keyboard("¿Por qué ");
+      select(FIRST);
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.keyboard(" falla?{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect({ sent: sent(), tinted: tinted() }).toEqual({
+        sent: [
+          {
+            dojoId: RUST,
+            message: [
+              { _tag: "Text", text: "¿Por qué " },
+              {
+                _tag: "Passage",
+                text: FIRST,
+                source: { _tag: "LessonBlock", lesson: 4, blockId: "w1", label: "quiz 01" },
+              },
+              { _tag: "Text", text: " falla?" },
+            ],
+          },
+        ],
+        tinted: [],
+      });
+    });
+
+    it("should keep the token in the sent message, with the same tooltip", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      await focusedComposer();
+      await user.keyboard("¿Por qué ");
+      select(FIRST);
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+      await user.keyboard(" falla?{Enter}");
+
+      // When
+      const bubble = await findLearnerBubble();
+      await user.hover(within(bubble).getByText(FIRST));
+
+      // Then
+      expect({
+        bubble: contentOf(bubble),
+        tooltip: (await tooltip()).textContent,
+      }).toEqual({
+        bubble: `¿Por qué [${FIRST}] falla?`,
+        tooltip: `Lesson 4, quiz 01: ${FIRST}`,
+      });
+    });
+  });
+
+  describe("given lesson 1 open, with a passage from the prose before a quiz to the prose after it in the composer", () => {
+    it("should count down the quiz's tries on a wrong pick", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(lessonOf(MOVES, { _tag: "Prose", markdown: "Then the compiler checks it." })),
+      );
+      const quiz = await findQuiz(0);
+      await focusedComposer();
+      selectAcross("Each value", "checks it");
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.click(within(quiz).getByRole("button", { name: /Copies it/ }));
+
+      // Then
+      await waitFor(() => expect(quizState(quiz).head).toEqual("Quiz1 try left"));
+    });
+  });
+
+  describe("given finished lesson 1 open, its conversation read-only in the chat, with text selected in it", () => {
+    it("should switch the chat to the live session with the token in its composer, keeping lesson 1 in the centre", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { location } = renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      const chat = await findChatHeaded("Lesson 1 conversation");
+      select(OWNER);
+
+      // When
+      await user.click(await askButton());
+
+      // Then
+      await composerToken(0);
+      expect({
+        path: location(),
+        centre: screen.getByRole("heading", { level: 1 }).textContent,
+        header: chatHeaderOf(chat),
+        thread: threadOf(chat),
+        composer: composerContent(),
+      }).toEqual({
+        path: `/dojos/${RUST}/lessons/1/`,
+        centre: "Ownership and borrowing",
+        header: "TutorPlanningYour turn",
+        thread: [FOLD_ROW, "Te propongo borrowing."],
+        composer: [`[${OWNER}]`],
+      });
+    });
+
+    it("should name lesson 1 on the token, and send the passage as lesson 1's", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { sent } = renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      await findChatHeaded("Lesson 1 conversation");
+      select(OWNER);
+      await user.click(await askButton());
+      await user.hover(await composerToken(0));
+      const named = (await tooltip()).textContent;
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect({ named, sent: sent() }).toEqual({
+        named: `Lesson 1, text: ${OWNER}`,
+        sent: [
+          {
+            dojoId: RUST,
+            message: [
+              {
+                _tag: "Passage",
+                text: OWNER,
+                source: { _tag: "LessonBlock", lesson: 1, blockId: "prose", label: "text" },
+              },
+            ],
+          },
+        ],
+      });
+    });
+
+    it("should show lesson 1's conversation again once the learner leaves it and comes back", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, past(PAST));
+      await findChatHeaded("Lesson 1 conversation");
+      select(OWNER);
+      await user.click(await askButton());
+      await composerToken(0);
+      const lessons = screen.getByRole("list", { name: "Lessons" });
+      await user.click(within(lessons).getByRole("link", { name: /Being agreed/ }));
+      await screen.findByRole("heading", { level: 1, name: "Being agreed" });
+
+      // When
+      await user.click(within(lessons).getByRole("link", { name: /Ownership and borrowing/ }));
+
+      // Then
+      const chat = await findChatHeaded("Lesson 1 conversation");
+      expect(barOf(chat)).toEqual({ text: CLOSED_ON_YOUR_TURN, back: "Back to live chat" });
+    });
+  });
+
+  describe("given lesson 4 open, with nothing selected", () => {
+    it("should focus the composer on ⌘L, inserting nothing", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      const heading = await findLesson4();
+      const composer = await focusedComposer();
+      await user.click(heading);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() => expect(document.activeElement).toBe(composer));
+      expect(composerContent()).toEqual([""]);
+    });
+  });
+
+  describe("given lesson 4 open, with the chat hidden", () => {
+    it("should show the chat and focus the composer on ⌘L with nothing selected", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      const heading = await findLesson4();
+      const composer = await focusedComposer();
+      await user.click(within(chatOf()).getByRole("button", { name: "Hide chat" }));
+      await user.click(heading);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() => expect(document.activeElement).toBe(composer));
+      expect({
+        hidden: chatAside().getAttribute("aria-hidden"),
+        composer: composerContent(),
+      }).toEqual({ hidden: "false", composer: [""] });
+    });
+
+    it("should show the chat with the passage's token in the composer on ⌘L", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      const composer = await focusedComposer();
+      await user.click(within(chatOf()).getByRole("button", { name: "Hide chat" }));
+      select(FIRST);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await composerToken(0);
+      expect({
+        hidden: chatAside().getAttribute("aria-hidden"),
+        focused: document.activeElement === composer,
+        composer: composerContent(),
+      }).toEqual({ hidden: "false", focused: true, composer: [`[${FIRST}]`] });
+    });
+  });
+
+  describe("given lesson 4 open, with Settings open", () => {
+    it("should close Settings and focus the composer on ⌘L with nothing selected", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { emitApp } = renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      const heading = await findLesson4();
+      const composer = await focusedComposer();
+      emitApp({ _tag: "SettingsToggleRequested" });
+      await screen.findByRole("region", { name: "Claude" });
+      await user.click(heading);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await waitFor(() => expect(document.activeElement).toBe(composer));
+      expect({
+        settings: screen.queryByRole("region", { name: "Claude" }),
+        composer: composerContent(),
+      }).toEqual({ settings: null, composer: [""] });
+    });
+
+    it("should close Settings with the passage's token in the composer on ⌘L", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { emitApp } = renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+      await findLesson4();
+      const composer = await focusedComposer();
+      emitApp({ _tag: "SettingsToggleRequested" });
+      await screen.findByRole("region", { name: "Claude" });
+      select(FIRST);
+
+      // When
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // Then
+      await composerToken(0);
+      expect({
+        settings: screen.queryByRole("region", { name: "Claude" }),
+        focused: document.activeElement === composer,
+        composer: composerContent(),
+      }).toEqual({ settings: null, focused: true, composer: [`[${FIRST}]`] });
+    });
+  });
+
+  describe("given lesson 4 open, with no message in the live chat", () => {
+    it("should hint at asking about a selection", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/4/`, borrows());
+
+      // When
+      await findLesson4();
+
+      // Then
+      const hint = await waitFor(() => {
+        const found = chatOf().querySelector<HTMLElement>('[data-slot="empty-chat-hint"]');
+        expect(found).not.toBeNull();
+        return found as HTMLElement;
+      });
+      expect(hint.textContent).toEqual(HINT);
+    });
+  });
+
+  describe("given lesson 2 being agreed, with only the tutor's message in the live chat", () => {
+    it("should hint at asking about a selection", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/2/`, past(PAST));
+
+      // When
+      const chat = await findChatHeaded("Tutor");
+
+      // Then
+      expect(chat.querySelector('[data-slot="empty-chat-hint"]')?.textContent).toEqual(HINT);
+    });
+  });
+
+  describe("given lesson 2 being agreed, with the learner's message sent in the live chat", () => {
+    it("should leave the hint out", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/2/`, { ...past(PAST), live: LONG_LIVE });
+
+      // When
+      const chat = await findChatHeaded("Tutor");
+
+      // Then
+      expect(chat.querySelector('[data-slot="empty-chat-hint"]')).toBeNull();
+    });
+  });
+
+  describe("given lesson 2 being agreed, with the learner's message queued in the live chat", () => {
+    it("should leave the hint out", async () => {
+      // Given
+      renderAt(`/dojos/${RUST}/lessons/2/`, { ...past(PAST), live: QUEUED_LIVE });
+
+      // When
+      const chat = await findChatHeaded("Tutor");
+
+      // Then
+      expect(chat.querySelector('[data-slot="empty-chat-hint"]')).toBeNull();
+    });
+  });
+
   describe("given a lesson number that isn't one", () => {
     it("should say the lesson doesn't exist", async () => {
       // Given
@@ -2074,6 +2845,187 @@ describe("LessonPage", () => {
     });
   });
 });
+
+function borrows() {
+  return { lessons: [BORROWS_SUMMARY], published: [BORROWS] };
+}
+
+function voltage() {
+  return {
+    lessons: [BORROWS_SUMMARY],
+    published: [
+      {
+        ...BORROWS,
+        blocks: [{ _tag: "Prose", markdown: "El voltaje $V(t)$ sube con el tiempo." }],
+      },
+    ],
+  } satisfies Parameters<typeof renderAt>[1];
+}
+
+function findLesson4() {
+  return screen.findByRole("heading", { level: 1, name: "Préstamos mutables y Vec" });
+}
+
+// Shiki loads a language on first use and then replaces the plain code, which would drop a
+// selection made in it before; a learner selects the code they see highlighted.
+function highlightedCode() {
+  return waitFor(
+    () => expect(screen.getByRole("main").querySelector("article .shiki")).not.toBeNull(),
+    // Loading Shiki and a grammar is the slowest step here when suites run side by side.
+    { timeout: 4000 },
+  );
+}
+
+// Selects `text` in the lesson as a drag would, across the elements it spans, and lets go.
+function select(text: string) {
+  const article = screen.getByRole("main").querySelector("article") as HTMLElement;
+  const nodes: Array<Text> = [];
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  const whole = nodes.map((node) => node.data).join("");
+  const start = whole.indexOf(text);
+  if (start === -1) throw new Error(`The lesson doesn't say "${text}"`);
+  const range = document.createRange();
+  let offset = 0;
+  for (const node of nodes) {
+    const end = offset + node.data.length;
+    if (start >= offset && start < end) range.setStart(node, start - offset);
+    if (start + text.length > offset && start + text.length <= end)
+      range.setEnd(node, start + text.length - offset);
+    offset = end;
+  }
+  const selection = document.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  fireEvent.mouseUp(range.startContainer.parentElement as HTMLElement);
+}
+
+// Selects from `from` in the lesson's text to the end of `to`, the first rendered text that says
+// it after `from`, as a drag over a formula would, and lets go.
+function selectAcross(from: string, to: string) {
+  const article = screen.getByRole("main").querySelector("article") as HTMLElement;
+  const nodes: Array<Text> = [];
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT, (node) =>
+    node.parentElement?.closest(".katex-mathml")
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT,
+  );
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  const start = nodes.findIndex((node) => node.data.includes(from));
+  const end = nodes.findIndex((node, index) => index > start && node.data.includes(to));
+  if (start === -1 || end === -1) throw new Error(`The lesson doesn't say "${from}…${to}"`);
+  const startNode = nodes[start] as Text;
+  const endNode = nodes[end] as Text;
+  const range = document.createRange();
+  range.setStart(startNode, startNode.data.indexOf(from));
+  range.setEnd(endNode, endNode.data.indexOf(to) + to.length);
+  const selection = document.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  fireEvent.mouseUp(startNode.parentElement as HTMLElement);
+}
+
+// Presses three times on the text node saying `text` in the lesson, as a triple-click does; happy-dom
+// selects nothing on its own.
+function tripleClick(text: string) {
+  const article = screen.getByRole("main").querySelector("article") as HTMLElement;
+  const node = textNodesOf(article).find((candidate) => candidate.data.includes(text));
+  if (node === undefined) throw new Error(`The lesson doesn't say "${text}"`);
+  const target = node.parentElement as HTMLElement;
+  for (const detail of [1, 2, 3]) {
+    fireEvent.mouseDown(target, { detail });
+    fireEvent.mouseUp(target, { detail });
+    fireEvent.click(target, { detail });
+  }
+}
+
+// Selects from the lesson's text node saying exactly `from` to the end of the chat's first text, as
+// a drag past the lesson would, and lets go.
+function selectIntoChat(from: string) {
+  const article = screen.getByRole("main").querySelector("article") as HTMLElement;
+  const start = textNodesOf(article).find((node) => node.data === from);
+  const end = textNodesOf(chatOf()).find((node) => node.data.trim() !== "");
+  if (start === undefined || end === undefined) throw new Error(`The lesson doesn't say "${from}"`);
+  if (!(start.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING))
+    throw new Error("The chat comes before the lesson");
+  const range = document.createRange();
+  range.setStart(start, 0);
+  range.setEnd(end, end.data.length);
+  const selection = document.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  fireEvent.mouseUp(start.parentElement as HTMLElement);
+}
+
+// Selects the chat's first text in one step, as a triple-click running out of the lesson does,
+// without letting go in the lesson.
+function moveSelectionToChat() {
+  const node = textNodesOf(chatOf()).find((candidate) => candidate.data.trim() !== "");
+  if (node === undefined) throw new Error("The chat shows no text");
+  (document.getSelection() as Selection).setBaseAndExtent(node, 0, node, node.data.length);
+}
+
+function textNodesOf(root: HTMLElement): Array<Text> {
+  const nodes: Array<Text> = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  return nodes;
+}
+
+function askButton() {
+  return screen.findByRole("button", { name: /^Ask about this/ });
+}
+
+// The composer takes focus on its own, and typing before then would land outside its text.
+async function focusedComposer() {
+  const composer = await screen.findByRole("textbox", { name: "Message your tutor" });
+  await waitFor(() => expect(document.activeElement).toBe(composer));
+  return composer;
+}
+
+// Each line of the composer, its tokens in brackets.
+function composerContent() {
+  return [...screen.getByRole("textbox", { name: "Message your tutor" }).querySelectorAll("p")].map(
+    contentOf,
+  );
+}
+
+function composerToken(index: number) {
+  return waitFor(() => {
+    const tokens = screen
+      .getByRole("textbox", { name: "Message your tutor" })
+      .querySelectorAll<HTMLElement>('[data-slot="passage-token"]');
+    expect(tokens.length).toBeGreaterThan(index);
+    return tokens[index] as HTMLElement;
+  });
+}
+
+// An element's text, each token's in brackets.
+function contentOf(element: Element): string {
+  if (element.matches('[data-slot="passage-token"]')) return `[${element.textContent}]`;
+  return [...element.childNodes]
+    .map((node) => (node instanceof Element ? contentOf(node) : (node.textContent ?? "")))
+    .join("");
+}
+
+// The text each tint paints. One whose text the page replaced paints nothing: a browser collapses
+// it, and happy-dom, which keeps no range live, leaves it on the removed nodes.
+function tinted() {
+  return [...(CSS.highlights.get("passage-pending") ?? [])]
+    .filter((range) => range.startContainer.isConnected && range.endContainer.isConnected)
+    .map(String)
+    .filter((text) => text !== "");
+}
+
+function findLearnerBubble() {
+  return waitFor(() => {
+    const bubble = within(chatOf())
+      .getByRole("log", { name: "Conversation" })
+      .querySelector<HTMLElement>('[data-slot="learner-message"]');
+    expect(bubble).not.toBeNull();
+    return bubble as HTMLElement;
+  });
+}
 
 function answerable(lesson: Lesson) {
   return {
@@ -2119,6 +3071,11 @@ function enabledAnswerControls() {
 
 function chatOf() {
   return screen.getByRole("complementary", { name: "Chat" });
+}
+
+// Found while hidden too, which takes it out of the accessibility tree.
+function chatAside() {
+  return screen.getByRole("complementary", { name: "Chat", hidden: true });
 }
 
 function chatHeaderOf(chat: HTMLElement) {
@@ -2471,6 +3428,10 @@ function renderAt(
   return {
     location: () => router.state.location.pathname,
     go: (to: string) => act(() => router.history.push(to)),
+    sent: () =>
+      runtime.runSync(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),
+      ),
     setLessons,
     setPublished,
     setPhase,
@@ -2481,5 +3442,6 @@ function renderAt(
     setUnreadable,
     finished,
     emit: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
+    emitApp: (event: Api.SettingsToggleRequestedDto) => act(() => events.emit("app", event)),
   };
 }

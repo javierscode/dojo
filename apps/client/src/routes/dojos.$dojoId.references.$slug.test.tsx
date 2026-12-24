@@ -1,7 +1,7 @@
 import { DojoId, ReferenceSlug, Seq } from "@dojo/api-schema";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -136,6 +136,60 @@ describe("ReferencePage", () => {
       await waitFor(() => expect(path()).toEqual(`/dojos/${RUST}/references/`));
     });
   });
+
+  describe("given a reference open, with text selected in it", () => {
+    it("should name the reference on hovering the passage's token", async () => {
+      // Given
+      const { user } = renderAt(`/dojos/${RUST}/references/ownership/`, {
+        references: [OWNERSHIP],
+      });
+      await screen.findByRole("heading", { level: 1, name: "Ownership cheat sheet" });
+      await focusedComposer();
+      select("the rules");
+      await user.keyboard("{Meta>}l{/Meta}");
+
+      // When
+      await user.hover(await composerToken(0));
+
+      // Then
+      expect((await tooltip()).textContent).toEqual("Reference: Ownership cheat sheet: the rules");
+    });
+
+    it("should send the passage tagged with the reference", async () => {
+      // Given
+      const { user, sent } = renderAt(`/dojos/${RUST}/references/ownership/`, {
+        references: [OWNERSHIP],
+      });
+      await screen.findByRole("heading", { level: 1, name: "Ownership cheat sheet" });
+      await focusedComposer();
+      select("the rules");
+      await user.keyboard("{Meta>}l{/Meta}");
+      await composerToken(0);
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()).toEqual([
+        {
+          dojoId: RUST,
+          message: [
+            {
+              _tag: "Passage",
+              text: "the rules",
+              source: {
+                _tag: "View",
+                view: "reference",
+                slug: "ownership",
+                title: "Ownership cheat sheet",
+              },
+            },
+          ],
+        },
+      ]);
+    });
+  });
 });
 
 function renderAt(
@@ -207,5 +261,62 @@ function renderAt(
   });
   const user = userEvent.setup();
   render(<RouterProvider router={router} />);
-  return { user, path: () => router.state.location.pathname };
+  return {
+    user,
+    path: () => router.state.location.pathname,
+    sent: () =>
+      runtime.runSync(
+        InMemorySessionRepository.InMemorySessionStore.use((store) => Ref.get(store.sent)),
+      ),
+  };
+}
+
+// Selects `text` in the page as a drag would, across the elements it spans, and lets go.
+function select(text: string) {
+  const main = screen.getByRole("main");
+  const nodes: Array<Text> = [];
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  const whole = nodes.map((node) => node.data).join("");
+  const start = whole.indexOf(text);
+  if (start === -1) throw new Error(`The page doesn't say "${text}"`);
+  const range = document.createRange();
+  let offset = 0;
+  for (const node of nodes) {
+    const end = offset + node.data.length;
+    if (start >= offset && start < end) range.setStart(node, start - offset);
+    if (start + text.length > offset && start + text.length <= end)
+      range.setEnd(node, start + text.length - offset);
+    offset = end;
+  }
+  const selection = document.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  fireEvent.mouseUp(range.startContainer.parentElement as HTMLElement);
+}
+
+// The composer takes focus on its own, and typing before then would land outside its text.
+async function focusedComposer() {
+  const composer = await screen.findByRole("textbox", { name: "Message your tutor" });
+  await waitFor(() => expect(document.activeElement).toBe(composer));
+  return composer;
+}
+
+function composerToken(index: number) {
+  return waitFor(() => {
+    const tokens = screen
+      .getByRole("textbox", { name: "Message your tutor" })
+      .querySelectorAll<HTMLElement>('[data-slot="passage-token"]');
+    expect(tokens.length).toBeGreaterThan(index);
+    return tokens[index] as HTMLElement;
+  });
+}
+
+// Base UI gives a tooltip no role, so it is found by the slot its content carries.
+function tooltip() {
+  return waitFor(() => {
+    const content = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]');
+    expect(content).not.toBeNull();
+    return content as HTMLElement;
+  });
 }

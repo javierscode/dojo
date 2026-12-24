@@ -1,9 +1,21 @@
 import { DojoId, type LessonNumber } from "@dojo/api-schema";
-import { createFileRoute, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Outlet,
+  useLocation,
+  useMatch,
+  useNavigate,
+} from "@tanstack/react-router";
 import { HistoryIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { SelectiveProvider } from "react-selective-context";
+import {
+  ChatColumnContext,
+  useChatColumn,
+  useSetChatColumn,
+} from "../application/contexts/chat/chat-column.context";
+import { PendingPassagesContext } from "../application/contexts/chat/pending-passages.context";
 import {
   MissionArrivalContext,
   useMissionArrival,
@@ -21,6 +33,9 @@ import { useDojoEvents } from "../application/subscriptions/session/use-dojo-eve
 import { useTranscript } from "../application/queries/session/use-transcript.query";
 import type { Dojo } from "../domain/entities/dojo.entity";
 import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
+import { initialChatColumn, navigated, showsLiveOn } from "../domain/states/chat-column.state";
+import { showChat } from "../domain/states/layout.state";
+import { noPendingPassages } from "../domain/states/pending-passages.state";
 import { type ClosedSession, TutorChat } from "../ui/components/chat/TutorChat";
 import { DojoSidebar } from "../ui/components/dojo/DojoSidebar";
 import { DojoStatus } from "../ui/components/dojo/DojoStatus";
@@ -33,7 +48,11 @@ export const Route = createFileRoute("/dojos/$dojoId")({
 function DojoLayout() {
   return (
     <SelectiveProvider context={MissionArrivalContext} initialState={null}>
-      <DojoFrame />
+      <SelectiveProvider context={PendingPassagesContext} initialState={noPendingPassages}>
+        <SelectiveProvider context={ChatColumnContext} initialState={initialChatColumn}>
+          <DojoFrame />
+        </SelectiveProvider>
+      </SelectiveProvider>
     </SelectiveProvider>
   );
 }
@@ -123,19 +142,24 @@ function ChatHeader({ dojo, closed }: { dojo: Dojo; closed: ClosedLessonSession 
 type ClosedLessonSession = ClosedSession & { readonly number: LessonNumber };
 
 // The chat follows the centre: a closed lesson shows its session, and every other page the live
-// one. The live lesson is the newest, agreed or not.
+// one, as does a closed lesson's page once the learner summons the live session there. The live
+// lesson is the newest, agreed or not.
 function useClosedSession(
   id: DojoId | null,
   lessons: ReadonlyArray<LessonSummary>,
 ): ClosedLessonSession | null {
   const navigate = useNavigate();
+  const page = useLocation({ select: (location) => location.pathname });
+  const setChatColumn = useSetChatColumn();
+  const summonedHere = useChatColumn((column) => showsLiveOn(column, page));
+  useEffect(() => setChatColumn(navigated(page)), [page, setChatColumn]);
   const match = useMatch({ from: "/dojos/$dojoId/lessons/$number", shouldThrow: false });
   const liveNumber = Math.max(0, ...lessons.map((lesson) => lesson.number));
   const centre = lessons.find(
     (lesson) => String(lesson.number) === match?.params.number && lesson.status === "published",
   );
   const { data: lesson } = useLesson(id, centre?.number ?? null);
-  if (id === null || lesson === undefined || !lesson.closed) return null;
+  if (id === null || lesson === undefined || !lesson.closed || summonedHere) return null;
   return {
     number: lesson.number,
     sessionId: lesson.sessionId,
@@ -170,7 +194,7 @@ function useMoveOnArrival(id: DojoId | null, saved: boolean | undefined): boolea
   useLayoutEffect(() => {
     if (move === null) return;
     // The conversation goes to the chat column, so a column hidden in another Dojo opens.
-    setLayout((layout) => ({ ...layout, chat: "shown" }));
+    setLayout(showChat);
     if (!move.motion) return;
     setArrival(move.id);
     const exited = setTimeout(() => setMove(null), EXIT_MS);

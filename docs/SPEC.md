@@ -297,8 +297,8 @@ When the learner finishes, the app reloads every `custom` block marked `answer` 
 - **Asking about a selection** ([prototype](prototypes/ask-selection.html)):
   - Selecting text in a lesson or a Dojo view shows "Ask about this", with <kbd>⌘L</kbd> beside it.
   - Either one inserts the selection into the message as a quote token where the cursor is, then puts the cursor after it. Each <kbd>⌘L</kbd> adds another token, so one message can ask about several passages. <kbd>⌫</kbd> removes a token like a character.
-  - A token shows the start of its passage. Hovering it shows the whole passage, with its lesson and block. The sent message keeps the tokens in place.
-  - The passage stays tinted in the lesson until the message is sent.
+  - A token shows the start of its passage. Hovering it shows the whole passage, with its lesson and block, scrolling when it is long. A passage holds up to 2000 characters, and a longer selection is cut there with "…". It keeps each block on its own line and code's line breaks and indentation, and leaves out a practice panel's number and head. The sent message keeps the tokens in place.
+  - The passage stays tinted until the message is sent, while its page stays open.
   - <kbd>⌘L</kbd> with nothing selected only focuses the composer.
 - **Main screen:** three columns: the sidebar, the lesson and the chat ([prototype](prototypes/main-screen.html)).
   - The sidebar hides with <kbd>⌘B</kbd> or its button, leaving the lesson and the chat.

@@ -1061,7 +1061,12 @@ describe("InterviewPage's failed turns", () => {
       await screen.findByRole("button", { name: "Try again" });
 
       // When
-      emit({ _tag: "LearnerMessage", dojoId: RUST, seq: Seq.make(5), text: "¿Sigues?" });
+      emit({
+        _tag: "LearnerMessage",
+        dojoId: RUST,
+        seq: Seq.make(5),
+        segments: [{ _tag: "Text", text: "¿Sigues?" }],
+      });
       emit({ _tag: "TurnChanged", dojoId: RUST, seq: Seq.make(6), turn: "tutor" });
 
       // Then
@@ -1239,9 +1244,9 @@ const LONG = new Transcript({
   turn: "learner",
   items: [
     { kind: "message", role: "tutor", text: "Hola, ¿para qué?" },
-    { kind: "message", role: "learner", text: "Para un ESP32" },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Para un ESP32" }] },
     { kind: "message", role: "tutor", text: "¿Qué quieres que haga?" },
-    { kind: "message", role: "learner", text: "Leer un sensor" },
+    { kind: "message", role: "learner", segments: [{ _tag: "Text", text: "Leer un sensor" }] },
     { kind: "message", role: "tutor", text: "¿Cada cuánto?" },
     { kind: "message", role: "tutor", text: "¿Y el reloj?" },
   ],
@@ -1376,14 +1381,19 @@ const WRITING = new Transcript({
 
 const QUEUED_A = {
   id: QueuedMessageId.make("5b1e2f3a-4c5d-4e6f-8a7b-9c0d1e2f3a4b"),
-  text: "a",
+  segments: [{ _tag: "Text" as const, text: "a" }],
   from: "learner" as const,
   lessonFinished: null,
 };
 
 const FINISH_QUEUED = {
   id: QueuedMessageId.make("6c2f3a4b-5d6e-4f7a-8b9c-0d1e2f3a4b5c"),
-  text: 'The learner finished lesson 1. Their answers, by block:\n\n```json\n[{ "id": "w1", "type": "quiz", "unanswered": true }]\n```',
+  segments: [
+    {
+      _tag: "Text" as const,
+      text: 'The learner finished lesson 1. Their answers, by block:\n\n```json\n[{ "id": "w1", "type": "quiz", "unanswered": true }]\n```',
+    },
+  ],
   from: "app" as const,
   lessonFinished: LessonNumber.make(1),
 };

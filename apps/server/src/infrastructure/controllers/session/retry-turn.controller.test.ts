@@ -350,7 +350,7 @@ const fail = Effect.fn(function* (published: number, kind: TurnFailure = "connec
 });
 
 const queue = Effect.fn(function* (dojoId: DojoId, text: string) {
-  const response = yield* sendMessageController({ dojoId, text });
+  const response = yield* sendMessageController({ dojoId, segments: [{ _tag: "Text", text }] });
   return (
     (response.body as Partial<SendMessageQueuedResponseDto>).queued?.id ??
     QueuedMessageId.make("00000000-0000-4000-8000-000000000000")

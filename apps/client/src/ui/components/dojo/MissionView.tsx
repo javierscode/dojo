@@ -1,4 +1,5 @@
 import type { Mission } from "../../../domain/entities/mission.entity";
+import type { PassageSource } from "../../../domain/value-objects/message.vo";
 import { Markdown } from "../shared/Markdown";
 import { ViewPage } from "./ViewPage";
 
@@ -7,11 +8,18 @@ export type MissionViewProps = { mission: Mission };
 /** The mission read like a document: why, then what success looks like and its limits. */
 export function MissionView({ mission }: MissionViewProps) {
   return (
-    <ViewPage title="Mission" what="your mission">
+    <ViewPage
+      title="Mission"
+      what="your mission"
+      source={mission.kind === "missing" ? null : MISSION}
+      revision={JSON.stringify(mission)}
+    >
       <MissionBody mission={mission} />
     </ViewPage>
   );
 }
+
+const MISSION: PassageSource = { _tag: "View", view: "mission" };
 
 const DOC = "font-serif text-[17px] leading-[1.65]";
 

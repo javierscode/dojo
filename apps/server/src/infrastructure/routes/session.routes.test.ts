@@ -47,7 +47,7 @@ describe("sessionRoutes", () => {
 
       // When
       const response = await registry
-        .invoke("session.send", { dojoId, text: "Para un ESP32" })
+        .invoke("session.send", { dojoId, segments: [{ _tag: "Text", text: "Para un ESP32" }] })
         .finally(() => runtime.dispose());
 
       // Then
@@ -57,7 +57,10 @@ describe("sessionRoutes", () => {
     it("should reach deleteQueuedMessageController on session.deleteQueued", async () => {
       // Given
       const { registry, runtime, dojoId } = await registered();
-      const sent = await registry.invoke("session.send", { dojoId, text: "Para un ESP32" });
+      const sent = await registry.invoke("session.send", {
+        dojoId,
+        segments: [{ _tag: "Text", text: "Para un ESP32" }],
+      });
       const { id } = (sent.body as SendMessageQueuedResponseDto).queued;
 
       // When

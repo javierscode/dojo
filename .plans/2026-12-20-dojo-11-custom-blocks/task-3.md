@@ -21,7 +21,7 @@ Tested through page tests of `/dojos/$dojoId/lessons/$number` with a fake iframe
 ## Constraints
 
 - The plan's Constraints on the bridge and failure.
-- `ask` text follows the passage cap from plan 10: 160 characters plus "…".
+- `ask` text follows the passage cap from plan 10: 2000 characters plus "…".
 - The label of an answer block is "interactive" and its panel number. A figure's is "figure".
 
 ## Interfaces

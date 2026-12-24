@@ -118,6 +118,23 @@ function practiceNumbers(blocks: ReadonlyArray<LessonBlock>): ReadonlyArray<numb
   });
 }
 
+/**
+ * The block a passage selected in the lesson comes from, by id, and how the lesson names it: its
+ * type and panel number, as in "quiz 01". Text outside the panels is "prose", named "text".
+ */
+export function passageBlockOf(
+  blocks: ReadonlyArray<LessonBlock>,
+  blockId: string | null,
+): { readonly blockId: string; readonly label: string } {
+  const numbers = practiceNumbers(blocks);
+  const index = blocks.findIndex((block) => "id" in block && block.id === blockId);
+  const block = blocks[index];
+  const number = numbers[index];
+  if (blockId === null || block === undefined || number == null)
+    return { blockId: "prose", label: "text" };
+  return { blockId, label: `${block._tag.toLowerCase()} ${String(number).padStart(2, "0")}` };
+}
+
 /** Whether the learner answers the block: a quiz, a freeform block, or a custom one marked `answer`. */
 export function holdsAnswer(block: LessonBlock): boolean {
   return (

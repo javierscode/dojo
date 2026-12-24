@@ -1,10 +1,11 @@
 import * as Api from "@dojo/api-schema";
-import { DojoId, Seq } from "@dojo/api-schema";
+import { DojoId, LessonNumber, Seq } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
 import type { Transcript } from "../../../domain/entities/transcript.entity";
+import type { Message } from "../../../domain/value-objects/message.vo";
 import { SessionRepository } from "../../../domain/repositories/session.repository";
 import type { Invoke } from "../../ipc-transport";
 import { layer } from "./ipc-session.repository";
@@ -14,9 +15,19 @@ sessionRepositoryConformance((main: MainState) => layer(stubMain(main)));
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 
+const WHY_IT_FAILS: Message = [
+  { _tag: "Text", text: "¿Por qué " },
+  {
+    _tag: "Passage",
+    text: "let b = a; mueve el String",
+    source: { _tag: "LessonBlock", lesson: LessonNumber.make(4), blockId: "w1", label: "quiz 01" },
+  },
+  { _tag: "Text", text: " falla?" },
+];
+
 describe("IpcSessionRepository", () => {
-  describe("given a message in several segments", () => {
-    it.effect("should send their text joined, as one message", () =>
+  describe("given a message quoting a passage", () => {
+    it.effect("should send its segments as written", () =>
       Effect.gen(function* () {
         // Given
         const bodies: Array<unknown> = [];
@@ -33,16 +44,10 @@ describe("IpcSessionRepository", () => {
         );
 
         // When
-        yield* sessions.send({
-          dojoId: RUST,
-          message: [
-            { _tag: "Text", text: "a\n" },
-            { _tag: "Text", text: "b" },
-          ],
-        });
+        yield* sessions.send({ dojoId: RUST, message: WHY_IT_FAILS });
 
         // Then
-        expect(bodies).toEqual([{ dojoId: RUST, text: "a\nb" }]);
+        expect(bodies).toEqual([{ dojoId: RUST, segments: WHY_IT_FAILS }]);
       }),
     );
   });
@@ -132,7 +137,7 @@ function stubMain(main: MainState): Invoke {
         return transcript === undefined ? dojoNotFound : { status: 200, body: transcript };
       }
       case "session.send": {
-        const { dojoId, text } = body as Api.SendMessageRequestDto;
+        const { dojoId, segments } = body as Api.SendMessageRequestDto;
         const transcript = transcripts.get(dojoId);
         if (transcript === undefined) return dojoNotFound;
         if (transcript.turn === "tutor") {
@@ -140,7 +145,7 @@ function stubMain(main: MainState): Invoke {
           transcripts.set(dojoId, {
             ...transcript,
             seq: Seq.make(transcript.seq + 1),
-            queued: [...transcript.queued, { id, text, from: "learner", lessonFinished: null }],
+            queued: [...transcript.queued, { id, segments, from: "learner", lessonFinished: null }],
           });
           return {
             status: 202,
@@ -152,7 +157,7 @@ function stubMain(main: MainState): Invoke {
           ...transcript,
           seq,
           turn: "tutor",
-          items: [...transcript.items, { kind: "message", role: "learner", text }],
+          items: [...transcript.items, { kind: "message", role: "learner", segments }],
         });
         return { status: 200, body: { seq } satisfies Api.SendMessageResponseDto };
       }
