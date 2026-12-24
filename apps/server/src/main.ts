@@ -28,6 +28,11 @@ const userData = resolveUserDataPath({
 })
 if (userData !== undefined) app.setPath('userData', userData)
 
+// Smoke tests and agents run the app unseen, so it never covers or takes the focus from the
+// learner's own apps.
+const hidden = process.env['DOJO_HIDDEN'] === '1'
+if (hidden && process.platform === 'darwin') app.setActivationPolicy('accessory')
+
 protocol.registerSchemesAsPrivileged([DOJO_BLOCK_SCHEME])
 
 const runtime = ManagedRuntime.make(
@@ -56,9 +61,9 @@ void app.whenReady().then(() => {
     Menu.buildFromTemplate(appMenuTemplate(runtime, () => BrowserWindow.getFocusedWindow())),
   )
 
-  createMainWindow()
+  createMainWindow({ hidden })
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow({ hidden })
   })
 })
 
@@ -87,6 +92,8 @@ app.on('before-quit', (event) => {
 })
 
 async function confirmQuit(working: number): Promise<boolean> {
+  // The dialog shows even when the window doesn't, and nobody is there to answer it.
+  if (hidden) return true
   const prompt = quitPrompt(working)
   if (prompt === null) return true
   const options = { message: prompt.message, buttons: [...prompt.buttons], cancelId: 1 }

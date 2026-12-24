@@ -4,7 +4,7 @@ import { app, BrowserWindow, shell } from 'electron'
 
 const WEB_PROTOCOLS = new Set(['http:', 'https:'])
 
-export const createMainWindow = (): BrowserWindow => {
+export const createMainWindow = ({ hidden }: { hidden: boolean }): BrowserWindow => {
   const window = new BrowserWindow({
     title: 'Dojo',
     width: 1280,
@@ -20,9 +20,11 @@ export const createMainWindow = (): BrowserWindow => {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      // Throttled, a window that never shows would stop its animation frames and timers.
+      backgroundThrottling: !hidden,
     },
   })
-  window.once('ready-to-show', () => window.show())
+  if (!hidden) window.once('ready-to-show', () => window.show())
 
   const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
 
