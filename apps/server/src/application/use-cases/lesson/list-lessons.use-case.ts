@@ -1,13 +1,13 @@
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import type { LessonFrontmatter } from "../../../domain/entities/lesson-frontmatter.entity";
-import type { LessonProposal } from "../../../domain/entities/lesson-proposal.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { parseDraft } from "../../../domain/services/lesson-parser.service";
-import { lessonFileName } from "../../../domain/services/lesson-path.service";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+import type { LessonFrontmatter } from "@/domain/entities/lesson-frontmatter.entity";
+import type { LessonProposal } from "@/domain/entities/lesson-proposal.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { parseDraft } from "@/domain/services/lesson-parser.service";
+import { lessonFileName } from "@/domain/services/lesson-path.service";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
 
 export type ListLessonsRequest = { readonly dojoId: DojoId };
 

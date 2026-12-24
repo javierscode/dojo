@@ -1,7 +1,7 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { FileTextIcon } from "lucide-react";
-import type { ReferenceSummary } from "../../../domain/entities/reference.entity";
+import type { ReferenceSummary } from "@/domain/entities/reference.entity";
 import { OverviewTile } from "./OverviewTile";
 
 export type ReferencesTileProps = { dojoId: DojoId; references: ReadonlyArray<ReferenceSummary> };

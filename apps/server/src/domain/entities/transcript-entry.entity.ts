@@ -8,8 +8,8 @@ import {
   TurnFailure,
 } from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import { Message } from "../value-objects/message.vo";
-import { SessionNativeId } from "../value-objects/session-native-id.vo";
+import { Message } from "@/domain/value-objects/message.vo";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 
 export const SessionStarted = Schema.TaggedStruct("SessionStarted", { nativeId: SessionNativeId });
 // `text` is what the tutor got. A message that quotes passages also keeps the learner's

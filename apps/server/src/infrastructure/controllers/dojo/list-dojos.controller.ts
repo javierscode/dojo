@@ -1,13 +1,10 @@
 import type * as Api from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import {
-  type ListedDojo,
-  listDojos,
-} from "../../../application/use-cases/dojo/list-dojos.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { MissionRepository } from "../../../domain/repositories/mission.repository";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { type ListedDojo, listDojos } from "@/application/use-cases/dojo/list-dojos.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { MissionRepository } from "@/domain/repositories/mission.repository";
 
 export const listDojosController = (
   _input: unknown,

@@ -1,6 +1,6 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import type { LessonDraft } from "../../../domain/entities/lesson-draft.entity";
+import type { LessonDraft } from "@/domain/entities/lesson-draft.entity";
 
 /**
  * The lesson the tutor is writing, null once dropped. Nothing fetches it: `useDojoEvents` writes it

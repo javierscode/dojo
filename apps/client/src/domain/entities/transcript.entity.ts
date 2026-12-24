@@ -11,7 +11,7 @@ import {
 } from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Message } from "../value-objects/message.vo";
+import { Message } from "@/domain/value-objects/message.vo";
 
 /** The tutor's message is its text; the learner's keeps the passages it quotes in place. */
 export const TranscriptMessage = Schema.Union([

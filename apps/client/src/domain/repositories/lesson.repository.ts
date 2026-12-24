@@ -2,11 +2,11 @@ import { BlockValue, DojoId, LessonNumber } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Lesson } from "../entities/lesson.entity";
-import type { LessonSummary } from "../entities/lesson-summary.entity";
-import type { QuizResult } from "../entities/quiz-result.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
-import type { LessonNotFoundException } from "../exceptions/lesson-not-found.exception";
+import type { Lesson } from "@/domain/entities/lesson.entity";
+import type { LessonSummary } from "@/domain/entities/lesson-summary.entity";
+import type { QuizResult } from "@/domain/entities/quiz-result.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import type { LessonNotFoundException } from "@/domain/exceptions/lesson-not-found.exception";
 
 /** A pick of the quiz's `option`, numbered from 0. */
 export const AnswerQuizInput = Schema.Struct({

@@ -9,18 +9,18 @@ import type {
   Lesson,
   QuizBlock,
   QuizReveal,
-} from "../../../domain/entities/lesson.entity";
-import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
-import type { QuizResult } from "../../../domain/entities/quiz-result.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
+} from "@/domain/entities/lesson.entity";
+import type { LessonSummary } from "@/domain/entities/lesson-summary.entity";
+import type { QuizResult } from "@/domain/entities/quiz-result.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { LessonNotFoundException } from "@/domain/exceptions/lesson-not-found.exception";
 import {
   type AnswerBlockInput,
   LessonRepository,
   type RevealSolutionInput,
   type SaveBlockAnswerInput,
   type SaveBlockStateInput,
-} from "../../../domain/repositories/lesson.repository";
+} from "@/domain/repositories/lesson.repository";
 
 /**
  * Each Dojo's lessons as main lists them, its published lessons in full, what main reveals of each

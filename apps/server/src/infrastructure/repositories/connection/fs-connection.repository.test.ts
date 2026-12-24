@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { ApiKey } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Redacted } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
 import { connectionRepositoryConformance } from "./connection.repository.conformance";
 import { type Decrypt, type Encrypt, layer } from "./fs-connection.repository";
 

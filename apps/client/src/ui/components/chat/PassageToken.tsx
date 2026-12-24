@@ -1,10 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { TextQuoteIcon } from "lucide-react";
-import {
-  type PassageSegment,
-  sourceLabel,
-  tokenLabel,
-} from "../../../domain/value-objects/message.vo";
+import { type PassageSegment, sourceLabel, tokenLabel } from "@/domain/value-objects/message.vo";
 
 export type PassageTokenProps = { passage: PassageSegment };
 

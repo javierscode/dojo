@@ -1,14 +1,14 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, type ManagedRuntime, Option, Schema } from "effect";
 import type { CustomScheme, Protocol } from "electron";
-import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 import {
   type BlockHtml,
   getBlockHtml,
-} from "../../application/use-cases/lesson/get-block-html.use-case";
-import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
-import { BlockId } from "../../domain/value-objects/block-id.vo";
+} from "@/application/use-cases/lesson/get-block-html.use-case";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 import { BLOCK_BRIDGE_SCRIPT, blockStartScript } from "./block-bridge.script";
 import { BLOCK_THEME_CSS } from "./block-theme.css";
 

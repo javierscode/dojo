@@ -1,7 +1,7 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Context, type Effect, type Option } from "effect";
-import type { Dojo } from "../entities/dojo.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 export class DojoRepository extends Context.Service<
   DojoRepository,

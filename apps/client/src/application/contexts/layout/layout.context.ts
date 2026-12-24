@@ -3,7 +3,7 @@ import {
   createContextSetter,
   createSelectiveContext,
 } from "react-selective-context";
-import type { LayoutState } from "../../../domain/states/layout.state";
+import type { LayoutState } from "@/domain/states/layout.state";
 
 export const LayoutContext = createSelectiveContext<LayoutState>();
 

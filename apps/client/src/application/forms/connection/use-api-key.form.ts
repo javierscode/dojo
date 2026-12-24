@@ -1,9 +1,9 @@
 import type { DefaultError } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import * as Schema from "effect/Schema";
-import type { Connection } from "../../../domain/entities/connection.entity";
-import { SaveApiKeyInput } from "../../../domain/repositories/connection.repository";
-import { useSaveApiKey } from "../../mutations/connection/use-save-api-key.mutation";
+import type { Connection } from "@/domain/entities/connection.entity";
+import { SaveApiKeyInput } from "@/domain/repositories/connection.repository";
+import { useSaveApiKey } from "@/application/mutations/connection/use-save-api-key.mutation";
 
 export type ApiKeyFormOptions = {
   onSaved: (connection: Connection) => void;

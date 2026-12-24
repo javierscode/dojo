@@ -1,9 +1,9 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { QuizBlock } from "../../../domain/entities/block.entity";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { LessonNotFoundException } from "../../exceptions/lesson/lesson-not-found.exception";
-import { QuizOptionNotFoundException } from "../../exceptions/lesson/quiz-option-not-found.exception";
+import { QuizBlock } from "@/domain/entities/block.entity";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { LessonNotFoundException } from "@/application/exceptions/lesson/lesson-not-found.exception";
+import { QuizOptionNotFoundException } from "@/application/exceptions/lesson/quiz-option-not-found.exception";
 import { readPublishedLesson } from "./get-lesson.use-case";
 
 export type AnswerQuizRequest = {

@@ -1,15 +1,15 @@
 import type { DojoId, LessonNumber, SessionId, Turn } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
-import type { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { isClosed } from "../../../domain/services/session-lesson.service";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
-import { SessionNotFoundException } from "../../exceptions/session/session-not-found.exception";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
+import type { TranscriptEntry } from "@/domain/entities/transcript-entry.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { isClosed } from "@/domain/services/session-lesson.service";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
+import { SessionNotFoundException } from "@/application/exceptions/session/session-not-found.exception";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 /** Without `sessionId`, the live session. */
 export type GetTranscriptRequest = {

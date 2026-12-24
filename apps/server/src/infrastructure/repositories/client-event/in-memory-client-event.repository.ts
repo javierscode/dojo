@@ -1,7 +1,7 @@
 import type * as Api from "@dojo/api-schema";
 import { Context, Effect, Layer, Option, Stream, SubscriptionRef } from "effect";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ClientEventRepository } from "../../../domain/repositories/client-event.repository";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ClientEventRepository } from "@/domain/repositories/client-event.repository";
 
 export type PublishedEvent = { readonly topic: Api.Topic; readonly event: unknown };
 

@@ -1,5 +1,5 @@
-import type { ProseBlock as ProseBlockData } from "../../../domain/entities/lesson.entity";
-import { Markdown } from "../shared/Markdown";
+import type { ProseBlock as ProseBlockData } from "@/domain/entities/lesson.entity";
+import { Markdown } from "@/ui/components/shared/Markdown";
 
 export type ProseBlockProps = { block: ProseBlockData };
 

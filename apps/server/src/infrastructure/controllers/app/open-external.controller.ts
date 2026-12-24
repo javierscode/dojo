@@ -1,7 +1,7 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import { openExternal } from "../../../application/use-cases/app/open-external.use-case";
-import type { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
+import { openExternal } from "@/application/use-cases/app/open-external.use-case";
+import type { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
 
 export const openExternalController = (
   input: unknown,

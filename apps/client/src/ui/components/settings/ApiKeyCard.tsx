@@ -2,8 +2,8 @@ import type { DefaultError } from "@tanstack/react-query";
 import { Button } from "@dojo/ui/components/button";
 import { Input } from "@dojo/ui/components/input";
 import { CircleAlertIcon, CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
-import { useApiKeyForm } from "../../../application/forms/connection/use-api-key.form";
-import type { ConnectionCheckState } from "../../../domain/states/connection-check.state";
+import { useApiKeyForm } from "@/application/forms/connection/use-api-key.form";
+import type { ConnectionCheckState } from "@/domain/states/connection-check.state";
 
 export type ApiKeyCardProps = {
   /** The last check of the API key, from this form or from re-applying the stored key. */

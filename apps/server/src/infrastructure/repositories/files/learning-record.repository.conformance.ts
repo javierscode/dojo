@@ -1,8 +1,8 @@
 import { DojoId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, type Layer, Option } from "effect";
-import { LearningRecord } from "../../../domain/entities/learning-record.entity";
-import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import { LearningRecord } from "@/domain/entities/learning-record.entity";
+import { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 

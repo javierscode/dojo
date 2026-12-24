@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Effect, Layer } from "effect";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import * as FsDojoRepository from "../dojo/fs-dojo.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import * as FsDojoRepository from "@/infrastructure/repositories/dojo/fs-dojo.repository";
 import { layer } from "./fs-mission.repository";
 import { missionRepositoryConformance } from "./mission.repository.conformance";
 

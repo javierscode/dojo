@@ -1,7 +1,7 @@
 import type * as Api from "@dojo/api-schema";
 import { Option } from "effect";
-import type { Block, QuizReveal } from "../entities/block.entity";
-import type { LessonProgress } from "../entities/lesson-progress.entity";
+import type { Block, QuizReveal } from "@/domain/entities/block.entity";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
 
 /**
  * A block as the learner may see it: no option says whether it is correct and no explanation

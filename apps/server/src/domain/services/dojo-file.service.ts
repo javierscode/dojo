@@ -1,7 +1,7 @@
 import { basename, sep } from "node:path";
 import type { DojoFile } from "@dojo/api-schema";
 import { Option } from "effect";
-import type { ContractResult } from "../value-objects/contract-result.vo";
+import type { ContractResult } from "@/domain/value-objects/contract-result.vo";
 import { learningRecordContract } from "./learning-record-contract.service";
 import { missionContract } from "./mission-contract.service";
 import { insideDojo } from "./path-policy.service";

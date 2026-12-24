@@ -1,7 +1,7 @@
 import { lessonFinishedText } from "@dojo/api-schema";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { XIcon } from "lucide-react";
-import type { QueuedMessage as Queued } from "../../../domain/entities/transcript.entity";
+import type { QueuedMessage as Queued } from "@/domain/entities/transcript.entity";
 import { MessageSegments } from "./MessageSegments";
 
 export type QueuedMessageProps = { message: Queued; onDelete?: () => void };

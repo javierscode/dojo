@@ -1,9 +1,9 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Redacted, Schema } from "effect";
-import { saveApiKey } from "../../../application/use-cases/connection/save-api-key.use-case";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import type { ProviderRepository } from "../../../domain/repositories/provider.repository";
+import { saveApiKey } from "@/application/use-cases/connection/save-api-key.use-case";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import type { ProviderRepository } from "@/domain/repositories/provider.repository";
 
 export const saveApiKeyController = (
   input: unknown,

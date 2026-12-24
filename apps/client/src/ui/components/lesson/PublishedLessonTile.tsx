@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
-import type { OutlinedLessonSummary } from "../../../domain/entities/lesson-summary.entity";
-import { OverviewTile } from "../dojo/OverviewTile";
+import type { OutlinedLessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { OverviewTile } from "@/ui/components/dojo/OverviewTile";
 
 export type PublishedLessonTileProps = { dojoId: DojoId; lesson: OutlinedLessonSummary };
 

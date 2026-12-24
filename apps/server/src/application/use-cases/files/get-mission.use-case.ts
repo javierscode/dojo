@@ -1,12 +1,9 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { MissionRepository } from "../../../domain/repositories/mission.repository";
-import {
-  type MissionContent,
-  missionContract,
-} from "../../../domain/services/mission-contract.service";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { MissionRepository } from "@/domain/repositories/mission.repository";
+import { type MissionContent, missionContract } from "@/domain/services/mission-contract.service";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
 
 export type GetMissionRequest = { readonly dojoId: DojoId };
 

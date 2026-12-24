@@ -1,6 +1,6 @@
 import type * as Api from "@dojo/api-schema";
 import * as Layer from "effect/Layer";
-import { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
+import { ServerEventRepository } from "@/domain/repositories/server-event.repository";
 
 export type Subscribe = (topic: Api.Topic, onEvent: (event: unknown) => void) => () => void;
 

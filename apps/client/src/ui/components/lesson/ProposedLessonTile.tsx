@@ -1,10 +1,10 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
-import { useDraft } from "../../../application/queries/lesson/use-draft.query";
-import type { OutlinedLessonSummary } from "../../../domain/entities/lesson-summary.entity";
-import { OverviewTile } from "../dojo/OverviewTile";
-import { TurnMarker } from "../dojo/TurnMarker";
+import { useDraft } from "@/application/queries/lesson/use-draft.query";
+import type { OutlinedLessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { OverviewTile } from "@/ui/components/dojo/OverviewTile";
+import { TurnMarker } from "@/ui/components/dojo/TurnMarker";
 
 export type ProposedLessonTileProps = { dojoId: DojoId; lesson: OutlinedLessonSummary };
 

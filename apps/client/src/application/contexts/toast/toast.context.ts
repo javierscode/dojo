@@ -3,7 +3,7 @@ import {
   createContextSetter,
   createSelectiveContext,
 } from "react-selective-context";
-import type { ToastState } from "../../../domain/states/toast.state";
+import type { ToastState } from "@/domain/states/toast.state";
 
 export const ToastContext = createSelectiveContext<ToastState>();
 

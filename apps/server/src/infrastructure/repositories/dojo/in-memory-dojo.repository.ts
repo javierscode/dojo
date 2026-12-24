@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { Context, Effect, Layer, Option, Ref } from "effect";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
 
 export class InMemoryDojoStore extends Context.Service<
   InMemoryDojoStore,

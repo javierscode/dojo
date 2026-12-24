@@ -2,7 +2,7 @@ import type { Effort, ModelId } from "@dojo/api-schema";
 import { Popover, PopoverContent, PopoverTrigger } from "@dojo/ui/components/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { ChevronDownIcon } from "lucide-react";
-import type { Model } from "../../../domain/entities/model.entity";
+import type { Model } from "@/domain/entities/model.entity";
 import { LEVELS, type ModelChoice, ModelMenu } from "./ModelMenu";
 
 export type ModelChipProps = {

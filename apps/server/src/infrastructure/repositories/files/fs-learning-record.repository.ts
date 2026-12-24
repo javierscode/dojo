@@ -2,10 +2,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Layer, Option } from "effect";
-import { LearningRecord } from "../../../domain/entities/learning-record.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import { LearningRecord } from "@/domain/entities/learning-record.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
 
 /**
  * The Markdown files directly in the Dojo's `learning-records/` whose names start with a number and

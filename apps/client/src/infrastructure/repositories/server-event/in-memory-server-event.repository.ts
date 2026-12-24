@@ -2,7 +2,7 @@ import type * as Api from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
+import { ServerEventRepository } from "@/domain/repositories/server-event.repository";
 
 type Subscription = { readonly topic: Api.Topic; readonly onEvent: (event: unknown) => void };
 

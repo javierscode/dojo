@@ -3,9 +3,9 @@ import { Effect, Schema } from "effect";
 import {
   getMission,
   type MissionReading,
-} from "../../../application/use-cases/files/get-mission.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { MissionRepository } from "../../../domain/repositories/mission.repository";
+} from "@/application/use-cases/files/get-mission.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { MissionRepository } from "@/domain/repositories/mission.repository";
 
 export const getMissionController = (
   input: unknown,

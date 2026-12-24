@@ -1,4 +1,4 @@
-import { type ContractResult, verdict } from "../value-objects/contract-result.vo";
+import { type ContractResult, verdict } from "@/domain/value-objects/contract-result.vo";
 import { lineOf, parseMarkdown, plainTextOf, sourceOf } from "./markdown.service";
 
 export interface ReferenceContent {

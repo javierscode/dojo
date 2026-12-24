@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import { type CreateDojoInput, DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import { type CreateDojoInput, DojoRepository } from "@/domain/repositories/dojo.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 export function useCreateDojo() {
   const runtime = useRuntime();

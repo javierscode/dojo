@@ -3,7 +3,7 @@ import {
   createContextSetter,
   createSelectiveContext,
 } from "react-selective-context";
-import type { ChatColumnState } from "../../../domain/states/chat-column.state";
+import type { ChatColumnState } from "@/domain/states/chat-column.state";
 
 export const ChatColumnContext = createSelectiveContext<ChatColumnState>();
 

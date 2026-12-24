@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson } from "@/domain/entities/lesson.entity";
+import { type AnswerBlockInput, LessonRepository } from "@/domain/repositories/lesson.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 import {
-  type AnswerBlockInput,
-  LessonRepository,
-} from "../../../domain/repositories/lesson.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
-import { unsentAnswerKey, useUnsentAnswers } from "../../contexts/lesson/unsent-answers.context";
+  unsentAnswerKey,
+  useUnsentAnswers,
+} from "@/application/contexts/lesson/unsent-answers.context";
 
 /** Saves what the learner has written in a freeform block and writes it into the lesson. */
 export function useAnswerBlock() {

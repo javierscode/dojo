@@ -4,10 +4,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
-import type { Transcript } from "../../../domain/entities/transcript.entity";
-import type { Message } from "../../../domain/value-objects/message.vo";
-import { SessionRepository } from "../../../domain/repositories/session.repository";
-import type { Invoke } from "../../ipc-transport";
+import type { Transcript } from "@/domain/entities/transcript.entity";
+import type { Message } from "@/domain/value-objects/message.vo";
+import { SessionRepository } from "@/domain/repositories/session.repository";
+import type { Invoke } from "@/infrastructure/ipc-transport";
 import { layer } from "./ipc-session.repository";
 import { type MainState, sessionRepositoryConformance } from "./session.repository.conformance";
 

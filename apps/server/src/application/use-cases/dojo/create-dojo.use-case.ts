@@ -1,10 +1,10 @@
 import { DojoId, type DojoTopic, type Effort, type ModelId } from "@dojo/api-schema";
 import { DateTime, Effect, Option } from "effect";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { NoConnectionException } from "../../exceptions/dojo/no-connection.exception";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { NoConnectionException } from "@/application/exceptions/dojo/no-connection.exception";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 import type { ListedDojo } from "./list-dojos.use-case";
 
 export type CreateDojoRequest = {

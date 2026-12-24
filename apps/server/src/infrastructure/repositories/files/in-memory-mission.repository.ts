@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Context, Effect, Layer, Option, Ref } from "effect";
-import type { Mission } from "../../../domain/entities/mission.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { MissionRepository } from "../../../domain/repositories/mission.repository";
+import type { Mission } from "@/domain/entities/mission.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { MissionRepository } from "@/domain/repositories/mission.repository";
 
 export class InMemoryMissionStore extends Context.Service<
   InMemoryMissionStore,

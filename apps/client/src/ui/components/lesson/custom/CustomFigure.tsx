@@ -1,8 +1,8 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { PlayIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
-import type { CustomBlock } from "../../../../domain/entities/lesson.entity";
-import type { PassageSource } from "../../../../domain/value-objects/message.vo";
+import type { CustomBlock } from "@/domain/entities/lesson.entity";
+import type { PassageSource } from "@/domain/value-objects/message.vo";
 import { CustomBlockFrame } from "./CustomBlockFrame";
 
 export type CustomFigureProps = {

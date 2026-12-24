@@ -1,8 +1,8 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
-import { RecordsView } from "../ui/components/dojo/RecordsView";
+import { useLearningRecords } from "@/application/queries/files/use-learning-records.query";
+import { RecordsView } from "@/ui/components/dojo/RecordsView";
 
 export type RecordsSearch = { readonly lesson?: LessonNumber };
 

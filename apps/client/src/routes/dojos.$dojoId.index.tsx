@@ -1,19 +1,19 @@
 import { DojoId } from "@dojo/api-schema";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useDojo } from "../application/queries/dojo/use-dojo.query";
-import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
-import { useMission } from "../application/queries/files/use-mission.query";
-import { useReferences } from "../application/queries/files/use-references.query";
-import { useResources } from "../application/queries/files/use-resources.query";
-import { useLessons } from "../application/queries/lesson/use-lessons.query";
-import type { OutlinedLessonSummary } from "../domain/entities/lesson-summary.entity";
-import { LatestLearningRecords } from "../ui/components/dojo/LatestLearningRecords";
-import { Overview } from "../ui/components/dojo/Overview";
-import { ReferencesTile } from "../ui/components/dojo/ReferencesTile";
-import { ResourcesTile } from "../ui/components/dojo/ResourcesTile";
-import { ProposedLessonTile } from "../ui/components/lesson/ProposedLessonTile";
-import { PublishedLessonTile } from "../ui/components/lesson/PublishedLessonTile";
+import { useDojo } from "@/application/queries/dojo/use-dojo.query";
+import { useLearningRecords } from "@/application/queries/files/use-learning-records.query";
+import { useMission } from "@/application/queries/files/use-mission.query";
+import { useReferences } from "@/application/queries/files/use-references.query";
+import { useResources } from "@/application/queries/files/use-resources.query";
+import { useLessons } from "@/application/queries/lesson/use-lessons.query";
+import type { OutlinedLessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { LatestLearningRecords } from "@/ui/components/dojo/LatestLearningRecords";
+import { Overview } from "@/ui/components/dojo/Overview";
+import { ReferencesTile } from "@/ui/components/dojo/ReferencesTile";
+import { ResourcesTile } from "@/ui/components/dojo/ResourcesTile";
+import { ProposedLessonTile } from "@/ui/components/lesson/ProposedLessonTile";
+import { PublishedLessonTile } from "@/ui/components/lesson/PublishedLessonTile";
 
 export const Route = createFileRoute("/dojos/$dojoId/")({
   component: OverviewPage,

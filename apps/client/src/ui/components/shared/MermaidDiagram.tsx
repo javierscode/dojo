@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useDarkTheme } from "../../../application/hooks/app/use-dark-theme.hook";
+import { useDarkTheme } from "@/application/hooks/app/use-dark-theme.hook";
 
 export type MermaidDiagramProps = { source: string };
 

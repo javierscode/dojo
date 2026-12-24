@@ -1,9 +1,9 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import { sendMessage } from "../../../application/use-cases/session/send-message.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { Message } from "../../../domain/value-objects/message.vo";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { sendMessage } from "@/application/use-cases/session/send-message.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { Message } from "@/domain/value-objects/message.vo";
 
 export const sendMessageController = (
   input: unknown,

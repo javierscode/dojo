@@ -1,10 +1,10 @@
 import { ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Ref } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { ModelInfo } from "../../../domain/entities/model-info.entity";
-import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
-import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import { ModelInfo } from "@/domain/entities/model-info.entity";
+import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryProviderRepository from "@/infrastructure/repositories/provider/in-memory-provider.repository";
 import { listModelsController } from "./list-models.controller";
 
 const SONNET = new ModelInfo({

@@ -2,31 +2,28 @@ import { type DojoDto, DojoId, LessonNumber, ModelId, type SessionId } from "@do
 import { describe, expect, it } from "@effect/vitest";
 import { Context, DateTime, Effect, Layer, Option, Ref, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
-import * as SessionSupervisor from "../../../application/supervisors/session/session.supervisor";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { LiveSession } from "../../../domain/entities/dojo.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import {
-  type ProviderEvent,
-  ProviderRepository,
-} from "../../../domain/repositories/provider.repository";
-import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
-import * as InMemoryClientEventRepository from "../../repositories/client-event/in-memory-client-event.repository";
-import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
-import * as InMemoryDojoRepository from "../../repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryLearningRecordRepository from "../../repositories/files/in-memory-learning-record.repository";
-import * as InMemoryMissionRepository from "../../repositories/files/in-memory-mission.repository";
-import * as InMemoryReferenceRepository from "../../repositories/files/in-memory-reference.repository";
-import * as InMemoryLessonFileRepository from "../../repositories/lesson/in-memory-lesson-file.repository";
-import * as InMemoryLessonProgressRepository from "../../repositories/lesson/in-memory-lesson-progress.repository";
-import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-memory-mcp-server.repository";
-import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
-import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
-import { createDojoController } from "../dojo/create-dojo.controller";
-import { listDojosController } from "../dojo/list-dojos.controller";
-import { retryTurnController } from "../session/retry-turn.controller";
+import * as SessionSupervisor from "@/application/supervisors/session/session.supervisor";
+import { Connection } from "@/domain/entities/connection.entity";
+import { LiveSession } from "@/domain/entities/dojo.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import * as LessonProgressMother from "@/domain/entities/lesson-progress.mother";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { type ProviderEvent, ProviderRepository } from "@/domain/repositories/provider.repository";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
+import * as InMemoryClientEventRepository from "@/infrastructure/repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "@/infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryLearningRecordRepository from "@/infrastructure/repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "@/infrastructure/repositories/files/in-memory-mission.repository";
+import * as InMemoryReferenceRepository from "@/infrastructure/repositories/files/in-memory-reference.repository";
+import * as InMemoryLessonFileRepository from "@/infrastructure/repositories/lesson/in-memory-lesson-file.repository";
+import * as InMemoryLessonProgressRepository from "@/infrastructure/repositories/lesson/in-memory-lesson-progress.repository";
+import * as InMemoryMcpServerRepository from "@/infrastructure/repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryProviderRepository from "@/infrastructure/repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "@/infrastructure/repositories/transcript/in-memory-transcript.repository";
+import { createDojoController } from "@/infrastructure/controllers/dojo/create-dojo.controller";
+import { listDojosController } from "@/infrastructure/controllers/dojo/list-dojos.controller";
+import { retryTurnController } from "@/infrastructure/controllers/session/retry-turn.controller";
 import { listLessonsController } from "./list-lessons.controller";
 import { startNextLessonController } from "./start-next-lesson.controller";
 

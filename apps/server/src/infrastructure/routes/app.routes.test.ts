@@ -1,7 +1,7 @@
 import { ManagedRuntime } from "effect";
 import { describe, expect, it } from "vitest";
-import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
-import * as InMemoryExternalLinkRepository from "../repositories/external-link/in-memory-external-link.repository";
+import { createInMemoryIpcRegistry } from "@/infrastructure/electron/in-memory-ipc-registry";
+import * as InMemoryExternalLinkRepository from "@/infrastructure/repositories/external-link/in-memory-external-link.repository";
 import { registerAppRoutes } from "./app.routes";
 
 describe("appRoutes", () => {

@@ -1,11 +1,11 @@
 import type { DojoId, ReferenceSlug } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { LearningRecord } from "../entities/learning-record.entity";
-import type { Mission } from "../entities/mission.entity";
-import type { Reference, ReferenceSummary } from "../entities/reference.entity";
-import type { Resources } from "../entities/resources.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { LearningRecord } from "@/domain/entities/learning-record.entity";
+import type { Mission } from "@/domain/entities/mission.entity";
+import type { Reference, ReferenceSummary } from "@/domain/entities/reference.entity";
+import type { Resources } from "@/domain/entities/resources.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 /** The files the tutor writes in a Dojo, as main reads them against their contracts. */
 export class FilesRepository extends Context.Service<

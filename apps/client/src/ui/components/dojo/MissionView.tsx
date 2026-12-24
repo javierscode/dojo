@@ -1,6 +1,6 @@
-import type { Mission } from "../../../domain/entities/mission.entity";
-import type { PassageSource } from "../../../domain/value-objects/message.vo";
-import { Markdown } from "../shared/Markdown";
+import type { Mission } from "@/domain/entities/mission.entity";
+import type { PassageSource } from "@/domain/value-objects/message.vo";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { ViewPage } from "./ViewPage";
 
 export type MissionViewProps = { mission: Mission };

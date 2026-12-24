@@ -1,6 +1,6 @@
 import { LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "vitest";
-import type { PassageSegment } from "../value-objects/message.vo";
+import type { PassageSegment } from "@/domain/value-objects/message.vo";
 import {
   ask,
   inserted,

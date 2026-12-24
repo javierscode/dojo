@@ -3,14 +3,14 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import {
   getLesson,
   type LessonPageReading,
-} from "../../../application/use-cases/lesson/get-lesson.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
-import type { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
-import { blockView } from "../../../domain/services/block-view.service";
+} from "@/application/use-cases/lesson/get-lesson.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
+import type { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { blockView } from "@/domain/services/block-view.service";
 
 export const getLessonController = (
   input: unknown,

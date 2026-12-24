@@ -4,12 +4,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import {
-  DojoRepository,
-  type SetModelAndEffortInput,
-} from "../../../domain/repositories/dojo.repository";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository, type SetModelAndEffortInput } from "@/domain/repositories/dojo.repository";
 
 /** Main's Dojos as the renderer sees them, newest first, and each choice of model and effort sent. */
 export class InMemoryDojoStore extends Context.Service<

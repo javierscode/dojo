@@ -1,6 +1,6 @@
 import { Button } from "@dojo/ui/components/button";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
-import type { ConnectionCheckState } from "../../../domain/states/connection-check.state";
+import type { ConnectionCheckState } from "@/domain/states/connection-check.state";
 
 export type ClaudeCodeLoginCardProps = {
   /** The last connection check, which concerns this card only when its method is the login. */

@@ -1,7 +1,7 @@
 import { ManagedRuntime, SubscriptionRef } from "effect";
 import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it } from "vitest";
-import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryClientEventRepository from "@/infrastructure/repositories/client-event/in-memory-client-event.repository";
 import { appMenuTemplate } from "./app-menu";
 
 describe("appMenuTemplate", () => {

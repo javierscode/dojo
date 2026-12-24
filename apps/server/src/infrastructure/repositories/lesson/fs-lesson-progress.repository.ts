@@ -9,10 +9,10 @@ import {
   Feedback,
   LessonProgress,
   QuizAttempts,
-} from "../../../domain/entities/lesson-progress.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
+} from "@/domain/entities/lesson-progress.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
 
 /** Each lesson's progress in `.dojo/lessons/`, named as its lesson file, as JSON. */
 export const layer = Layer.effect(

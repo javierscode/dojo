@@ -2,9 +2,9 @@ import { ApiKey, ModelId } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { Model } from "../../../domain/entities/model.entity";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import { Model } from "@/domain/entities/model.entity";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
 
 /** What main holds: its connection, the keys Anthropic accepts, this Mac's Claude Code login, and the models Claude offers. */
 export type MainState = {

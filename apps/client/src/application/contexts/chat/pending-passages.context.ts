@@ -3,7 +3,7 @@ import {
   createContextSetter,
   createSelectiveContext,
 } from "react-selective-context";
-import type { PendingPassages } from "../../../domain/states/pending-passages.state";
+import type { PendingPassages } from "@/domain/states/pending-passages.state";
 
 export const PendingPassagesContext = createSelectiveContext<PendingPassages>();
 

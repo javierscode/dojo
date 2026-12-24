@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ConnectionRepository,
   type SaveApiKeyInput,
-} from "../../../domain/repositories/connection.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+} from "@/domain/repositories/connection.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 export function useSaveApiKey() {
   const runtime = useRuntime();

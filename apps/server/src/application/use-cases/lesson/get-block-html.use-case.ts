@@ -1,11 +1,11 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Effect, Option, type Schema } from "effect";
-import type { Block, CustomBlock } from "../../../domain/entities/block.entity";
-import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
-import { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import { parseDraft } from "../../../domain/services/lesson-parser.service";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import type { Block, CustomBlock } from "@/domain/entities/block.entity";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
+import { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import { parseDraft } from "@/domain/services/lesson-parser.service";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 export type GetBlockHtmlRequest = {
   readonly dojoId: DojoId;

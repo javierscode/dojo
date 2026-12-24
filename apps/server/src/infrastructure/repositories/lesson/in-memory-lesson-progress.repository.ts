@@ -1,8 +1,8 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Context, Effect, Layer, Option, Ref, Semaphore } from "effect";
-import type { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
 
 export class InMemoryLessonProgressStore extends Context.Service<
   InMemoryLessonProgressStore,

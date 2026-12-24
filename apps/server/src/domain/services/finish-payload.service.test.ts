@@ -7,9 +7,9 @@ import {
   FreeformBlock,
   ProseBlock,
   QuizBlock,
-} from "../entities/block.entity";
-import * as LessonProgressMother from "../entities/lesson-progress.mother";
-import { BlockId } from "../value-objects/block-id.vo";
+} from "@/domain/entities/block.entity";
+import * as LessonProgressMother from "@/domain/entities/lesson-progress.mother";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 import { finishMessage, finishPayload } from "./finish-payload.service";
 
 const LEN = "fn len(s: &str) -> usize { s.len() }";

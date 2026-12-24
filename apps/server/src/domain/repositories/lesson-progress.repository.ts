@@ -1,7 +1,7 @@
 import type { DojoId, LessonNumber } from "@dojo/api-schema";
 import { Context, type Effect, type Option } from "effect";
-import type { LessonProgress } from "../entities/lesson-progress.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 /** The Dojo's `.dojo/lessons/`, which only the app writes. */
 export class LessonProgressRepository extends Context.Service<

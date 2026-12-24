@@ -3,12 +3,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { useNavigate } from "@tanstack/react-router";
 import { ArchiveIcon, ArchiveRestoreIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useSetToast } from "../../../application/contexts/toast/toast.context";
-import { useArchiveDojo } from "../../../application/mutations/dojo/use-archive-dojo.mutation";
-import { useRestoreDojo } from "../../../application/mutations/dojo/use-restore-dojo.mutation";
-import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import { restored, showArchived } from "../../../domain/states/toast.state";
+import { useSetToast } from "@/application/contexts/toast/toast.context";
+import { useArchiveDojo } from "@/application/mutations/dojo/use-archive-dojo.mutation";
+import { useRestoreDojo } from "@/application/mutations/dojo/use-restore-dojo.mutation";
+import { useDojos } from "@/application/queries/dojo/use-dojos.query";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import { restored, showArchived } from "@/domain/states/toast.state";
 
 export type DojoRowActionProps = {
   dojo: Dojo;

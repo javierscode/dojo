@@ -5,9 +5,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { cn } from "@dojo/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { NotebookPenIcon } from "lucide-react";
-import { TurnMarker } from "../dojo/TurnMarker";
-import { formatDay } from "../shared/format-day";
-import { Markdown } from "../shared/Markdown";
+import { TurnMarker } from "@/ui/components/dojo/TurnMarker";
+import { formatDay } from "@/ui/components/shared/format-day";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { VerdictChips, type VerdictChipsProps } from "./VerdictChips";
 
 export type ClosingSectionProps =

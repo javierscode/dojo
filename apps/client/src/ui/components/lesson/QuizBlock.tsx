@@ -1,8 +1,8 @@
 import { cn } from "@dojo/ui/lib/utils";
 import { CheckIcon, CircleHelpIcon, FlameIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { QuizBlock as QuizBlockData } from "../../../domain/entities/lesson.entity";
-import { Markdown } from "../shared/Markdown";
+import type { QuizBlock as QuizBlockData } from "@/domain/entities/lesson.entity";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { PracticePanel } from "./PracticePanel";
 
 export type QuizBlockProps = {

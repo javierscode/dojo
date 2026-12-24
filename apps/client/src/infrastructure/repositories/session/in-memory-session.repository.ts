@@ -3,15 +3,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import type { Transcript } from "../../../domain/entities/transcript.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { MessageAlreadySentException } from "../../../domain/exceptions/message-already-sent.exception";
-import { NothingToRetryException } from "../../../domain/exceptions/nothing-to-retry.exception";
-import { TutorNotWorkingException } from "../../../domain/exceptions/tutor-not-working.exception";
-import {
-  type SendMessageInput,
-  SessionRepository,
-} from "../../../domain/repositories/session.repository";
+import type { Transcript } from "@/domain/entities/transcript.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { MessageAlreadySentException } from "@/domain/exceptions/message-already-sent.exception";
+import { NothingToRetryException } from "@/domain/exceptions/nothing-to-retry.exception";
+import { TutorNotWorkingException } from "@/domain/exceptions/tutor-not-working.exception";
+import { type SendMessageInput, SessionRepository } from "@/domain/repositories/session.repository";
 
 /**
  * Main's live transcripts as the renderer sees them, each Dojo's earlier sessions by id, and every

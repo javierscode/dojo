@@ -3,9 +3,9 @@ import { Effect, Schema } from "effect";
 import {
   getReference,
   type ReferenceReading,
-} from "../../../application/use-cases/files/get-reference.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+} from "@/application/use-cases/files/get-reference.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 export const getReferenceController = (
   input: unknown,

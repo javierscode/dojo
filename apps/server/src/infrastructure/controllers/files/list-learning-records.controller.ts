@@ -3,9 +3,9 @@ import { Effect, Option, Schema } from "effect";
 import {
   type LearningRecordReading,
   listLearningRecords,
-} from "../../../application/use-cases/files/list-learning-records.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+} from "@/application/use-cases/files/list-learning-records.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
 
 export const listLearningRecordsController = (
   input: unknown,

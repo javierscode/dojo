@@ -5,7 +5,7 @@ import {
   type ContractIssue,
   type ContractResult,
   verdict,
-} from "../value-objects/contract-result.vo";
+} from "@/domain/value-objects/contract-result.vo";
 import { lineAfter, lineOf, parseMarkdown, plainTextOf, sourceOf } from "./markdown.service";
 
 export type LearningRecordKind = "understood" | "prior" | "corrected" | "mission";

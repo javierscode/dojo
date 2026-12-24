@@ -4,13 +4,13 @@ import { cn } from "@dojo/ui/lib/utils";
 import { ArrowUpIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
-import { useCreateDojoForm } from "../../../application/forms/dojo/use-create-dojo.form";
-import { useConnection } from "../../../application/queries/connection/use-connection.query";
-import { useModels } from "../../../application/queries/connection/use-models.query";
-import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
-import { ModelChip } from "../chat/ModelChip";
-import type { ModelChoice } from "../chat/ModelMenu";
+import { useSettingsPanel } from "@/application/contexts/settings/settings-panel.context";
+import { useCreateDojoForm } from "@/application/forms/dojo/use-create-dojo.form";
+import { useConnection } from "@/application/queries/connection/use-connection.query";
+import { useModels } from "@/application/queries/connection/use-models.query";
+import { useDojos } from "@/application/queries/dojo/use-dojos.query";
+import { ModelChip } from "@/ui/components/chat/ModelChip";
+import type { ModelChoice } from "@/ui/components/chat/ModelMenu";
 
 export function Launcher() {
   const headingId = useId();

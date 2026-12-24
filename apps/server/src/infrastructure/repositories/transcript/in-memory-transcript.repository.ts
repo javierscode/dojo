@@ -1,8 +1,8 @@
 import type { DojoId, SessionId } from "@dojo/api-schema";
 import { Context, Effect, Layer, Ref } from "effect";
-import type { TranscriptEntry } from "../../../domain/entities/transcript-entry.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { TranscriptRepository } from "../../../domain/repositories/transcript.repository";
+import type { TranscriptEntry } from "@/domain/entities/transcript-entry.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { TranscriptRepository } from "@/domain/repositories/transcript.repository";
 
 export type StoredLine = {
   readonly dojoId: DojoId;

@@ -3,10 +3,10 @@ import { Effect, Option, Schema } from "effect";
 import {
   type LessonListing,
   listLessons,
-} from "../../../application/use-cases/lesson/list-lessons.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
+} from "@/application/use-cases/lesson/list-lessons.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
 
 export const listLessonsController = (
   input: unknown,

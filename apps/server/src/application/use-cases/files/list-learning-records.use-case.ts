@@ -1,12 +1,12 @@
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Option } from "effect";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { LearningRecordRepository } from "../../../domain/repositories/learning-record.repository";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
 import {
   type LearningRecordContent,
   learningRecordContract,
-} from "../../../domain/services/learning-record-contract.service";
-import { DojoNotFoundException } from "../../exceptions/dojo/dojo-not-found.exception";
+} from "@/domain/services/learning-record-contract.service";
+import { DojoNotFoundException } from "@/application/exceptions/dojo/dojo-not-found.exception";
 
 export type ListLearningRecordsRequest = { readonly dojoId: DojoId };
 

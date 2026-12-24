@@ -3,11 +3,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/too
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useSetSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
-import { useDojos } from "../../../application/queries/dojo/use-dojos.query";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import { toggle } from "../../../domain/states/settings-panel.state";
-import { isShortcut } from "../../lib/shortcut";
+import { useSetSettingsPanel } from "@/application/contexts/settings/settings-panel.context";
+import { useDojos } from "@/application/queries/dojo/use-dojos.query";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import { toggle } from "@/domain/states/settings-panel.state";
+import { isShortcut } from "@/ui/lib/shortcut";
 import { PHASE_NAMES } from "./DojoStatus";
 import { DojoSwitcherMenu } from "./DojoSwitcherMenu";
 import { Monogram } from "./Monogram";

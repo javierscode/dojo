@@ -1,16 +1,16 @@
 import { Layer, ManagedRuntime } from "effect";
 import { describe, expect, it } from "vitest";
-import * as SessionSupervisor from "../../application/supervisors/session/session.supervisor";
-import { createInMemoryIpcRegistry } from "../electron/in-memory-ipc-registry";
-import * as InMemoryClientEventRepository from "../repositories/client-event/in-memory-client-event.repository";
-import * as InMemoryLearningRecordRepository from "../repositories/files/in-memory-learning-record.repository";
-import * as InMemoryMissionRepository from "../repositories/files/in-memory-mission.repository";
-import * as InMemoryMcpServerRepository from "../repositories/mcp-server/in-memory-mcp-server.repository";
-import * as InMemoryLessonProgressRepository from "../repositories/lesson/in-memory-lesson-progress.repository";
-import * as InMemoryConnectionRepository from "../repositories/connection/in-memory-connection.repository";
-import * as InMemoryDojoRepository from "../repositories/dojo/in-memory-dojo.repository";
-import * as InMemoryProviderRepository from "../repositories/provider/in-memory-provider.repository";
-import * as InMemoryTranscriptRepository from "../repositories/transcript/in-memory-transcript.repository";
+import * as SessionSupervisor from "@/application/supervisors/session/session.supervisor";
+import { createInMemoryIpcRegistry } from "@/infrastructure/electron/in-memory-ipc-registry";
+import * as InMemoryClientEventRepository from "@/infrastructure/repositories/client-event/in-memory-client-event.repository";
+import * as InMemoryLearningRecordRepository from "@/infrastructure/repositories/files/in-memory-learning-record.repository";
+import * as InMemoryMissionRepository from "@/infrastructure/repositories/files/in-memory-mission.repository";
+import * as InMemoryMcpServerRepository from "@/infrastructure/repositories/mcp-server/in-memory-mcp-server.repository";
+import * as InMemoryLessonProgressRepository from "@/infrastructure/repositories/lesson/in-memory-lesson-progress.repository";
+import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryDojoRepository from "@/infrastructure/repositories/dojo/in-memory-dojo.repository";
+import * as InMemoryProviderRepository from "@/infrastructure/repositories/provider/in-memory-provider.repository";
+import * as InMemoryTranscriptRepository from "@/infrastructure/repositories/transcript/in-memory-transcript.repository";
 import { registerConnectionRoutes } from "./connection.routes";
 
 describe("connectionRoutes", () => {

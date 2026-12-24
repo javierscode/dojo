@@ -2,11 +2,11 @@ import { DojoId, ReferenceSlug } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
-import type { LearningRecord } from "../../../domain/entities/learning-record.entity";
-import type { Mission } from "../../../domain/entities/mission.entity";
-import type { Reference } from "../../../domain/entities/reference.entity";
-import type { Resources } from "../../../domain/entities/resources.entity";
-import { FilesRepository } from "../../../domain/repositories/files.repository";
+import type { LearningRecord } from "@/domain/entities/learning-record.entity";
+import type { Mission } from "@/domain/entities/mission.entity";
+import type { Reference } from "@/domain/entities/reference.entity";
+import type { Resources } from "@/domain/entities/resources.entity";
+import { FilesRepository } from "@/domain/repositories/files.repository";
 
 /** What main reads in each Dojo's folder. */
 export type MainState = {

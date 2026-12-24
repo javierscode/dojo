@@ -1,9 +1,9 @@
 import { ApiKey } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Redacted, Ref } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
-import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
+import * as InMemoryProviderRepository from "@/infrastructure/repositories/provider/in-memory-provider.repository";
 import { checkClaudeCodeLoginController } from "./check-claude-code-login.controller";
 
 describe("checkClaudeCodeLoginController", () => {

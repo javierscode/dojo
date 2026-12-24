@@ -2,12 +2,12 @@ import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { Model } from "../../../domain/entities/model.entity";
-import { InvalidApiKeyException } from "../../../domain/exceptions/invalid-api-key.exception";
-import { NoApiKeyException } from "../../../domain/exceptions/no-api-key.exception";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
+import { Connection } from "@/domain/entities/connection.entity";
+import { Model } from "@/domain/entities/model.entity";
+import { InvalidApiKeyException } from "@/domain/exceptions/invalid-api-key.exception";
+import { NoApiKeyException } from "@/domain/exceptions/no-api-key.exception";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(

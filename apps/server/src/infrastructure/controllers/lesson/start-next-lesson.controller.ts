@@ -1,9 +1,9 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import type { SessionSupervisor } from "../../../application/supervisors/session/session.supervisor";
-import { startNextLesson } from "../../../application/use-cases/lesson/start-next-lesson.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import { startNextLesson } from "@/application/use-cases/lesson/start-next-lesson.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
 
 export const startNextLessonController = (
   input: unknown,

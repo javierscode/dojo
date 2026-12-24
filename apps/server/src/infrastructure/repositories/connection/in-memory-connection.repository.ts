@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Ref } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
 
 export class InMemoryConnectionStore extends Context.Service<
   InMemoryConnectionStore,

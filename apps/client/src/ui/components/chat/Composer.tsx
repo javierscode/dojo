@@ -15,7 +15,7 @@ import {
   type Message,
   type MessageSegment,
   type PassageSegment,
-} from "../../../domain/value-objects/message.vo";
+} from "@/domain/value-objects/message.vo";
 import { Passage, passageOfNode } from "./PassageNode";
 
 export type ComposerProps = {

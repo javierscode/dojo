@@ -1,13 +1,13 @@
 import { LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
-import { AnswerFrozenException } from "../exceptions/answer-frozen.exception";
-import { LessonFinishedException } from "../exceptions/lesson-finished.exception";
-import { LessonNotFinishedException } from "../exceptions/lesson-not-finished.exception";
-import { NothingWrittenYetException } from "../exceptions/nothing-written-yet.exception";
-import { OptionAlreadyPickedException } from "../exceptions/option-already-picked.exception";
-import { QuizAlreadyDoneException } from "../exceptions/quiz-already-done.exception";
-import { BlockId } from "../value-objects/block-id.vo";
+import { AnswerFrozenException } from "@/domain/exceptions/answer-frozen.exception";
+import { LessonFinishedException } from "@/domain/exceptions/lesson-finished.exception";
+import { LessonNotFinishedException } from "@/domain/exceptions/lesson-not-finished.exception";
+import { NothingWrittenYetException } from "@/domain/exceptions/nothing-written-yet.exception";
+import { OptionAlreadyPickedException } from "@/domain/exceptions/option-already-picked.exception";
+import { QuizAlreadyDoneException } from "@/domain/exceptions/quiz-already-done.exception";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 import { QuizBlock } from "./block.entity";
 import * as LessonProgressMother from "./lesson-progress.mother";
 

@@ -3,7 +3,7 @@ import {
   createContextSetter,
   createSelectiveContext,
 } from "react-selective-context";
-import type { BlockHeights } from "../../../domain/states/block-heights.state";
+import type { BlockHeights } from "@/domain/states/block-heights.state";
 
 /** Mounted at the root, so a block's height outlives its lesson's page. */
 export const BlockHeightsContext = createSelectiveContext<BlockHeights>();

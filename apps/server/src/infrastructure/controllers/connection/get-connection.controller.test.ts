@@ -1,8 +1,8 @@
 import { ApiKey } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Redacted, Ref } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import * as InMemoryConnectionRepository from "../../repositories/connection/in-memory-connection.repository";
+import { Connection } from "@/domain/entities/connection.entity";
+import * as InMemoryConnectionRepository from "@/infrastructure/repositories/connection/in-memory-connection.repository";
 import { getConnectionController } from "./get-connection.controller";
 
 describe("getConnectionController", () => {

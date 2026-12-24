@@ -1,6 +1,6 @@
 import { Option } from "effect";
-import type { Dojo } from "../entities/dojo.entity";
-import type { Mission } from "../entities/mission.entity";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { Mission } from "@/domain/entities/mission.entity";
 import { missionContract } from "./mission-contract.service";
 
 /** The mission's heading once the mission meets its contract, else the topic as typed. */

@@ -1,7 +1,7 @@
 import type { Verdict } from "@dojo/api-schema";
 import { cn } from "@dojo/ui/lib/utils";
-import { TurnMarker } from "../dojo/TurnMarker";
-import { Markdown } from "../shared/Markdown";
+import { TurnMarker } from "@/ui/components/dojo/TurnMarker";
+import { Markdown } from "@/ui/components/shared/Markdown";
 import { VERDICT_TONE } from "./verdict-tone";
 
 export type BlockFooterProps =

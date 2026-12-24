@@ -1,7 +1,7 @@
 import type { WebUrl } from "@dojo/api-schema";
 import { Context, Effect, Layer, Ref } from "effect";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
 
 /** Every URL opened in the system browser, oldest first. */
 export class InMemoryExternalLinkStore extends Context.Service<

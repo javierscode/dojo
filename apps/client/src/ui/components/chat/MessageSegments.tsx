@@ -1,4 +1,4 @@
-import type { Message } from "../../../domain/value-objects/message.vo";
+import type { Message } from "@/domain/value-objects/message.vo";
 import { PassageToken } from "./PassageToken";
 
 export type MessageSegmentsProps = { segments: Message };

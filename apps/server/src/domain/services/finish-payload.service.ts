@@ -1,7 +1,7 @@
 import type { LessonNumber } from "@dojo/api-schema";
 import type { Schema } from "effect";
-import type { Block } from "../entities/block.entity";
-import type { LessonProgress } from "../entities/lesson-progress.entity";
+import type { Block } from "@/domain/entities/block.entity";
+import type { LessonProgress } from "@/domain/entities/lesson-progress.entity";
 
 /** One answer-holding block as the Finish message carries it. */
 export type FinishEntry =

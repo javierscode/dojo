@@ -1,8 +1,8 @@
 import type { DojoId } from "@dojo/api-schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Dojo } from "../../../domain/entities/dojo.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import { Dojo } from "@/domain/entities/dojo.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 export function useArchiveDojo() {
   const runtime = useRuntime();

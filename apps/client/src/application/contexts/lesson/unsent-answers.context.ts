@@ -1,9 +1,9 @@
 import { createContextSelector, createSelectiveContext } from "react-selective-context";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson } from "@/domain/entities/lesson.entity";
 import type {
   AnswerBlockInput,
   SaveBlockAnswerInput,
-} from "../../../domain/repositories/lesson.repository";
+} from "@/domain/repositories/lesson.repository";
 
 /**
  * Each freeform answer sent to main and not saved yet. It outlives the lesson page, so text whose

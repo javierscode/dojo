@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 
 /** The system browser, where a web link opens instead of in the app's window. */
 export class ExternalLinkRepository extends Context.Service<

@@ -1,8 +1,8 @@
 import type { DojoId, SessionId } from "@dojo/api-schema";
 import { useQuery } from "@tanstack/react-query";
-import type { Transcript } from "../../../domain/entities/transcript.entity";
-import { SessionRepository } from "../../../domain/repositories/session.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import type { Transcript } from "@/domain/entities/transcript.entity";
+import { SessionRepository } from "@/domain/repositories/session.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 /**
  * The Dojo's live conversation, which `useDojoEvents` keeps current between fetches, or with

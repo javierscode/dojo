@@ -1,10 +1,10 @@
 import type { ConnectionMethod } from "@dojo/api-schema";
 import { Effect } from "effect";
-import { Connection } from "../../../domain/entities/connection.entity";
-import { ConnectionRepository } from "../../../domain/repositories/connection.repository";
-import { ProviderRepository } from "../../../domain/repositories/provider.repository";
-import { NoApiKeyException } from "../../exceptions/connection/no-api-key.exception";
-import { SessionSupervisor } from "../../supervisors/session/session.supervisor";
+import { Connection } from "@/domain/entities/connection.entity";
+import { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import { ProviderRepository } from "@/domain/repositories/provider.repository";
+import { NoApiKeyException } from "@/application/exceptions/connection/no-api-key.exception";
+import { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
 
 export type UseConnectionRequest = { readonly method: ConnectionMethod };
 

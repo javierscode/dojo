@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useDojos } from "../application/queries/dojo/use-dojos.query";
-import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
-import { DojoRowAction } from "../ui/components/dojo/DojoRowAction";
-import { DojoSwitcherCard } from "../ui/components/dojo/DojoSwitcherCard";
-import { NewDojoCard } from "../ui/components/dojo/NewDojoCard";
-import { Launcher } from "../ui/components/launcher/Launcher";
-import { AppShell } from "../ui/components/shell/AppShell";
+import { useDojos } from "@/application/queries/dojo/use-dojos.query";
+import { useDojoEvents } from "@/application/subscriptions/session/use-dojo-events.subscription";
+import { DojoRowAction } from "@/ui/components/dojo/DojoRowAction";
+import { DojoSwitcherCard } from "@/ui/components/dojo/DojoSwitcherCard";
+import { NewDojoCard } from "@/ui/components/dojo/NewDojoCard";
+import { Launcher } from "@/ui/components/launcher/Launcher";
+import { AppShell } from "@/ui/components/shell/AppShell";
 
 export const Route = createFileRoute("/")({
   component: LauncherPage,

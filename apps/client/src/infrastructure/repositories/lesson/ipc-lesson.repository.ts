@@ -2,11 +2,11 @@ import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
-import type { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { LessonNotFoundException } from "../../../domain/exceptions/lesson-not-found.exception";
-import { LessonRepository } from "../../../domain/repositories/lesson.repository";
-import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
+import type { Lesson } from "@/domain/entities/lesson.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { LessonNotFoundException } from "@/domain/exceptions/lesson-not-found.exception";
+import { LessonRepository } from "@/domain/repositories/lesson.repository";
+import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(

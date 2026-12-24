@@ -1,9 +1,9 @@
 import { DojoId, LessonNumber } from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, type Layer, Option } from "effect";
-import { LessonProgress } from "../../../domain/entities/lesson-progress.entity";
-import * as LessonProgressMother from "../../../domain/entities/lesson-progress.mother";
-import { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
+import { LessonProgress } from "@/domain/entities/lesson-progress.entity";
+import * as LessonProgressMother from "@/domain/entities/lesson-progress.mother";
+import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
 
 const RUST = DojoId.make("0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f");
 const BREAD = DojoId.make("9a7b6c5d-4e3f-4a1b-8c2d-1e0f9a8b7c6d");

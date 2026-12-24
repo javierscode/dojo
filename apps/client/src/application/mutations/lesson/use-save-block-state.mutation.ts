@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Lesson } from "../../../domain/entities/lesson.entity";
+import type { Lesson } from "@/domain/entities/lesson.entity";
 import {
   LessonRepository,
   type SaveBlockStateInput,
-} from "../../../domain/repositories/lesson.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+} from "@/domain/repositories/lesson.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 /** Saves a custom block's UI state and writes it into the lesson, so a reload restores it. */
 export function useSaveBlockState() {

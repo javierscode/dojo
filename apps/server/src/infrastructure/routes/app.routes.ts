@@ -1,7 +1,7 @@
 import type { ManagedRuntime } from "effect";
-import type { ExternalLinkRepository } from "../../domain/repositories/external-link.repository";
-import { openExternalController } from "../controllers/app/open-external.controller";
-import type { IpcRegistry } from "../electron/ipc-registry";
+import type { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
+import { openExternalController } from "@/infrastructure/controllers/app/open-external.controller";
+import type { IpcRegistry } from "@/infrastructure/electron/ipc-registry";
 
 export const registerAppRoutes = (
   registry: IpcRegistry,

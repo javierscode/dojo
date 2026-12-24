@@ -4,7 +4,7 @@ import { cn } from "@dojo/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
+import type { Dojo } from "@/domain/entities/dojo.entity";
 import { PHASE_NAMES } from "./DojoStatus";
 import { Monogram } from "./Monogram";
 import { TurnMarker } from "./TurnMarker";

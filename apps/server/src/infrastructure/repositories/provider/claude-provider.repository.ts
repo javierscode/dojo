@@ -28,8 +28,8 @@ import {
   type Scope,
   Stream,
 } from "effect";
-import { ModelInfo } from "../../../domain/entities/model-info.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
+import { ModelInfo } from "@/domain/entities/model-info.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
 import {
   FileWriteProgress,
   FileWritten,
@@ -43,11 +43,11 @@ import {
   ToolActivity,
   type TutorMessage,
   type TurnEnded,
-} from "../../../domain/repositories/provider.repository";
-import { decide, type PathDecision, readTools } from "../../../domain/services/path-policy.service";
-import type { ConnectionCheck } from "../../../domain/value-objects/connection-check.vo";
-import type { Credentials } from "../../../domain/value-objects/credentials.vo";
-import { SessionNativeId } from "../../../domain/value-objects/session-native-id.vo";
+} from "@/domain/repositories/provider.repository";
+import { decide, type PathDecision, readTools } from "@/domain/services/path-policy.service";
+import type { ConnectionCheck } from "@/domain/value-objects/connection-check.vo";
+import type { Credentials } from "@/domain/value-objects/credentials.vo";
+import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
 import { extractContent, extractFilePath } from "./extract-content";
 
 /** Starts the CLI: the SDK's `query`, or a replay of recorded messages in tests. */

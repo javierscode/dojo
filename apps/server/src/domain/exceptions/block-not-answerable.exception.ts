@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { BlockId } from "../value-objects/block-id.vo";
+import { BlockId } from "@/domain/value-objects/block-id.vo";
 
 /** The `custom` block isn't marked `answer`, so it records no answer. */
 export class BlockNotAnswerableException extends Schema.TaggedError<

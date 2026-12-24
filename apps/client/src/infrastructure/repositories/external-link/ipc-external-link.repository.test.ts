@@ -1,8 +1,8 @@
 import type * as Api from "@dojo/api-schema";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { ExternalLinkRepository } from "../../../domain/repositories/external-link.repository";
-import type { Invoke } from "../../ipc-transport";
+import { ExternalLinkRepository } from "@/domain/repositories/external-link.repository";
+import type { Invoke } from "@/infrastructure/ipc-transport";
 import { externalLinkRepositoryConformance } from "./external-link.repository.conformance";
 import { layer } from "./ipc-external-link.repository";
 

@@ -14,32 +14,32 @@ import {
   ChatColumnContext,
   useChatColumn,
   useSetChatColumn,
-} from "../application/contexts/chat/chat-column.context";
-import { PendingPassagesContext } from "../application/contexts/chat/pending-passages.context";
+} from "@/application/contexts/chat/chat-column.context";
+import { PendingPassagesContext } from "@/application/contexts/chat/pending-passages.context";
 import {
   MissionArrivalContext,
   useMissionArrival,
   useSetMissionArrival,
-} from "../application/contexts/dojo/mission-arrival.context";
-import { useSetLayout } from "../application/contexts/layout/layout.context";
-import { useDojo } from "../application/queries/dojo/use-dojo.query";
-import { useLearningRecords } from "../application/queries/files/use-learning-records.query";
-import { useMission } from "../application/queries/files/use-mission.query";
-import { useReferences } from "../application/queries/files/use-references.query";
-import { useResources } from "../application/queries/files/use-resources.query";
-import { useLesson } from "../application/queries/lesson/use-lesson.query";
-import { useLessons } from "../application/queries/lesson/use-lessons.query";
-import { useDojoEvents } from "../application/subscriptions/session/use-dojo-events.subscription";
-import { useTranscript } from "../application/queries/session/use-transcript.query";
-import type { Dojo } from "../domain/entities/dojo.entity";
-import type { LessonSummary } from "../domain/entities/lesson-summary.entity";
-import { initialChatColumn, navigated, showsLiveOn } from "../domain/states/chat-column.state";
-import { showChat } from "../domain/states/layout.state";
-import { noPendingPassages } from "../domain/states/pending-passages.state";
-import { type ClosedSession, TutorChat } from "../ui/components/chat/TutorChat";
-import { DojoSidebar } from "../ui/components/dojo/DojoSidebar";
-import { DojoStatus } from "../ui/components/dojo/DojoStatus";
-import { AppShell } from "../ui/components/shell/AppShell";
+} from "@/application/contexts/dojo/mission-arrival.context";
+import { useSetLayout } from "@/application/contexts/layout/layout.context";
+import { useDojo } from "@/application/queries/dojo/use-dojo.query";
+import { useLearningRecords } from "@/application/queries/files/use-learning-records.query";
+import { useMission } from "@/application/queries/files/use-mission.query";
+import { useReferences } from "@/application/queries/files/use-references.query";
+import { useResources } from "@/application/queries/files/use-resources.query";
+import { useLesson } from "@/application/queries/lesson/use-lesson.query";
+import { useLessons } from "@/application/queries/lesson/use-lessons.query";
+import { useDojoEvents } from "@/application/subscriptions/session/use-dojo-events.subscription";
+import { useTranscript } from "@/application/queries/session/use-transcript.query";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import type { LessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { initialChatColumn, navigated, showsLiveOn } from "@/domain/states/chat-column.state";
+import { showChat } from "@/domain/states/layout.state";
+import { noPendingPassages } from "@/domain/states/pending-passages.state";
+import { type ClosedSession, TutorChat } from "@/ui/components/chat/TutorChat";
+import { DojoSidebar } from "@/ui/components/dojo/DojoSidebar";
+import { DojoStatus } from "@/ui/components/dojo/DojoStatus";
+import { AppShell } from "@/ui/components/shell/AppShell";
 
 export const Route = createFileRoute("/dojos/$dojoId")({
   component: DojoLayout,

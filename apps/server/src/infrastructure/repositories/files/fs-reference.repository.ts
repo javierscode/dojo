@@ -2,10 +2,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import type { DojoId } from "@dojo/api-schema";
 import { Effect, Layer, Option } from "effect";
-import { Reference } from "../../../domain/entities/reference.entity";
-import { InfrastructureException } from "../../../domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { Reference } from "@/domain/entities/reference.entity";
+import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 /** The Markdown files directly in the Dojo's `reference/`. */
 export const layer = Layer.effect(

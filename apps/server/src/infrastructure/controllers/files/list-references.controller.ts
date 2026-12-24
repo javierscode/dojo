@@ -1,8 +1,8 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Option, Schema } from "effect";
-import { listReferences } from "../../../application/use-cases/files/list-references.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { listReferences } from "@/application/use-cases/files/list-references.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 export const listReferencesController = (
   input: unknown,

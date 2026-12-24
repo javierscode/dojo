@@ -2,8 +2,8 @@ import * as Api from "@dojo/api-schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { FilesRepository } from "../../../domain/repositories/files.repository";
-import { decode, type Invoke, send, unexpected } from "../../ipc-transport";
+import { FilesRepository } from "@/domain/repositories/files.repository";
+import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(

@@ -1,10 +1,10 @@
 import * as Api from "@dojo/api-schema";
 import { Effect, Schema } from "effect";
-import { saveBlockState } from "../../../application/use-cases/lesson/save-block-state.use-case";
-import type { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import type { LessonFileRepository } from "../../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../../domain/repositories/reference.repository";
+import { saveBlockState } from "@/application/use-cases/lesson/save-block-state.use-case";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
 
 export const saveBlockStateController = (
   input: unknown,

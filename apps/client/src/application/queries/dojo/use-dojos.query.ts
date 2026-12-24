@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Dojo } from "../../../domain/entities/dojo.entity";
-import { DojoRepository } from "../../../domain/repositories/dojo.repository";
-import { useRuntime } from "../../contexts/app/runtime.context";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import { DojoRepository } from "@/domain/repositories/dojo.repository";
+import { useRuntime } from "@/application/contexts/app/runtime.context";
 
 /** Newest first, or what `select` takes from them; a stable `select` keeps renders down. */
 export function useDojos<T = ReadonlyArray<Dojo>>(

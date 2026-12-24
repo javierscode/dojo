@@ -1,21 +1,21 @@
 import type { ManagedRuntime } from "effect";
-import type { SessionSupervisor } from "../../application/supervisors/session/session.supervisor";
-import type { DojoRepository } from "../../domain/repositories/dojo.repository";
-import type { LearningRecordRepository } from "../../domain/repositories/learning-record.repository";
-import type { LessonFileRepository } from "../../domain/repositories/lesson-file.repository";
-import type { LessonProgressRepository } from "../../domain/repositories/lesson-progress.repository";
-import type { ReferenceRepository } from "../../domain/repositories/reference.repository";
-import type { TranscriptRepository } from "../../domain/repositories/transcript.repository";
-import { answerBlockController } from "../controllers/lesson/answer-block.controller";
-import { answerQuizController } from "../controllers/lesson/answer-quiz.controller";
-import { finishLessonController } from "../controllers/lesson/finish-lesson.controller";
-import { getLessonController } from "../controllers/lesson/get-lesson.controller";
-import { listLessonsController } from "../controllers/lesson/list-lessons.controller";
-import { revealSolutionController } from "../controllers/lesson/reveal-solution.controller";
-import { saveBlockAnswerController } from "../controllers/lesson/save-block-answer.controller";
-import { saveBlockStateController } from "../controllers/lesson/save-block-state.controller";
-import { startNextLessonController } from "../controllers/lesson/start-next-lesson.controller";
-import type { IpcRegistry } from "../electron/ipc-registry";
+import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
+import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import type { LearningRecordRepository } from "@/domain/repositories/learning-record.repository";
+import type { LessonFileRepository } from "@/domain/repositories/lesson-file.repository";
+import type { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
+import type { ReferenceRepository } from "@/domain/repositories/reference.repository";
+import type { TranscriptRepository } from "@/domain/repositories/transcript.repository";
+import { answerBlockController } from "@/infrastructure/controllers/lesson/answer-block.controller";
+import { answerQuizController } from "@/infrastructure/controllers/lesson/answer-quiz.controller";
+import { finishLessonController } from "@/infrastructure/controllers/lesson/finish-lesson.controller";
+import { getLessonController } from "@/infrastructure/controllers/lesson/get-lesson.controller";
+import { listLessonsController } from "@/infrastructure/controllers/lesson/list-lessons.controller";
+import { revealSolutionController } from "@/infrastructure/controllers/lesson/reveal-solution.controller";
+import { saveBlockAnswerController } from "@/infrastructure/controllers/lesson/save-block-answer.controller";
+import { saveBlockStateController } from "@/infrastructure/controllers/lesson/save-block-state.controller";
+import { startNextLessonController } from "@/infrastructure/controllers/lesson/start-next-lesson.controller";
+import type { IpcRegistry } from "@/infrastructure/electron/ipc-registry";
 
 export const registerLessonRoutes = (
   registry: IpcRegistry,

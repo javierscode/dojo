@@ -1,8 +1,8 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@dojo/ui/components/tooltip";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { CodeBlock as CodeBlockData } from "../../../domain/entities/lesson.entity";
-import { CodeHighlighter, languageName } from "../shared/CodeHighlighter";
+import type { CodeBlock as CodeBlockData } from "@/domain/entities/lesson.entity";
+import { CodeHighlighter, languageName } from "@/ui/components/shared/CodeHighlighter";
 
 export type CodeBlockProps = { block: CodeBlockData };
 

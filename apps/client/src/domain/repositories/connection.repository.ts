@@ -2,11 +2,11 @@ import { ApiKey, type ConnectionMethod } from "@dojo/api-schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Connection } from "../entities/connection.entity";
-import type { Model } from "../entities/model.entity";
-import type { InfrastructureException } from "../exceptions/infrastructure.exception";
-import type { InvalidApiKeyException } from "../exceptions/invalid-api-key.exception";
-import type { NoApiKeyException } from "../exceptions/no-api-key.exception";
+import type { Connection } from "@/domain/entities/connection.entity";
+import type { Model } from "@/domain/entities/model.entity";
+import type { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
+import type { InvalidApiKeyException } from "@/domain/exceptions/invalid-api-key.exception";
+import type { NoApiKeyException } from "@/domain/exceptions/no-api-key.exception";
 
 export const SaveApiKeyInput = Schema.Struct({ key: ApiKey });
 export type SaveApiKeyInput = typeof SaveApiKeyInput.Type;

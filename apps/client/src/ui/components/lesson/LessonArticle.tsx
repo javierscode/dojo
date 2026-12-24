@@ -6,19 +6,19 @@ import {
   unsentAnswerKey,
   useUnsentAnswers,
   useUnsentBlockAnswers,
-} from "../../../application/contexts/lesson/unsent-answers.context";
-import { useAnswerBlock } from "../../../application/mutations/lesson/use-answer-block.mutation";
-import { useAnswerQuiz } from "../../../application/mutations/lesson/use-answer-quiz.mutation";
-import { useFinishLesson } from "../../../application/mutations/lesson/use-finish-lesson.mutation";
-import { useRevealSolution } from "../../../application/mutations/lesson/use-reveal-solution.mutation";
-import { useSaveBlockAnswer } from "../../../application/mutations/lesson/use-save-block-answer.mutation";
-import { useSaveBlockState } from "../../../application/mutations/lesson/use-save-block-state.mutation";
-import { useStartNextLesson } from "../../../application/mutations/lesson/use-start-next-lesson.mutation";
-import { useDojo } from "../../../application/queries/dojo/use-dojo.query";
-import type { CustomBlock, Lesson, LessonBlock } from "../../../domain/entities/lesson.entity";
-import type { PassageSource } from "../../../domain/value-objects/message.vo";
-import { ExternalLink } from "../shared/ExternalLink";
-import { AskAboutThis } from "../chat/AskAboutThis";
+} from "@/application/contexts/lesson/unsent-answers.context";
+import { useAnswerBlock } from "@/application/mutations/lesson/use-answer-block.mutation";
+import { useAnswerQuiz } from "@/application/mutations/lesson/use-answer-quiz.mutation";
+import { useFinishLesson } from "@/application/mutations/lesson/use-finish-lesson.mutation";
+import { useRevealSolution } from "@/application/mutations/lesson/use-reveal-solution.mutation";
+import { useSaveBlockAnswer } from "@/application/mutations/lesson/use-save-block-answer.mutation";
+import { useSaveBlockState } from "@/application/mutations/lesson/use-save-block-state.mutation";
+import { useStartNextLesson } from "@/application/mutations/lesson/use-start-next-lesson.mutation";
+import { useDojo } from "@/application/queries/dojo/use-dojo.query";
+import type { CustomBlock, Lesson, LessonBlock } from "@/domain/entities/lesson.entity";
+import type { PassageSource } from "@/domain/value-objects/message.vo";
+import { ExternalLink } from "@/ui/components/shared/ExternalLink";
+import { AskAboutThis } from "@/ui/components/chat/AskAboutThis";
 import { BlockFooter } from "./BlockFooter";
 import { ClosingSection } from "./ClosingSection";
 import { FinishDialog } from "./FinishDialog";

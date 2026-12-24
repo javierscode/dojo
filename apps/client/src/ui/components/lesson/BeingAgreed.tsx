@@ -1,7 +1,7 @@
 import { BookOpenIcon } from "lucide-react";
 import { useId } from "react";
-import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
-import { TurnMarker } from "../dojo/TurnMarker";
+import type { LessonSummary } from "@/domain/entities/lesson-summary.entity";
+import { TurnMarker } from "@/ui/components/dojo/TurnMarker";
 import { LessonPending } from "./LessonPending";
 
 export type BeingAgreedProps = { lesson: LessonSummary };

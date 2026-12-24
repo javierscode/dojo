@@ -1,10 +1,7 @@
 import { cn } from "@dojo/ui/lib/utils";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
-import type {
-  LearningRecord,
-  LearningRecordKind,
-} from "../../../domain/entities/learning-record.entity";
+import type { LearningRecord, LearningRecordKind } from "@/domain/entities/learning-record.entity";
 import { KINDS, LearningRecordCard } from "./LearningRecordCard";
 import { ViewPage } from "./ViewPage";
 

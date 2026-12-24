@@ -1,6 +1,6 @@
 import { type DojoId, LessonNumber } from "@dojo/api-schema";
 import type { ReactNode } from "react";
-import type { CustomBlock } from "../../../domain/entities/lesson.entity";
+import type { CustomBlock } from "@/domain/entities/lesson.entity";
 import { CustomAnswerPanel } from "./custom/CustomAnswerPanel";
 import { CustomFigure } from "./custom/CustomFigure";
 

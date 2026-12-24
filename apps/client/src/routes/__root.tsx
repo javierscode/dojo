@@ -8,34 +8,34 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SelectiveProvider } from "react-selective-context";
-import { type AppRuntime, RuntimeProvider } from "../application/contexts/app/runtime.context";
+import { type AppRuntime, RuntimeProvider } from "@/application/contexts/app/runtime.context";
 import {
   type UnsentMessages,
   UnsentMessagesContext,
-} from "../application/contexts/dojo/unsent-messages.context";
-import { LayoutContext } from "../application/contexts/layout/layout.context";
-import { BlockHeightsContext } from "../application/contexts/lesson/block-heights.context";
+} from "@/application/contexts/dojo/unsent-messages.context";
+import { LayoutContext } from "@/application/contexts/layout/layout.context";
+import { BlockHeightsContext } from "@/application/contexts/lesson/block-heights.context";
 import {
   type UnsentAnswers,
   UnsentAnswersContext,
   type UnsentBlockAnswers,
   UnsentBlockAnswersContext,
-} from "../application/contexts/lesson/unsent-answers.context";
+} from "@/application/contexts/lesson/unsent-answers.context";
 import {
   SettingsPanelContext,
   useSetSettingsPanel,
-} from "../application/contexts/settings/settings-panel.context";
-import { ToastContext } from "../application/contexts/toast/toast.context";
-import { useConnection } from "../application/queries/connection/use-connection.query";
-import { useDojos } from "../application/queries/dojo/use-dojos.query";
-import { useAppEvents } from "../application/subscriptions/app/use-app-events.subscription";
-import type { Dojo } from "../domain/entities/dojo.entity";
-import { initialBlockHeights } from "../domain/states/block-heights.state";
-import { initialLayout } from "../domain/states/layout.state";
-import { initialSettingsPanel, open } from "../domain/states/settings-panel.state";
-import { initialToast } from "../domain/states/toast.state";
-import { ArchiveToast } from "../ui/components/dojo/ArchiveToast";
-import "../styles.css";
+} from "@/application/contexts/settings/settings-panel.context";
+import { ToastContext } from "@/application/contexts/toast/toast.context";
+import { useConnection } from "@/application/queries/connection/use-connection.query";
+import { useDojos } from "@/application/queries/dojo/use-dojos.query";
+import { useAppEvents } from "@/application/subscriptions/app/use-app-events.subscription";
+import type { Dojo } from "@/domain/entities/dojo.entity";
+import { initialBlockHeights } from "@/domain/states/block-heights.state";
+import { initialLayout } from "@/domain/states/layout.state";
+import { initialSettingsPanel, open } from "@/domain/states/settings-panel.state";
+import { initialToast } from "@/domain/states/toast.state";
+import { ArchiveToast } from "@/ui/components/dojo/ArchiveToast";
+import "@/styles.css";
 
 // The entry passes the runtime and the query client in, so a page test can pass ones over fakes.
 // `nativeMenu` says the app menu runs above the renderer and sends Edit › Undo for ⌘Z.

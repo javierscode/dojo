@@ -1,8 +1,8 @@
 import { DojoId, ReferenceSlug } from "@dojo/api-schema";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useReference } from "../application/queries/files/use-reference.query";
-import { ReferenceReader } from "../ui/components/dojo/ReferenceReader";
+import { useReference } from "@/application/queries/files/use-reference.query";
+import { ReferenceReader } from "@/ui/components/dojo/ReferenceReader";
 
 export const Route = createFileRoute("/dojos/$dojoId/references/$slug")({
   component: ReferencePage,
