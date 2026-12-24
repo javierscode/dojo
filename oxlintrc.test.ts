@@ -5,6 +5,46 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe(".oxlintrc.json", () => {
+  describe.each(["apps/client/src/domain/a.ts", "apps/server/src/domain/a.ts"])(
+    "given an app file, %s",
+    (path) => {
+      it("should fail to lint an import from a parent folder", () => {
+        // Given
+        const file = {
+          path,
+          source: [
+            'import { b } from "../b";',
+            'import { c } from "./c";',
+            'import { d } from "@/domain/d";',
+            "",
+          ].join("\n"),
+        };
+
+        // When
+        const parents = parentImports(file);
+
+        // Then
+        expect(parents).toEqual(["../b"]);
+      });
+    },
+  );
+
+  describe("given an API schema file", () => {
+    it("should lint an import from a parent folder", () => {
+      // Given
+      const file = {
+        path: "packages/api-schema/src/dtos/a.dto.ts",
+        source: 'import { B } from "../value-objects/b.vo";\n',
+      };
+
+      // When
+      const parents = parentImports(file);
+
+      // Then
+      expect(parents).toEqual([]);
+    });
+  });
+
   describe("given a client file", () => {
     it("should fail to lint an import from a Node.js subpath", () => {
       // Given
@@ -26,21 +66,21 @@ describe(".oxlintrc.json", () => {
       // Given
       const file = {
         path: "apps/client/src/ui/components/dojo/DojoCard.tsx",
-        source: 'import { layer } from "../../../infrastructure/app.layer";\n',
+        source: 'import { layer } from "@/infrastructure/app.layer";\n',
       };
 
       // When
       const restricted = restrictedImports(file);
 
       // Then
-      expect(restricted).toEqual(["../../../infrastructure/app.layer"]);
+      expect(restricted).toEqual(["@/infrastructure/app.layer"]);
     });
 
     it("should lint an import from application", () => {
       // Given
       const file = {
         path: "apps/client/src/ui/components/dojo/DojoCard.tsx",
-        source: 'import { useDojos } from "../../../application/queries/dojo/dojos.query";\n',
+        source: 'import { useDojos } from "@/application/queries/dojo/dojos.query";\n',
       };
 
       // When
@@ -95,10 +135,27 @@ describe(".oxlintrc.json", () => {
 
 const OXLINT = join(import.meta.dirname, "node_modules/.bin/oxlint");
 
-type Diagnostic = { code: string; message: string };
+type Diagnostic = {
+  code: string;
+  message: string;
+  labels: Array<{ span: { offset: number; length: number } }>;
+};
+
+type SourceFile = { path: string; source: string };
+
+const restrictedImports = (file: SourceFile): ReadonlyArray<string> =>
+  lint(file)
+    .filter((diagnostic) => diagnostic.code === "eslint(no-restricted-imports)")
+    .map((diagnostic) => diagnostic.message.match(/^'(.+)' import is restricted/)?.[1] ?? "");
+
+const parentImports = (file: SourceFile): ReadonlyArray<string> =>
+  lint(file)
+    .filter((diagnostic) => diagnostic.code === "import(no-relative-parent-imports)")
+    .flatMap((diagnostic) => diagnostic.labels)
+    .map(({ span }) => file.source.slice(span.offset + 1, span.offset + span.length - 1));
 
 // Overrides match paths relative to the config, so the file is laid out under a copy of it.
-const restrictedImports = (file: { path: string; source: string }): ReadonlyArray<string> => {
+const lint = (file: SourceFile): ReadonlyArray<Diagnostic> => {
   const root = mkdtempSync(join(tmpdir(), "dojo-oxlint-"));
   try {
     copyFileSync(join(import.meta.dirname, ".oxlintrc.json"), join(root, ".oxlintrc.json"));
@@ -109,9 +166,7 @@ const restrictedImports = (file: { path: string; source: string }): ReadonlyArra
       encoding: "utf8",
     });
     const { diagnostics } = JSON.parse(result.stdout) as { diagnostics: Array<Diagnostic> };
-    return diagnostics
-      .filter((diagnostic) => diagnostic.code === "eslint(no-restricted-imports)")
-      .map((diagnostic) => diagnostic.message.match(/^'(.+)' import is restricted/)?.[1] ?? "");
+    return diagnostics;
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

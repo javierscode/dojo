@@ -7,6 +7,13 @@
   "ignorePatterns": ["apps/client/src/routeTree.gen.ts"],
   "overrides": [
     {
+      "files": ["apps/**"],
+      "plugins": ["import"],
+      "rules": {
+        "import/no-relative-parent-imports": "error"
+      }
+    },
+    {
       "files": ["**/domain/**"],
       "rules": {
         "no-restricted-imports": [
