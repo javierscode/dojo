@@ -30,7 +30,7 @@ export type DojoSidebarProps = {
  */
 export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
   const lessonsId = useId()
-  const newest = Math.max(0, ...lessons.map((lesson) => lesson.number))
+  const currentLesson = dojo.currentLesson(lessons)
   return (
     <>
       <DojoSwitcher
@@ -80,8 +80,7 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
                   key={lesson.number}
                   dojoId={dojo.id}
                   lesson={lesson}
-                  // A ready Dojo has finished its newest lesson and not started the next.
-                  current={lesson.number === newest && dojo.phase !== 'ready'}
+                  current={lesson.number === currentLesson}
                 />
               ))
             )}
