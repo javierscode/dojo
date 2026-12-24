@@ -432,6 +432,24 @@ describe('ChatToggle', () => {
     })
   })
 
+  describe('given Settings open over the chat as the tutor ends its turn', () => {
+    it('should say it is their turn if they hide the chat before closing Settings', async () => {
+      // Given
+      const { user, emit } = renderAt(RUST, [rust('tutor')])
+      await user.click(await switcher('Rust'))
+      await user.click(within(await menu()).getByRole('button', { name: /Settings/ }))
+      await screen.findByRole('region', { name: 'Claude' })
+      emit({ _tag: 'TurnChanged', dojoId: RUST, seq: Seq.make(3), turn: 'learner' })
+
+      // When
+      await user.keyboard('{Meta>}{Alt>}b{/Alt}{/Meta}')
+      await user.click(screen.getByRole('button', { name: 'Close' }))
+
+      // Then
+      await waitFor(() => expect(showChatName()).toEqual('Your turn. Show chat'))
+    })
+  })
+
   describe('given the interview in the centre, the chat hidden from another Dojo', () => {
     it('should not say it is their turn on another view, after they saw the tutor end it', async () => {
       // Given
