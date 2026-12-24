@@ -1,8 +1,9 @@
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
-import { InMemorySessionStore, layer } from "./in-memory-session.repository";
-import { type MainState, sessionRepositoryConformance } from "./session.repository.conformance";
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Ref from 'effect/Ref'
+
+import { InMemorySessionStore, layer } from './in-memory-session.repository'
+import { type MainState, sessionRepositoryConformance } from './session.repository.conformance'
 
 sessionRepositoryConformance((main: MainState) =>
   Layer.effectDiscard(
@@ -13,4 +14,4 @@ sessionRepositoryConformance((main: MainState) =>
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),
-);
+)

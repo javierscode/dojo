@@ -1,17 +1,18 @@
-import * as Api from "@dojo/api-schema";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { Dojo } from "@/domain/entities/dojo.entity";
-import { EffortNotSupportedException } from "@/domain/exceptions/effort-not-supported.exception";
-import { DojoRepository } from "@/domain/repositories/dojo.repository";
-import { decode, type Invoke, send, unexpected } from "@/infrastructure/ipc-transport";
+import * as Api from '@dojo/api-schema'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Schema from 'effect/Schema'
+
+import { Dojo } from '@/domain/entities/dojo.entity'
+import { EffortNotSupportedException } from '@/domain/exceptions/effort-not-supported.exception'
+import { DojoRepository } from '@/domain/repositories/dojo.repository'
+import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
     DojoRepository,
     DojoRepository.of({
-      list: send(invoke, "dojo.list", {}).pipe(
+      list: send(invoke, 'dojo.list', {}).pipe(
         Effect.flatMap((response) =>
           response.status === 200
             ? decode(Schema.Array(Api.DojoDto), response.body).pipe(
@@ -24,7 +25,7 @@ export const layer = (invoke: Invoke) =>
       create: (input) =>
         send(
           invoke,
-          "dojo.create",
+          'dojo.create',
           {
             topic: input.topic,
             model: input.model,
@@ -39,7 +40,7 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
       setModelAndEffort: (input) =>
-        send(invoke, "dojo.setModelAndEffort", {
+        send(invoke, 'dojo.setModelAndEffort', {
           dojoId: input.dojoId,
           model: input.model,
           effort: input.effort,
@@ -47,27 +48,27 @@ export const layer = (invoke: Invoke) =>
           Effect.flatMap((response) => {
             switch (response.status) {
               case 200:
-                return decode(Api.ModelAndEffortDto, response.body);
+                return decode(Api.ModelAndEffortDto, response.body)
               case 422:
                 return decode(Api.EffortNotSupportedErrorDto, response.body).pipe(
                   Effect.flatMap(() => Effect.fail(new EffortNotSupportedException())),
-                );
+                )
               default:
-                return Effect.fail(unexpected(response));
+                return Effect.fail(unexpected(response))
             }
           }),
         ),
       archive: (id) =>
-        send(invoke, "dojo.archive", { dojoId: id } satisfies Api.ArchiveDojoRequestDto).pipe(
+        send(invoke, 'dojo.archive', { dojoId: id } satisfies Api.ArchiveDojoRequestDto).pipe(
           Effect.flatMap((response) =>
             response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
           ),
         ),
       restore: (id) =>
-        send(invoke, "dojo.restore", { dojoId: id } satisfies Api.RestoreDojoRequestDto).pipe(
+        send(invoke, 'dojo.restore', { dojoId: id } satisfies Api.RestoreDojoRequestDto).pipe(
           Effect.flatMap((response) =>
             response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
           ),
         ),
     }),
-  );
+  )

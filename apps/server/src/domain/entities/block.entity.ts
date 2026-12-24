@@ -1,15 +1,16 @@
-import { Option, Schema } from "effect";
-import { BlockId } from "@/domain/value-objects/block-id.vo";
+import { Option, Schema } from 'effect'
+
+import { BlockId } from '@/domain/value-objects/block-id.vo'
 
 /** A run of plain Markdown between fences, `mermaid` fences included. */
 export class ProseBlock extends Schema.TaggedClass<ProseBlock, { readonly brand: unique symbol }>()(
-  "ProseBlock",
+  'ProseBlock',
   { markdown: Schema.String },
 ) {}
 
 /** A fence in any language but the block types and `mermaid`; "text" when it names none. */
 export class CodeBlock extends Schema.TaggedClass<CodeBlock, { readonly brand: unique symbol }>()(
-  "CodeBlock",
+  'CodeBlock',
   { language: Schema.String, code: Schema.String },
 ) {}
 
@@ -17,22 +18,22 @@ export const QuizOption = Schema.Struct({
   text: Schema.NonEmptyString,
   correct: Schema.Boolean,
   explanation: Schema.Option(Schema.String),
-});
-export type QuizOption = typeof QuizOption.Type;
+})
+export type QuizOption = typeof QuizOption.Type
 
 /** What a quiz shows once it is over: the correct option and every explanation it has. */
 export const QuizReveal = Schema.Struct({
   correctOption: Schema.Int,
   explanations: Schema.Array(Schema.Struct({ option: Schema.Int, text: Schema.String })),
   explanation: Schema.Option(Schema.String),
-});
-export type QuizReveal = typeof QuizReveal.Type;
+})
+export type QuizReveal = typeof QuizReveal.Type
 
 /** How a quiz ended, or `null` while the learner still has tries. */
-export type QuizOutcome = "got-it" | "missed" | null;
+export type QuizOutcome = 'got-it' | 'missed' | null
 
 export class QuizBlock extends Schema.TaggedClass<QuizBlock, { readonly brand: unique symbol }>()(
-  "QuizBlock",
+  'QuizBlock',
   {
     id: BlockId,
     warmup: Schema.Boolean,
@@ -44,18 +45,18 @@ export class QuizBlock extends Schema.TaggedClass<QuizBlock, { readonly brand: u
   },
 ) {
   /**
-   * How `picks` end the quiz as it stands now. The tutor may republish it with another key or
-   * fewer attempts, so the outcome is never stored.
+   * How `picks` end the quiz as it stands now. The tutor may republish it with another key or fewer
+   * attempts, so the outcome is never stored.
    */
   outcome(picks: ReadonlyArray<number>): QuizOutcome {
-    const wrong = this.wrongPicks(picks);
-    if (wrong < picks.length) return "got-it";
-    return wrong >= this.attempts ? "missed" : null;
+    const wrong = this.wrongPicks(picks)
+    if (wrong < picks.length) return 'got-it'
+    return wrong >= this.attempts ? 'missed' : null
   }
 
   /** The attempts `picks` leave; a right pick spends none. */
   attemptsLeft(picks: ReadonlyArray<number>): number {
-    return this.attempts - this.wrongPicks(picks);
+    return this.attempts - this.wrongPicks(picks)
   }
 
   reveal(): QuizReveal {
@@ -68,21 +69,21 @@ export class QuizBlock extends Schema.TaggedClass<QuizBlock, { readonly brand: u
         }),
       ),
       explanation: this.explanation,
-    };
+    }
   }
 
   private wrongPicks(picks: ReadonlyArray<number>): number {
-    return picks.filter((pick) => this.options[pick]?.correct !== true).length;
+    return picks.filter((pick) => this.options[pick]?.correct !== true).length
   }
 }
 
-export const FreeformMode = Schema.Literals(["recall", "write", "code"]);
-export type FreeformMode = typeof FreeformMode.Type;
+export const FreeformMode = Schema.Literals(['recall', 'write', 'code'])
+export type FreeformMode = typeof FreeformMode.Type
 
 export class FreeformBlock extends Schema.TaggedClass<
   FreeformBlock,
   { readonly brand: unique symbol }
->()("FreeformBlock", {
+>()('FreeformBlock', {
   id: BlockId,
   warmup: Schema.Boolean,
   mode: FreeformMode,
@@ -93,7 +94,7 @@ export class FreeformBlock extends Schema.TaggedClass<
 }) {
   /** The solution as the learner reads it, without the newline a YAML block scalar ends with. */
   shownSolution(): string {
-    return this.solution.trimEnd();
+    return this.solution.trimEnd()
   }
 }
 
@@ -101,7 +102,7 @@ export class FreeformBlock extends Schema.TaggedClass<
 export class CustomBlock extends Schema.TaggedClass<
   CustomBlock,
   { readonly brand: unique symbol }
->()("CustomBlock", { id: BlockId, answer: Schema.Boolean, html: Schema.String }) {}
+>()('CustomBlock', { id: BlockId, answer: Schema.Boolean, html: Schema.String }) {}
 
-export const Block = Schema.Union([ProseBlock, CodeBlock, QuizBlock, FreeformBlock, CustomBlock]);
-export type Block = typeof Block.Type;
+export const Block = Schema.Union([ProseBlock, CodeBlock, QuizBlock, FreeformBlock, CustomBlock])
+export type Block = typeof Block.Type

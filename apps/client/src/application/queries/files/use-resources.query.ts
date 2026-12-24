@@ -1,13 +1,14 @@
-import type { DojoId } from "@dojo/api-schema";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { FilesRepository } from "@/domain/repositories/files.repository";
-import { useRuntime } from "@/application/contexts/app/runtime.context";
+import type { DojoId } from '@dojo/api-schema'
+import { skipToken, useQuery } from '@tanstack/react-query'
+
+import { useRuntime } from '@/application/contexts/app/runtime.context'
+import { FilesRepository } from '@/domain/repositories/files.repository'
 
 /** The Dojo's resources, which `useDojoEvents` reloads each time the tutor writes them. */
 export function useResources(dojoId: DojoId | null) {
-  const runtime = useRuntime();
+  const runtime = useRuntime()
   return useQuery({
-    queryKey: ["resources", dojoId],
+    queryKey: ['resources', dojoId],
     queryFn:
       dojoId === null
         ? skipToken
@@ -17,5 +18,5 @@ export function useResources(dojoId: DojoId | null) {
               { signal },
             ),
     retry: false,
-  });
+  })
 }

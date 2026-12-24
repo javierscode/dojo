@@ -1,14 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type SendMessageInput, SessionRepository } from "@/domain/repositories/session.repository";
-import { useRuntime } from "@/application/contexts/app/runtime.context";
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+
+import { useRuntime } from '@/application/contexts/app/runtime.context'
+import { type SendMessageInput, SessionRepository } from '@/domain/repositories/session.repository'
 
 export function useSendMessage() {
-  const runtime = useRuntime();
-  const queryClient = useQueryClient();
+  const runtime = useRuntime()
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: SendMessageInput) =>
       runtime.runPromise(SessionRepository.use((sessions) => sessions.send(input))),
     onSuccess: (_seq, input) =>
-      queryClient.invalidateQueries({ queryKey: ["transcript", input.dojoId, "live"] }),
-  });
+      queryClient.invalidateQueries({ queryKey: ['transcript', input.dojoId, 'live'] }),
+  })
 }

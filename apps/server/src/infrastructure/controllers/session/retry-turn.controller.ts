@@ -1,8 +1,9 @@
-import * as Api from "@dojo/api-schema";
-import { Effect, Schema } from "effect";
-import type { SessionSupervisor } from "@/application/supervisors/session/session.supervisor";
-import { retryTurn } from "@/application/use-cases/session/retry-turn.use-case";
-import type { DojoRepository } from "@/domain/repositories/dojo.repository";
+import * as Api from '@dojo/api-schema'
+import { Effect, Schema } from 'effect'
+
+import type { SessionSupervisor } from '@/application/supervisors/session/session.supervisor'
+import { retryTurn } from '@/application/use-cases/session/retry-turn.use-case'
+import type { DojoRepository } from '@/domain/repositories/dojo.repository'
 
 export const retryTurnController = (
   input: unknown,
@@ -14,31 +15,31 @@ export const retryTurnController = (
       SchemaError: () =>
         Effect.succeed({
           status: 400,
-          body: { _tag: "InvalidRequest" } satisfies Api.InvalidRequestErrorDto,
+          body: { _tag: 'InvalidRequest' } satisfies Api.InvalidRequestErrorDto,
         }),
       DojoNotFoundException: () =>
         Effect.succeed({
           status: 404,
-          body: { _tag: "DojoNotFound" } satisfies Api.DojoNotFoundErrorDto,
+          body: { _tag: 'DojoNotFound' } satisfies Api.DojoNotFoundErrorDto,
         }),
       DojoArchivedException: () =>
         Effect.succeed({
           status: 409,
-          body: { _tag: "DojoArchived" } satisfies Api.DojoArchivedErrorDto,
+          body: { _tag: 'DojoArchived' } satisfies Api.DojoArchivedErrorDto,
         }),
       NothingToRetryException: () =>
         Effect.succeed({
           status: 409,
-          body: { _tag: "NothingToRetry" } satisfies Api.NothingToRetryErrorDto,
+          body: { _tag: 'NothingToRetry' } satisfies Api.NothingToRetryErrorDto,
         }),
       InfrastructureException: (error) =>
-        Effect.logError("session.retry failed", error.cause).pipe(
+        Effect.logError('session.retry failed', error.cause).pipe(
           Effect.as({
             status: 500,
-            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+            body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
     }),
-  );
+  )
 
-const decodeRequest = Schema.decodeUnknownEffect(Api.RetryTurnRequestDto);
+const decodeRequest = Schema.decodeUnknownEffect(Api.RetryTurnRequestDto)

@@ -1,15 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
-import { ConnectionRepository } from "@/domain/repositories/connection.repository";
-import { useRuntime } from "@/application/contexts/app/runtime.context";
-import { useConnection } from "./use-connection.query";
+import { useQuery } from '@tanstack/react-query'
+
+import { useRuntime } from '@/application/contexts/app/runtime.context'
+import { ConnectionRepository } from '@/domain/repositories/connection.repository'
+
+import { useConnection } from './use-connection.query'
 
 /** The models the connection in use offers; waits until one is in use. */
 export function useModels() {
-  const runtime = useRuntime();
-  const { data: connection } = useConnection();
-  const inUse = connection?.inUse ?? null;
+  const runtime = useRuntime()
+  const { data: connection } = useConnection()
+  const inUse = connection?.inUse ?? null
   return useQuery({
-    queryKey: ["models", inUse],
+    queryKey: ['models', inUse],
     queryFn: ({ signal }) =>
       runtime.runPromise(
         ConnectionRepository.use((connections) => connections.listModels),
@@ -20,5 +22,5 @@ export function useModels() {
     // Main starts a Claude CLI to list them, which can fail where a second start succeeds, and
     // the adapter retries only the transport.
     retry: 1,
-  });
+  })
 }

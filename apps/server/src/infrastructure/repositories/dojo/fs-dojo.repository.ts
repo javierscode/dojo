@@ -1,28 +1,30 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { DojoId, DojoTopic, Effort, LessonNumber, ModelId, SessionId } from "@dojo/api-schema";
-import { Effect, Layer, Option, Schema, Semaphore } from "effect";
-import { Dojo, LiveSession } from "@/domain/entities/dojo.entity";
-import { LessonProposal } from "@/domain/entities/lesson-proposal.entity";
-import { InfrastructureException } from "@/domain/exceptions/infrastructure.exception";
-import { DojoRepository } from "@/domain/repositories/dojo.repository";
-import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
+import { randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+
+import { DojoId, DojoTopic, Effort, LessonNumber, ModelId, SessionId } from '@dojo/api-schema'
+import { Effect, Layer, Option, Schema, Semaphore } from 'effect'
+
+import { Dojo, LiveSession } from '@/domain/entities/dojo.entity'
+import { LessonProposal } from '@/domain/entities/lesson-proposal.entity'
+import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
+import { DojoRepository } from '@/domain/repositories/dojo.repository'
+import { SessionNativeId } from '@/domain/value-objects/session-native-id.vo'
 
 /** Each Dojo is a folder under `root`, named by its id, with its state in `.dojo/dojo.json`. */
 export const layer = (options: { root: string }) =>
   Layer.sync(DojoRepository, () => {
-    const folder = (id: DojoId) => join(options.root, id);
+    const folder = (id: DojoId) => join(options.root, id)
     // A write between an update's read and its own would be lost, so every write to one Dojo's
     // dojo.json waits for the one before.
-    const locks = new Map<DojoId, Semaphore.Semaphore>();
+    const locks = new Map<DojoId, Semaphore.Semaphore>()
     const lockOf = (id: DojoId) => {
-      const existing = locks.get(id);
-      if (existing !== undefined) return existing;
-      const lock = Semaphore.makeUnsafe(1);
-      locks.set(id, lock);
-      return lock;
-    };
+      const existing = locks.get(id)
+      if (existing !== undefined) return existing
+      const lock = Semaphore.makeUnsafe(1)
+      locks.set(id, lock)
+      return lock
+    }
     const get = (id: DojoId) =>
       readIfPresent(dojoFile(folder(id))).pipe(
         Effect.flatMap(
@@ -33,7 +35,7 @@ export const layer = (options: { root: string }) =>
           }),
         ),
         Effect.mapError(toInfrastructureException),
-      );
+      )
     // One dojo.json this version can't read, such as one a newer Dojo wrote, would otherwise hide
     // every other Dojo from the launcher.
     const listable = (id: DojoId) =>
@@ -43,17 +45,17 @@ export const layer = (options: { root: string }) =>
             Effect.as(Option.none<Dojo>()),
           ),
         ),
-      );
+      )
     const write = (dojo: Dojo) =>
       encodeDojoFile(toFile(dojo)).pipe(
         Effect.flatMap((text) => writeAtomically(dojoFile(folder(dojo.id)), text)),
         Effect.mapError(toInfrastructureException),
-      );
+      )
     return DojoRepository.of({
       list: Effect.gen(function* () {
-        const ids = yield* listDojoIds(options.root);
-        const dojos = yield* Effect.forEach(ids, listable, { concurrency: 8 });
-        return dojos.flatMap((dojo) => (Option.isSome(dojo) ? [dojo.value] : []));
+        const ids = yield* listDojoIds(options.root)
+        const dojos = yield* Effect.forEach(ids, listable, { concurrency: 8 })
+        return dojos.flatMap((dojo) => (Option.isSome(dojo) ? [dojo.value] : []))
       }).pipe(Effect.mapError(toInfrastructureException)),
       get,
       save: (dojo) => write(dojo).pipe(Semaphore.withPermit(lockOf(dojo.id))),
@@ -63,16 +65,16 @@ export const layer = (options: { root: string }) =>
             Option.match({
               onNone: () => Effect.succeedNone,
               onSome: (stored) => {
-                const updated = f(stored);
-                return Effect.as(write(updated), Option.some(updated));
+                const updated = f(stored)
+                return Effect.as(write(updated), Option.some(updated))
               },
             }),
           ),
           Semaphore.withPermit(lockOf(id)),
         ),
       folder,
-    });
-  });
+    })
+  })
 
 // Any other value is a dojo.json this version can't read.
 const DojoFile = Schema.fromJsonString(
@@ -100,15 +102,15 @@ const DojoFile = Schema.fromJsonString(
     missionSaved: Schema.optionalKey(Schema.Boolean),
   }),
   { space: 2 },
-);
-type DojoFile = typeof DojoFile.Type;
+)
+type DojoFile = typeof DojoFile.Type
 
-const decodeDojoFile = Schema.decodeUnknownEffect(DojoFile);
-const encodeDojoFile = Schema.encodeEffect(DojoFile);
-const isDojoId = Schema.is(DojoId);
+const decodeDojoFile = Schema.decodeUnknownEffect(DojoFile)
+const encodeDojoFile = Schema.encodeEffect(DojoFile)
+const isDojoId = Schema.is(DojoId)
 
 function dojoFile(folder: string): string {
-  return join(folder, ".dojo", "dojo.json");
+  return join(folder, '.dojo', 'dojo.json')
 }
 
 function toDojo(id: DojoId, file: DojoFile): Dojo {
@@ -129,7 +131,7 @@ function toDojo(id: DojoId, file: DojoFile): Dojo {
       Option.fromNullOr(file.proposal),
       (proposal) => new LessonProposal({ ...proposal, warmup: Option.fromNullOr(proposal.warmup) }),
     ),
-  });
+  })
 }
 
 function toFile(dojo: Dojo): DojoFile {
@@ -156,51 +158,51 @@ function toFile(dojo: Dojo): DojoFile {
     effort: Option.getOrNull(dojo.effort),
     archived: dojo.archived,
     missionSaved: dojo.missionSaved,
-  };
+  }
 }
 
 // Only folders named by a Dojo id are Dojos; Finder's .DS_Store and the like are not.
 const listDojoIds = (root: string) =>
   Effect.tryPromise(async () => {
     try {
-      const entries = await readdir(root, { withFileTypes: true });
+      const entries = await readdir(root, { withFileTypes: true })
       return entries.flatMap((entry) =>
         entry.isDirectory() && isDojoId(entry.name) ? [entry.name] : [],
-      );
+      )
     } catch (error) {
-      if (isMissingFile(error)) return [];
-      throw error;
+      if (isMissingFile(error)) return []
+      throw error
     }
-  });
+  })
 
 const readIfPresent = (path: string) =>
   Effect.tryPromise(async () => {
     try {
-      return Option.some(await readFile(path, "utf8"));
+      return Option.some(await readFile(path, 'utf8'))
     } catch (error) {
-      if (isMissingFile(error)) return Option.none<string>();
-      throw error;
+      if (isMissingFile(error)) return Option.none<string>()
+      throw error
     }
-  });
+  })
 
 // A quit mid-write leaves the temporary file behind, never a half-written dojo.json.
 const writeAtomically = (path: string, text: string) =>
   Effect.tryPromise(async () => {
-    const temporary = `${path}.${randomUUID()}.tmp`;
-    await mkdir(dirname(path), { recursive: true });
+    const temporary = `${path}.${randomUUID()}.tmp`
+    await mkdir(dirname(path), { recursive: true })
     try {
-      await writeFile(temporary, text, "utf8");
-      await rename(temporary, path);
+      await writeFile(temporary, text, 'utf8')
+      await rename(temporary, path)
     } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
+      await rm(temporary, { force: true })
+      throw error
     }
-  });
+  })
 
 function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 function toInfrastructureException(cause: unknown): InfrastructureException {
-  return new InfrastructureException({ cause });
+  return new InfrastructureException({ cause })
 }

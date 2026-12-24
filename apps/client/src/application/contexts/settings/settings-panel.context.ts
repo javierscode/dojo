@@ -2,11 +2,12 @@ import {
   createContextSelector,
   createContextSetter,
   createSelectiveContext,
-} from "react-selective-context";
-import type { SettingsPanelState } from "@/domain/states/settings-panel.state";
+} from 'react-selective-context'
 
-export const SettingsPanelContext = createSelectiveContext<SettingsPanelState>();
+import type { SettingsPanelState } from '@/domain/states/settings-panel.state'
 
-export const useSettingsPanel = createContextSelector(SettingsPanelContext);
+export const SettingsPanelContext = createSelectiveContext<SettingsPanelState>()
 
-export const useSetSettingsPanel = createContextSetter(SettingsPanelContext);
+export const useSettingsPanel = createContextSelector(SettingsPanelContext)
+
+export const useSetSettingsPanel = createContextSetter(SettingsPanelContext)

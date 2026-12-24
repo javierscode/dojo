@@ -1,9 +1,10 @@
-import * as Schema from "effect/Schema";
-import { CodeBlockDto } from "./code-block.dto";
-import { CustomBlockDto } from "./custom-block.dto";
-import { FreeformBlockDto } from "./freeform-block.dto";
-import { ProseBlockDto } from "./prose-block.dto";
-import { QuizBlockDto } from "./quiz-block.dto";
+import * as Schema from 'effect/Schema'
+
+import { CodeBlockDto } from './code-block.dto'
+import { CustomBlockDto } from './custom-block.dto'
+import { FreeformBlockDto } from './freeform-block.dto'
+import { ProseBlockDto } from './prose-block.dto'
+import { QuizBlockDto } from './quiz-block.dto'
 
 export const LessonBlockDto = Schema.Union([
   ProseBlockDto,
@@ -11,5 +12,5 @@ export const LessonBlockDto = Schema.Union([
   QuizBlockDto,
   FreeformBlockDto,
   CustomBlockDto,
-]);
-export type LessonBlockDto = typeof LessonBlockDto.Type;
+])
+export type LessonBlockDto = typeof LessonBlockDto.Type

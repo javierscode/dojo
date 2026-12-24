@@ -6,5 +6,5 @@ export function isShortcut(event: KeyboardEvent, letter: string): boolean {
   return (
     event.key.toLowerCase() === letter ||
     (event.altKey && event.code === `Key${letter.toUpperCase()}`)
-  );
+  )
 }

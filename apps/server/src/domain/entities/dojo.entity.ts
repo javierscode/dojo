@@ -1,17 +1,19 @@
-import { DojoId, DojoTopic, Effort, ModelId, SessionId } from "@dojo/api-schema";
-import { type DateTime, Option, Schema } from "effect";
-import { SessionNativeId } from "@/domain/value-objects/session-native-id.vo";
-import { LessonProposal } from "./lesson-proposal.entity";
+import { DojoId, DojoTopic, Effort, ModelId, SessionId } from '@dojo/api-schema'
+import { type DateTime, Option, Schema } from 'effect'
+
+import { SessionNativeId } from '@/domain/value-objects/session-native-id.vo'
+
+import { LessonProposal } from './lesson-proposal.entity'
 
 /** The session the Dojo talks to now; its native id stays empty until the provider names it. */
 export class LiveSession extends Schema.Class<LiveSession, { readonly brand: unique symbol }>(
-  "LiveSession",
+  'LiveSession',
 )({
   id: SessionId,
   nativeId: Schema.Option(SessionNativeId),
 }) {}
 
-export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>("Dojo")({
+export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>('Dojo')({
   id: DojoId,
   topic: DojoTopic,
   liveSession: Schema.Option(LiveSession),
@@ -27,11 +29,11 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   archived: Schema.Boolean,
 }) {
   static create(input: {
-    id: DojoId;
-    topic: DojoTopic;
-    createdAt: DateTime.Utc;
-    model: Option.Option<ModelId>;
-    effort: Option.Option<Effort>;
+    id: DojoId
+    topic: DojoTopic
+    createdAt: DateTime.Utc
+    model: Option.Option<ModelId>
+    effort: Option.Option<Effort>
   }): Dojo {
     return new Dojo({
       ...input,
@@ -39,36 +41,36 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
       missionSaved: false,
       proposal: Option.none(),
       archived: false,
-    });
+    })
   }
 
   /** Replaces any earlier proposal. */
   propose(proposal: LessonProposal): Dojo {
-    return new Dojo({ ...this, proposal: Option.some(proposal) });
+    return new Dojo({ ...this, proposal: Option.some(proposal) })
   }
 
   /** Publishing the lesson ends its agreeing. */
   endProposal(): Dojo {
-    return new Dojo({ ...this, proposal: Option.none() });
+    return new Dojo({ ...this, proposal: Option.none() })
   }
 
   saveMission(): Dojo {
-    return new Dojo({ ...this, missionSaved: true });
+    return new Dojo({ ...this, missionSaved: true })
   }
 
   withModelAndEffort(model: ModelId, effort: Option.Option<Effort>): Dojo {
-    return new Dojo({ ...this, model: Option.some(model), effort });
+    return new Dojo({ ...this, model: Option.some(model), effort })
   }
 
   archive(): Dojo {
-    return new Dojo({ ...this, archived: true });
+    return new Dojo({ ...this, archived: true })
   }
 
   restore(): Dojo {
-    return new Dojo({ ...this, archived: false });
+    return new Dojo({ ...this, archived: false })
   }
 
   withLiveSession(session: LiveSession): Dojo {
-    return new Dojo({ ...this, liveSession: Option.some(session) });
+    return new Dojo({ ...this, liveSession: Option.some(session) })
   }
 }

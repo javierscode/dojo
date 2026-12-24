@@ -1,6 +1,6 @@
 /**
- * The script every `custom` block runs ahead of its own: it speaks the bridge with the lesson
- * over `postMessage`, as `{ dojo: <kind>, … }`, gives the block the `dojo` API, applies the theme,
+ * The script every `custom` block runs ahead of its own: it speaks the bridge with the lesson over
+ * `postMessage`, as `{ dojo: <kind>, … }`, gives the block the `dojo` API, applies the theme,
  * reports the body's height and any uncaught error, unhandled rejection or script that fails to
  * load, and hands the lesson the web links the learner follows and the app's shortcuts they press.
  * It runs in the block's opaque origin, so it is plain JavaScript and trusts only its parent.
@@ -137,20 +137,20 @@ export const BLOCK_BRIDGE_SCRIPT = `(() => {
     resizes.observe(document.body);
     reportHeight();
   });
-})();`;
+})();`
 
 /** What a `custom` block starts with, as main knows it when it serves the block's page. */
 export type BlockStart = {
   /** Marked `answer`, so it can record one. */
-  readonly answerable: boolean;
-  readonly answer: unknown;
-  readonly state: unknown;
-  readonly readOnly: boolean;
-};
+  readonly answerable: boolean
+  readonly answer: unknown
+  readonly state: unknown
+  readonly readOnly: boolean
+}
 
 /** The element that carries `start` into the page, ahead of the bridge script that reads it. */
 export function blockStartScript(start: BlockStart): string {
   // A "<" escaped in the JSON can't close the element, whatever the block saved.
-  const json = JSON.stringify(start).replaceAll("<", "\\u003c");
-  return `<script type="application/json" id="dojo-start">${json}</script>`;
+  const json = JSON.stringify(start).replaceAll('<', '\\u003c')
+  return `<script type="application/json" id="dojo-start">${json}</script>`
 }

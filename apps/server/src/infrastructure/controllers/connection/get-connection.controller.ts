@@ -1,7 +1,8 @@
-import type * as Api from "@dojo/api-schema";
-import { Effect, Option } from "effect";
-import { getConnection } from "@/application/use-cases/connection/get-connection.use-case";
-import type { ConnectionRepository } from "@/domain/repositories/connection.repository";
+import type * as Api from '@dojo/api-schema'
+import { Effect, Option } from 'effect'
+
+import { getConnection } from '@/application/use-cases/connection/get-connection.use-case'
+import type { ConnectionRepository } from '@/domain/repositories/connection.repository'
 
 export const getConnectionController = (
   _input: unknown,
@@ -16,11 +17,11 @@ export const getConnectionController = (
     })),
     Effect.catchTags({
       InfrastructureException: (error) =>
-        Effect.logError("connection.get failed", error.cause).pipe(
+        Effect.logError('connection.get failed', error.cause).pipe(
           Effect.as({
             status: 500,
-            body: { _tag: "InternalError" } satisfies Api.InternalErrorDto,
+            body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
     }),
-  );
+  )

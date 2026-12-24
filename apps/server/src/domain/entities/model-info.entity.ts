@@ -1,9 +1,9 @@
-import { Effort, ModelId } from "@dojo/api-schema";
-import { Option, Schema } from "effect";
+import { Effort, ModelId } from '@dojo/api-schema'
+import { Option, Schema } from 'effect'
 
 /** A model the provider offers, with the effort levels it takes; none when it takes no effort. */
 export class ModelInfo extends Schema.Class<ModelInfo, { readonly brand: unique symbol }>(
-  "ModelInfo",
+  'ModelInfo',
 )({
   id: ModelId,
   name: Schema.String,
@@ -15,6 +15,6 @@ export class ModelInfo extends Schema.Class<ModelInfo, { readonly brand: unique 
     return Option.match(effort, {
       onNone: () => true,
       onSome: (level) => this.efforts.includes(level),
-    });
+    })
   }
 }

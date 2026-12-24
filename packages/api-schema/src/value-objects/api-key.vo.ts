@@ -1,4 +1,4 @@
-import * as Schema from "effect/Schema";
+import * as Schema from 'effect/Schema'
 
-export const ApiKey = Schema.NonEmptyString.pipe(Schema.brand("ApiKey"));
-export type ApiKey = typeof ApiKey.Type;
+export const ApiKey = Schema.NonEmptyString.pipe(Schema.brand('ApiKey'))
+export type ApiKey = typeof ApiKey.Type

@@ -2,11 +2,12 @@ import {
   createContextSelector,
   createContextSetter,
   createSelectiveContext,
-} from "react-selective-context";
-import type { ChatColumnState } from "@/domain/states/chat-column.state";
+} from 'react-selective-context'
 
-export const ChatColumnContext = createSelectiveContext<ChatColumnState>();
+import type { ChatColumnState } from '@/domain/states/chat-column.state'
 
-export const useChatColumn = createContextSelector(ChatColumnContext);
+export const ChatColumnContext = createSelectiveContext<ChatColumnState>()
 
-export const useSetChatColumn = createContextSetter(ChatColumnContext);
+export const useChatColumn = createContextSelector(ChatColumnContext)
+
+export const useSetChatColumn = createContextSetter(ChatColumnContext)

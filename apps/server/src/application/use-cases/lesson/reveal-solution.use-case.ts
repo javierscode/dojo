@@ -1,20 +1,22 @@
-import type { DojoId, LessonNumber } from "@dojo/api-schema";
-import { Effect, Option } from "effect";
-import { LessonProgressRepository } from "@/domain/repositories/lesson-progress.repository";
-import { LessonNotFoundException } from "@/application/exceptions/lesson/lesson-not-found.exception";
-import { findFreeform } from "./get-lesson.use-case";
+import type { DojoId, LessonNumber } from '@dojo/api-schema'
+import { Effect, Option } from 'effect'
+
+import { LessonNotFoundException } from '@/application/exceptions/lesson/lesson-not-found.exception'
+import { LessonProgressRepository } from '@/domain/repositories/lesson-progress.repository'
+
+import { findFreeform } from './get-lesson.use-case'
 
 export type RevealSolutionRequest = {
-  readonly dojoId: DojoId;
-  readonly number: LessonNumber;
-  readonly blockId: string;
-};
+  readonly dojoId: DojoId
+  readonly number: LessonNumber
+  readonly blockId: string
+}
 
 /** Gives a freeform block's solution and freezes the learner's answer. */
-export const revealSolution = Effect.fn("revealSolution")(function* (
+export const revealSolution = Effect.fn('revealSolution')(function* (
   request: RevealSolutionRequest,
 ) {
-  const block = yield* findFreeform(request);
+  const block = yield* findFreeform(request)
   const updated = yield* (yield* LessonProgressRepository).update(
     request.dojoId,
     request.number,
@@ -23,7 +25,7 @@ export const revealSolution = Effect.fn("revealSolution")(function* (
         progress: revealed,
         result: block.shownSolution(),
       })),
-  );
-  if (Option.isNone(updated)) return yield* new LessonNotFoundException();
-  return updated.value;
-});
+  )
+  if (Option.isNone(updated)) return yield* new LessonNotFoundException()
+  return updated.value
+})

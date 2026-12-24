@@ -1,28 +1,30 @@
-import { type DojoId, LessonNumber } from "@dojo/api-schema";
-import type { ReactNode } from "react";
-import type { CustomBlock } from "@/domain/entities/lesson.entity";
-import { CustomAnswerPanel } from "./custom/CustomAnswerPanel";
-import { CustomFigure } from "./custom/CustomFigure";
+import { type DojoId, LessonNumber } from '@dojo/api-schema'
+import type { ReactNode } from 'react'
+
+import type { CustomBlock } from '@/domain/entities/lesson.entity'
+
+import { CustomAnswerPanel } from './custom/CustomAnswerPanel'
+import { CustomFigure } from './custom/CustomFigure'
 
 export type CustomBlockShellProps = {
-  block: CustomBlock;
-  dojoId: DojoId;
+  block: CustomBlock
+  dojoId: DojoId
   /** The lesson the block is in. */
-  lesson: number;
+  lesson: number
   /** Its place among the practice blocks; only a block marked `answer` has one. */
-  number: number | null;
+  number: number | null
   /** How the lesson names it in a passage, as "interactive 02" or "figure". */
-  label: string;
+  label: string
   /** The lesson is finished, which freezes a block marked `answer`. */
-  finished?: boolean | undefined;
+  finished?: boolean | undefined
   /** Saves the answer the block records; without it, as in a draft, nothing is saved. */
-  onAnswer?: ((value: CustomBlock["value"]) => Promise<unknown>) | undefined;
+  onAnswer?: ((value: CustomBlock['value']) => Promise<unknown>) | undefined
   /** An answer whose save failed before the block last left the page; it comes back and goes again. */
-  unsaved?: { readonly value: CustomBlock["value"] } | undefined;
+  unsaved?: { readonly value: CustomBlock['value'] } | undefined
   /** Saves the block's UI state; without it, as in a draft, nothing is saved. */
-  onState?: ((value: CustomBlock["state"]) => void) | undefined;
-  footer?: ReactNode;
-};
+  onState?: ((value: CustomBlock['state']) => void) | undefined
+  footer?: ReactNode
+}
 
 /**
  * A `custom` block, served by main on its own scheme: a numbered "Interactive" panel when it
@@ -40,13 +42,13 @@ export function CustomBlockShell({
   onState,
   footer,
 }: CustomBlockShellProps) {
-  const src = `dojo-block://${dojoId}/${lesson}/${block.id}`;
+  const src = `dojo-block://${dojoId}/${lesson}/${block.id}`
   const source = {
-    _tag: "LessonBlock",
+    _tag: 'LessonBlock',
     lesson: LessonNumber.make(lesson),
     blockId: block.id,
     label,
-  } as const;
+  } as const
   if (block.answer && number !== null)
     return (
       <CustomAnswerPanel
@@ -60,6 +62,6 @@ export function CustomBlockShell({
         onState={onState}
         footer={footer}
       />
-    );
-  return <CustomFigure src={src} block={block} source={source} onState={onState} />;
+    )
+  return <CustomFigure src={src} block={block} source={source} onState={onState} />
 }
