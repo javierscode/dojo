@@ -1,0 +1,18 @@
+import type * as ManagedRuntime from "effect/ManagedRuntime";
+import { createContext, useContext } from "react";
+import type { ConnectionRepository } from "../../../domain/repositories/connection.repository";
+import type { ServerEventRepository } from "../../../domain/repositories/server-event.repository";
+
+export type AppServices = ConnectionRepository | ServerEventRepository;
+
+export type AppRuntime = ManagedRuntime.ManagedRuntime<AppServices, never>;
+
+const RuntimeContext = createContext<AppRuntime | null>(null);
+
+export const RuntimeProvider = RuntimeContext.Provider;
+
+export function useRuntime(): AppRuntime {
+  const runtime = useContext(RuntimeContext);
+  if (runtime === null) throw new Error("useRuntime needs a RuntimeProvider above it");
+  return runtime;
+}

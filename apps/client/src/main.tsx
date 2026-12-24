@@ -1,10 +1,17 @@
 import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import * as ManagedRuntime from "effect/ManagedRuntime";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createQueryClient } from "./application/contexts/app/query-client.context";
+import { appLayer } from "./infrastructure/app.layer";
 import { routeTree } from "./routeTree.gen";
 
 // The built renderer loads from file://, where only the hash survives a reload.
-const router = createRouter({ routeTree, history: createHashHistory() });
+const router = createRouter({
+  routeTree,
+  history: createHashHistory(),
+  context: { runtime: ManagedRuntime.make(appLayer), queryClient: createQueryClient() },
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

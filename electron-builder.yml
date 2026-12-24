@@ -9,3 +9,6 @@ mac:
   target: dir
   identity: "-"
   hardenedRuntime: false
+# The Claude CLI is a native binary the SDK spawns, which cannot run from inside the asar.
+asarUnpack:
+  - "node_modules/@anthropic-ai/claude-agent-sdk-*/**"

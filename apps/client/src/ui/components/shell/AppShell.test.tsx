@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { SelectiveProvider } from "react-selective-context";
 import { afterEach, describe, expect, it } from "vitest";
 import { LayoutContext } from "../../../application/contexts/layout/layout.context";
+import { SettingsPanelContext } from "../../../application/contexts/settings/settings-panel.context";
 import { initialLayout } from "../../../domain/states/layout.state";
+import { initialSettingsPanel } from "../../../domain/states/settings-panel.state";
 import { AppShell } from "./AppShell";
 
 afterEach(cleanup);
@@ -77,9 +79,11 @@ function renderShell() {
   const user = userEvent.setup();
   render(
     <SelectiveProvider context={LayoutContext} initialState={initialLayout}>
-      <AppShell sidebar={<p>Sidebar</p>} chat={<p>Chat</p>}>
-        <h1>Centre</h1>
-      </AppShell>
+      <SelectiveProvider context={SettingsPanelContext} initialState={initialSettingsPanel}>
+        <AppShell sidebar={<p>Sidebar</p>} chat={<p>Chat</p>}>
+          <h1>Centre</h1>
+        </AppShell>
+      </SelectiveProvider>
     </SelectiveProvider>,
   );
   return user;
