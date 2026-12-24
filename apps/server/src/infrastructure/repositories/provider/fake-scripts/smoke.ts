@@ -21,39 +21,42 @@ import * as InMemoryProviderRepository from "../in-memory-provider.repository";
  * block by block, and publishes it. Finishing the lesson has it give its feedback, and a later
  * session's kickoff has it greet the learner. Every answer ends the tutor's turn.
  */
+type Emit = (events: ReadonlyArray<ProviderEvent>) => Effect.Effect<void>;
+
 export const layer = Layer.effect(
   ProviderRepository,
   Effect.gen(function* () {
     const inner = yield* ProviderRepository;
     const store = yield* InMemoryProviderRepository.InMemoryProviderStore;
     const sends = yield* Ref.make(0);
-    const answer = (spec: SessionSpec, messages: ReadonlyArray<TutorMessage>) =>
+    const answer = (spec: SessionSpec, messages: ReadonlyArray<TutorMessage>, emit: Emit) =>
       Effect.gen(function* () {
         const sent = yield* Ref.updateAndGet(sends, (count) => count + 1);
         if (sent === 1) return;
-        if (messages.some(({ text }) => text.startsWith(FINISH_LEAD))) return yield* review(spec);
+        if (messages.some(({ text }) => text.startsWith(FINISH_LEAD)))
+          return yield* review(spec, emit);
         if (messages.some(({ text }) => text.includes(LATER_KICKOFF_MARK)))
-          return yield* store.emit([
+          return yield* emit([
             { _tag: "TextDelta", text: FAKE_NEXT_PROPOSAL },
             { _tag: "TurnEnded", reason: "completed" },
           ]);
         if (sent - 2 === FAKE_FILES.length) {
           yield* callOverMcp(spec.mcp, "propose_lesson", FAKE_PROPOSAL);
-          return yield* store.emit([
+          return yield* emit([
             { _tag: "TextDelta", text: FAKE_PROPOSAL_REPLY },
             { _tag: "TurnEnded", reason: "completed" },
           ]);
         }
-        if (sent - 3 === FAKE_FILES.length) return yield* writeLesson(spec);
+        if (sent - 3 === FAKE_FILES.length) return yield* writeLesson(spec, emit);
         const file = FAKE_FILES[sent - 2];
         if (file === undefined)
-          return yield* store.emit([
+          return yield* emit([
             { _tag: "TextDelta", text: "Noted." },
             { _tag: "TurnEnded", reason: "completed" },
           ]);
         const path = join(spec.cwd, file.name);
         yield* writeText(path, file.text);
-        yield* store.emit([
+        yield* emit([
           { _tag: "FileWritten", path },
           { _tag: "TextDelta", text: file.reply },
           { _tag: "TurnEnded", reason: "completed" },
@@ -61,13 +64,11 @@ export const layer = Layer.effect(
       });
 
     // Each step waits long enough for the page to show it before the next lands.
-    const writeLesson = (spec: SessionSpec) =>
+    const writeLesson = (spec: SessionSpec, emit: Emit) =>
       Effect.gen(function* () {
         const path = join(spec.cwd, FAKE_LESSON_PATH);
         for (const content of FAKE_LESSON_STEPS) {
-          yield* store.emit([
-            { _tag: "FileWriteProgress", toolUseId: "fake-write", path, content },
-          ]);
+          yield* emit([{ _tag: "FileWriteProgress", toolUseId: "fake-write", path, content }]);
           yield* Effect.sleep(STEP);
         }
         yield* writeText(path, FAKE_LESSON);
@@ -76,12 +77,12 @@ export const layer = Layer.effect(
           tool: "mcp__dojo__publish_lesson",
           input: { path: FAKE_LESSON_PATH },
         };
-        yield* store.emit([
+        yield* emit([
           { _tag: "FileWritten", path },
           { _tag: "ToolActivity", ...publish, status: "running" },
         ]);
         const result = yield* callOverMcp(spec.mcp, "publish_lesson", { path: FAKE_LESSON_PATH });
-        yield* store.emit([
+        yield* emit([
           {
             _tag: "ToolActivity",
             ...publish,
@@ -94,7 +95,7 @@ export const layer = Layer.effect(
       });
 
     // The pause lets the page show the review before the feedback lands.
-    const review = (spec: SessionSpec) =>
+    const review = (spec: SessionSpec, emit: Emit) =>
       Effect.gen(function* () {
         yield* Effect.sleep("1 second");
         const feedback = {
@@ -102,9 +103,9 @@ export const layer = Layer.effect(
           tool: "mcp__dojo__give_feedback",
           input: FAKE_FEEDBACK,
         };
-        yield* store.emit([{ _tag: "ToolActivity", ...feedback, status: "running" }]);
+        yield* emit([{ _tag: "ToolActivity", ...feedback, status: "running" }]);
         const result = yield* callOverMcp(spec.mcp, "give_feedback", FAKE_FEEDBACK);
-        yield* store.emit([
+        yield* emit([
           {
             _tag: "ToolActivity",
             ...feedback,
@@ -124,10 +125,16 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const session = yield* inner.open(spec);
           const scope = yield* Effect.scope;
+          // Each Dojo's tutor answers in its own session, whichever opened last.
+          const index = (yield* store.sessions).findIndex((opened) => opened.spec === spec);
+          const emit: Emit = (events) => store.emit(events, index);
           return {
             ...session,
             send: (messages) =>
-              Effect.andThen(session.send(messages), Effect.forkIn(answer(spec, messages), scope)),
+              Effect.andThen(
+                session.send(messages),
+                Effect.forkIn(answer(spec, messages, emit), scope),
+              ),
           };
         }),
     });

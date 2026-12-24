@@ -54,6 +54,7 @@ describe("createDojoController", () => {
             model: null,
             effort: null,
             missionSaved: false,
+            archived: false,
           },
         });
         expect({ dojos, sessions, mcpConnections }).toEqual({
@@ -69,6 +70,7 @@ describe("createDojoController", () => {
               effort: Option.none(),
               missionSaved: false,
               proposal: Option.none(),
+              archived: false,
             }),
           ],
           sessions: [

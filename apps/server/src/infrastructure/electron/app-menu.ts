@@ -3,9 +3,16 @@ import { Effect, type ManagedRuntime } from "effect";
 import type { MenuItemConstructorOptions } from "electron";
 import { ClientEventRepository } from "../../domain/repositories/client-event.repository";
 
-/** The macOS app menu, with Dojo › Settings… (⌘,) asking the renderer to toggle Settings. */
+/** The window Edit › Undo acts on: the focused one, if any. */
+export type FocusedWindow = () => { readonly webContents: { undo(): void } } | null;
+
+/**
+ * The macOS app menu. Dojo › Settings… (⌘,) asks the renderer to toggle Settings, and Edit › Undo
+ * (⌘Z) undoes in the focused window and asks the renderer to undo too.
+ */
 export const appMenuTemplate = (
   runtime: ManagedRuntime.ManagedRuntime<ClientEventRepository, never>,
+  focusedWindow: FocusedWindow,
 ): Array<MenuItemConstructorOptions> => [
   {
     label: "Dojo",
@@ -14,10 +21,10 @@ export const appMenuTemplate = (
       { type: "separator" },
       {
         label: "Settings…",
-        // The accelerator takes ⌘, before the renderer sees the key, so the renderer listens
-        // for this event instead.
+        // A menu accelerator may take its key before the renderer sees it, so the renderer acts
+        // on this event, not on the keydown.
         accelerator: "CmdOrCtrl+,",
-        click: () => void runtime.runPromise(requestSettingsToggle),
+        click: () => void runtime.runPromise(publishApp({ _tag: "SettingsToggleRequested" })),
       },
       { type: "separator" },
       { role: "services" },
@@ -29,17 +36,39 @@ export const appMenuTemplate = (
       { role: "quit" },
     ],
   },
-  { role: "editMenu" },
+  {
+    label: "Edit",
+    submenu: [
+      {
+        // The undo role's accelerator would take ⌘Z without the renderer hearing of it, and the
+        // archive toast undoes on it too. A click from code passes no window, so the focused one
+        // is looked up.
+        id: "undo",
+        label: "Undo",
+        accelerator: "CmdOrCtrl+Z",
+        click: () => {
+          focusedWindow()?.webContents.undo();
+          void runtime.runPromise(publishApp({ _tag: "UndoRequested" }));
+        },
+      },
+      { role: "redo" },
+      { type: "separator" },
+      { role: "cut" },
+      { role: "copy" },
+      { role: "paste" },
+      { role: "pasteAndMatchStyle" },
+      { role: "delete" },
+      { role: "selectAll" },
+    ],
+  },
   { role: "viewMenu" },
   { role: "windowMenu" },
 ];
 
-const requestSettingsToggle = ClientEventRepository.use((events) =>
-  events.publish("app", {
-    _tag: "SettingsToggleRequested",
-  } satisfies Api.SettingsToggleRequestedDto),
-).pipe(
-  Effect.catchTags({
-    InfrastructureException: (error) => Effect.logError("Settings toggle failed", error.cause),
-  }),
-);
+const publishApp = (event: Api.SettingsToggleRequestedDto | Api.UndoRequestedDto) =>
+  ClientEventRepository.use((events) => events.publish("app", event)).pipe(
+    Effect.catchTags({
+      InfrastructureException: (error) =>
+        Effect.logError(`Publishing ${event._tag} failed`, error.cause),
+    }),
+  );

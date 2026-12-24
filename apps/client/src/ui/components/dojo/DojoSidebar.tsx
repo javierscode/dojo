@@ -6,6 +6,7 @@ import { useDraft } from "../../../application/queries/lesson/use-draft.query";
 import { useTranscript } from "../../../application/queries/session/use-transcript.query";
 import type { Dojo } from "../../../domain/entities/dojo.entity";
 import type { LessonSummary } from "../../../domain/entities/lesson-summary.entity";
+import { DojoRowAction } from "./DojoRowAction";
 import { DojoSwitcherCard } from "./DojoSwitcherCard";
 import { TurnMarker } from "./TurnMarker";
 
@@ -29,7 +30,10 @@ export function DojoSidebar({ dojo, views, lessons }: DojoSidebarProps) {
   const turn = useTranscript(dojo.id).data?.turn ?? dojo.turn;
   return (
     <>
-      <DojoSwitcherCard dojo={dojo} />
+      <DojoSwitcherCard
+        dojo={dojo}
+        rowAction={(row) => <DojoRowAction dojo={row} current={dojo.id} />}
+      />
       <div className="space-y-5 px-3 pb-3">
         <ul aria-label="This Dojo" className="space-y-0.5">
           <ViewLink to="/dojos/$dojoId/" dojoId={dojo.id} ready label="Overview" />

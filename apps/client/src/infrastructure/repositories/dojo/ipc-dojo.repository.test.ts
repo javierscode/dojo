@@ -138,6 +138,7 @@ function stubMain(main: MainState): Invoke {
     model: dojo.model,
     effort: dojo.effort,
     missionSaved: dojo.missionSaved,
+    archived: dojo.archived,
   }));
   return async (channel, body) => {
     switch (channel) {
@@ -153,6 +154,7 @@ function stubMain(main: MainState): Invoke {
           model,
           effort,
           missionSaved: false,
+          archived: false,
         };
         dojos = [created, ...dojos];
         return { status: 201, body: created };
@@ -161,6 +163,18 @@ function stubMain(main: MainState): Invoke {
         const { dojoId, model, effort } = body as Api.SetModelAndEffortRequestDto;
         dojos = dojos.map((dojo) => (dojo.id === dojoId ? { ...dojo, model, effort } : dojo));
         return { status: 200, body: { model, effort } satisfies Api.ModelAndEffortDto };
+      }
+      case "dojo.archive": {
+        const { dojoId } = body as Api.ArchiveDojoRequestDto;
+        dojos = dojos.map((dojo) =>
+          dojo.id === dojoId ? { ...dojo, turn: "learner", archived: true } : dojo,
+        );
+        return { status: 200, body: {} };
+      }
+      case "dojo.restore": {
+        const { dojoId } = body as Api.RestoreDojoRequestDto;
+        dojos = dojos.map((dojo) => (dojo.id === dojoId ? { ...dojo, archived: false } : dojo));
+        return { status: 200, body: {} };
       }
       default:
         return { status: 500, body: { _tag: "InternalError" } satisfies Api.InternalErrorDto };

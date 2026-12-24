@@ -1,13 +1,14 @@
 import { onlineManager } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import { afterEach, describe, expect, it } from "vitest";
-import { DojoId, ModelId } from "@dojo/api-schema";
+import type * as Api from "@dojo/api-schema";
+import { DojoId, LessonNumber, ModelId, Seq } from "@dojo/api-schema";
 import { createQueryClient } from "../application/contexts/app/query-client.context";
 import { Connection } from "../domain/entities/connection.entity";
 import { Dojo } from "../domain/entities/dojo.entity";
@@ -107,6 +108,38 @@ describe("LauncherPage", () => {
         showSidebar: false,
         chat: false,
         showChat: false,
+      });
+    });
+
+    it("should hide the sidebar on ⌘ with the key that types b where the layout puts it", async () => {
+      // Given
+      await renderAt("/");
+
+      // When
+      fireEvent.keyDown(window, { key: "b", code: "KeyN", metaKey: true });
+
+      // Then
+      await waitFor(() =>
+        expect(screenState()).toEqual({
+          navigation: false,
+          showSidebar: true,
+          chat: false,
+          showChat: false,
+        }),
+      );
+    });
+
+    it("should ignore ⌘ with the key where B sits on QWERTY but that types another letter", async () => {
+      // Given
+      await renderAt("/");
+
+      // When
+      const notPrevented = fireEvent.keyDown(window, { key: "x", code: "KeyB", metaKey: true });
+
+      // Then
+      expect({ notPrevented, screen: screenState() }).toEqual({
+        notPrevented: true,
+        screen: { navigation: true, showSidebar: false, chat: false, showChat: false },
       });
     });
 
@@ -851,6 +884,23 @@ describe("LauncherPage", () => {
       }).toEqual({ path: `/dojos/${B.id}/`, switcher: ["B", "Planning, your turn"] });
     });
 
+    it("should open on the newest active one, passing over an archived one", async () => {
+      // Given
+      const { router } = mount("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        dojos: [new Dojo({ ...B, archived: true }), A],
+      });
+
+      // When
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+
+      // Then
+      expect({
+        path: router.state.location.pathname,
+        switcher: switcherTexts("A", "Planning, your turn"),
+      }).toEqual({ path: `/dojos/${A.id}/`, switcher: ["A", "Planning, your turn"] });
+    });
+
     it("should show the launcher at / after that", async () => {
       // Given
       const { router } = mount("/", {
@@ -872,6 +922,155 @@ describe("LauncherPage", () => {
         ),
         intro: screen.queryByText("Each Dojo is one topic you learn with a tutor.") !== null,
       }).toEqual({ path: "/", card: ["New Dojo", "Pick a topic to start"], intro: false });
+    });
+  });
+});
+
+describe("LauncherSwitcher", () => {
+  describe("given Dojos, at the launcher", () => {
+    it("should show the switcher, with New Dojo in place of an open Dojo", async () => {
+      // Given
+      const { user } = await launcherWith([B, A]);
+
+      // When
+      await user.click(await launcherSwitcher());
+
+      // Then
+      expect(menuRows(await screen.findByRole("dialog", { name: "Dojos" }))).toEqual([
+        { text: "B · Planning", current: false },
+        { text: "A · Planning", current: false },
+      ]);
+    });
+
+    it("should open the Dojo picked in its menu", async () => {
+      // Given
+      const { user, router } = await launcherWith([B, A]);
+      await user.click(await launcherSwitcher());
+
+      // When
+      await user.click(
+        within(await screen.findByRole("dialog", { name: "Dojos" })).getByRole("link", {
+          name: /A/,
+        }),
+      );
+
+      // Then
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      expect(router.state.location.pathname).toEqual(`/dojos/${A.id}/`);
+    });
+
+    it("should stay at the launcher on Undo of a Dojo archived from there", async () => {
+      // Given
+      const { user, router, storedDojos } = await launcherWith([B, A]);
+      await user.click(await launcherSwitcher());
+      const menu = await screen.findByRole("dialog", { name: "Dojos" });
+      await user.hover(rowOf(menu, "A"));
+      await user.click(within(rowOf(menu, "A")).getByRole("button", { name: "Archive" }));
+      const undo = within(await findToast()).getByRole("button", { name: "Undo" });
+
+      // When
+      await user.click(undo);
+
+      // Then
+      await waitFor(() =>
+        expect({
+          path: router.state.location.pathname,
+          archived: storedDojos().map((dojo) => [dojo.name, dojo.archived]),
+        }).toEqual({
+          path: "/",
+          archived: [
+            ["B", false],
+            ["A", false],
+          ],
+        }),
+      );
+    });
+  });
+
+  describe("given a Dojo's tutor ends its turn while the learner is at the launcher", () => {
+    it("should count it on the badge and mark it in the menu", async () => {
+      // Given
+      const { user, emitDojo } = await launcherWith([
+        new Dojo({ ...B, turn: "tutor" }),
+        new Dojo({ ...A, turn: "tutor" }),
+      ]);
+      await user.click(await launcherSwitcher());
+      const before = {
+        badge: within(screen.getByRole("navigation")).queryByRole("status"),
+        a: turnOf(await screen.findByRole("dialog", { name: "Dojos" }), "A"),
+      };
+
+      // When
+      emitDojo({ _tag: "TurnChanged", dojoId: A.id, seq: Seq.make(3), turn: "learner" });
+
+      // Then
+      expect({
+        before,
+        badge: (await within(screen.getByRole("navigation")).findByRole("status")).textContent,
+        a: turnOf(screen.getByRole("dialog", { name: "Dojos" }), "A"),
+      }).toEqual({ before: { badge: null, a: "tutor" }, badge: "1", a: "learner" });
+    });
+  });
+
+  describe("given a Dojo's tutor publishes its lesson while the learner is at the launcher", () => {
+    it("should show its new phase in the menu", async () => {
+      // Given
+      const { user, emitDojo, setDojos } = await launcherWith([B, A]);
+      await user.click(await launcherSwitcher());
+      const before = menuRows(await screen.findByRole("dialog", { name: "Dojos" }))[1]?.text;
+      setDojos([B, new Dojo({ ...A, phase: "studying" })]);
+
+      // When
+      emitDojo({ _tag: "LessonPublished", dojoId: A.id, number: LessonNumber.make(1) });
+
+      // Then
+      await waitFor(() =>
+        expect({
+          before,
+          after: menuRows(screen.getByRole("dialog", { name: "Dojos" }))[1]?.text,
+        }).toEqual({ before: "A · Planning", after: "A · Studying" }),
+      );
+    });
+  });
+
+  describe("given only archived Dojos", () => {
+    it("should show the switcher, so the learner can restore one", async () => {
+      // Given
+      const { user } = await launcherWith([new Dojo({ ...A, archived: true })]);
+
+      // When
+      await user.click(await launcherSwitcher());
+
+      // Then
+      const menu = await screen.findByRole("dialog", { name: "Dojos" });
+      expect({
+        rows: menuRows(menu),
+        archived: within(menu).getByRole("button", { name: /Archived/ }).textContent,
+      }).toEqual({ rows: [], archived: "Archived1" });
+    });
+  });
+
+  describe("given the open Dojo archived, the last one active", () => {
+    it("should open it again on Undo from the launcher", async () => {
+      // Given
+      const { user, router } = mount("/", {
+        connection: { inUse: "api-key", hasApiKey: true },
+        dojos: [A],
+      });
+      await screen.findByRole("textbox", { name: "Message your tutor" });
+      await user.click(
+        await within(screen.getByRole("navigation")).findByRole("button", { name: /^A\b/ }),
+      );
+      const menu = await screen.findByRole("dialog", { name: "Dojos" });
+      await user.hover(rowOf(menu, "A"));
+      await user.click(within(rowOf(menu, "A")).getByRole("button", { name: "Archive" }));
+      await screen.findByPlaceholderText("A topic, a skill or a question");
+
+      // When
+      await user.click(within(await findToast()).getByRole("button", { name: "Undo" }));
+
+      // Then
+      await waitFor(() => expect(router.state.location.pathname).toEqual(`/dojos/${A.id}/`));
     });
   });
 });
@@ -950,6 +1149,12 @@ function mount(path: string, options: RenderOptions = {}) {
         InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.get(store.dojos)),
       ),
     emit: (event: unknown) => act(() => events.emit("app", event)),
+    emitDojo: (event: Api.DojoEventDto) => act(() => events.emit("dojo", event)),
+    // Main lists the Dojos as they are now; the page learns of it only from a pushed event.
+    setDojos: (next: ReadonlyArray<Dojo>) =>
+      runtime.runSync(
+        InMemoryDojoRepository.InMemoryDojoStore.use((store) => Ref.set(store.dojos, next)),
+      ),
     setClaudeCodeLogin: (found: boolean) =>
       runtime.runSync(
         InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
@@ -973,6 +1178,60 @@ function mount(path: string, options: RenderOptions = {}) {
         ),
       ),
   };
+}
+
+// The app opens on the newest active Dojo, so the launcher is reached from there.
+async function launcherWith(dojos: ReadonlyArray<Dojo>) {
+  const rendered = mount("/", { connection: { inUse: "api-key", hasApiKey: true }, dojos });
+  if (dojos.some((dojo) => !dojo.archived))
+    await screen.findByRole("textbox", { name: "Message your tutor" });
+  await act(() => rendered.router.navigate({ to: "/" }));
+  await screen.findByPlaceholderText("A topic, a skill or a question");
+  return rendered;
+}
+
+// At the launcher the switcher is named after New Dojo, which takes the open Dojo's place.
+function launcherSwitcher() {
+  return within(screen.getByRole("navigation")).findByRole("button", { name: /^New Dojo\b/ });
+}
+
+// Each active Dojo's row as the words the eye sees, and whether it is the open one.
+function menuRows(menu: HTMLElement) {
+  const [active] = within(menu).getAllByRole("list");
+  return within(active as HTMLElement)
+    .queryAllByRole("link")
+    .map((row) => ({
+      text: [...row.children]
+        .filter((part) => part.getAttribute("aria-hidden") !== "true")
+        .map((part) => part.textContent)
+        .join(" · "),
+      current: row.getAttribute("aria-current") === "page",
+    }));
+}
+
+// The turn the marker on the row of the Dojo with this name shows.
+function turnOf(menu: HTMLElement, name: string) {
+  return (
+    rowOf(menu, name).querySelector<HTMLElement>("[data-slot='turn-marker']")?.dataset.turn ?? null
+  );
+}
+
+function rowOf(menu: HTMLElement, name: string) {
+  const found = within(menu)
+    .getAllByRole("listitem")
+    // A one-letter name matches its monogram too.
+    .find((item) => within(item).queryAllByText(name, { exact: true }).length > 0);
+  expect(found).toBeDefined();
+  return found as HTMLElement;
+}
+
+// The toast sits outside the sidebar, whose badge is a status too.
+function findToast() {
+  return waitFor(() => {
+    const found = screen.queryAllByRole("status").find((status) => status.closest("nav") === null);
+    expect(found).toBeDefined();
+    return found as HTMLElement;
+  });
 }
 
 async function renderUnlocked() {

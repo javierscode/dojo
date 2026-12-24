@@ -565,6 +565,42 @@ describe("LessonPage", () => {
       await waitFor(() => expect(quizState(second).head).toEqual("QuizGot it"));
     });
 
+    it("should pick an option with a number key that types a symbol, as AZERTY's does", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      const second = await findQuiz(1);
+      await user.click(screen.getByRole("heading", { level: 1 }));
+
+      // When
+      fireEvent.keyDown(document.activeElement ?? window, { key: "&", code: "Digit1" });
+
+      // Then
+      await waitFor(() => expect(quizState(second).head).toEqual("QuizGot it"));
+    });
+
+    it("should ignore a number key pressed in an open dialog", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { picks } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(quizLesson({ ...MOVES, picks: [0], reveal: MOVES_KEY }, COPIES)),
+      );
+      await findQuiz(1);
+      await user.click(await switcher());
+      await screen.findByRole("dialog", { name: "Dojos" });
+
+      // When
+      await user.keyboard("1");
+
+      // Then
+      await settle();
+      expect(picks()).toEqual({ w1: [0], w2: [] });
+    });
+
     it("should ignore a number key beyond the options", async () => {
       // Given
       const user = userEvent.setup();
@@ -1036,6 +1072,22 @@ describe("LessonPage", () => {
         text: "Your answers freeze and your tutor reviews them. 1 block is blank; it goes as unanswered.",
         buttons: ["Keep studying", "I'm done"],
       });
+    });
+
+    it("should ignore ⌘↵ pressed in an open dialog", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderAt(`/dojos/${RUST}/lessons/1/`, answerable(ONE_BLANK));
+      await findClosing();
+      await user.click(await switcher());
+      await screen.findByRole("dialog", { name: "Dojos" });
+
+      // When
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+      // Then
+      await settle();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 
     it("should ask first when the learner clicks I'm done", async () => {
@@ -2231,6 +2283,13 @@ function tooltip() {
 }
 
 // Lets a pick that shouldn't happen have its chance to reach the fake.
+// The switcher is the sidebar's button named after the open Dojo.
+async function switcher() {
+  return within(await screen.findByRole("navigation")).findByRole("button", {
+    name: /^Rust para firmware\b/,
+  });
+}
+
 function settle() {
   return act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 }

@@ -31,6 +31,11 @@ export const startNextLessonController = (
           status: 409,
           body: { _tag: "LessonNotReviewed" } satisfies Api.LessonNotReviewedErrorDto,
         }),
+      DojoArchivedException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: "DojoArchived" } satisfies Api.DojoArchivedErrorDto,
+        }),
       TutorStillWorkingException: () =>
         Effect.succeed({
           status: 409,

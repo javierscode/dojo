@@ -111,6 +111,23 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
       );
     });
 
+    describe("given an archived Dojo", () => {
+      it.effect("should get it back archived", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          const archived = DojoMother.create({ id: RUST, archived: true });
+          yield* dojos.save(archived);
+
+          // When
+          const found = yield* dojos.get(RUST);
+
+          // Then
+          expect(found).toEqual(Option.some(archived));
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
     describe("given a Dojo saved with a proposal", () => {
       it.effect("should get the proposal back, with and without a warm-up", () =>
         Effect.gen(function* () {
@@ -197,6 +214,29 @@ export const dojoRepositoryConformance = (layer: Layer.Layer<DojoRepository, unk
               }),
             ),
           );
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+
+    describe("given a saved Dojo archived, then restored", () => {
+      it.effect("should get it back archived, then active", () =>
+        Effect.gen(function* () {
+          // Given
+          const dojos = yield* DojoRepository;
+          yield* dojos.save(DojoMother.create({ id: RUST, missionSaved: true }));
+
+          // When
+          const archived = yield* dojos.update(RUST, (dojo) => dojo.archive());
+          const restored = yield* dojos.update(RUST, (dojo) => dojo.restore());
+
+          // Then
+          expect({ archived, restored, found: yield* dojos.get(RUST) }).toEqual({
+            archived: Option.some(
+              DojoMother.create({ id: RUST, missionSaved: true, archived: true }),
+            ),
+            restored: Option.some(DojoMother.create({ id: RUST, missionSaved: true })),
+            found: Option.some(DojoMother.create({ id: RUST, missionSaved: true })),
+          });
         }).pipe(Effect.provide(layer)),
       );
     });

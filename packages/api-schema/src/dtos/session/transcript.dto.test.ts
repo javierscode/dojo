@@ -299,6 +299,42 @@ describe("applyToConversation", () => {
     });
   });
 
+  describe("given the turn handed back while a tool still runs", () => {
+    it("should mark that tool failed, leaving the ones that ended", () => {
+      // Given
+      const before: TranscriptDto["items"] = [
+        { kind: "activity", id: "t1", label: "Mission saved", status: "done" },
+        { kind: "activity", id: "t2", label: "Searching the web", status: "running" },
+      ];
+
+      // When
+      const items = itemsAfter(before, { _tag: "TurnChanged", turn: "learner" });
+
+      // Then
+      expect(items).toEqual([
+        { kind: "activity", id: "t1", label: "Mission saved", status: "done" },
+        { kind: "activity", id: "t2", label: "Searching the web", status: "failed" },
+      ]);
+    });
+  });
+
+  describe("given the turn going to the tutor while a tool still runs", () => {
+    it("should keep the same conversation", () => {
+      // Given
+      const before: Conversation = {
+        items: [{ kind: "activity", id: "t1", label: "Searching the web", status: "running" }],
+        queued: [],
+        tutorWriting: false,
+      };
+
+      // When
+      const after = applyToConversation(before, { _tag: "TurnChanged", turn: "tutor" });
+
+      // Then
+      expect(after).toBe(before);
+    });
+  });
+
   describe("given a turn Dojo stopped when it quit", () => {
     it("should append where it stopped", () => {
       // Given

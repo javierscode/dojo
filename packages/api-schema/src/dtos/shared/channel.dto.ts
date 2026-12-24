@@ -9,6 +9,8 @@ export const Channel = Schema.Literals([
   "dojo.create",
   "dojo.list",
   "dojo.setModelAndEffort",
+  "dojo.archive",
+  "dojo.restore",
   "session.send",
   "session.getTranscript",
   "session.deleteQueued",

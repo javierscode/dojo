@@ -7,6 +7,7 @@ import { useEffect, type ReactNode } from "react";
 import { useLayout, useSetLayout } from "../../../application/contexts/layout/layout.context";
 import { useSettingsPanel } from "../../../application/contexts/settings/settings-panel.context";
 import { toggleChat, toggleSidebar } from "../../../domain/states/layout.state";
+import { isShortcut } from "../../lib/shortcut";
 import { SettingsPanel } from "../settings/SettingsPanel";
 
 export type AppShellProps = {
@@ -148,8 +149,7 @@ function useSideShortcuts(hasChat: boolean) {
   const setLayout = useSetLayout();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // code, not key: ⌥ turns the B key into "∫".
-      if (event.code !== "KeyB" || !event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (!isShortcut(event, "b") || !event.metaKey || event.ctrlKey || event.shiftKey) return;
       if (event.altKey && !hasChat) return;
       event.preventDefault();
       if (event.repeat) return;

@@ -78,8 +78,23 @@ export function applyToConversation(
   switch (event._tag) {
     // A turn, or a session, can open without the learner's message, after the tutor's last.
     case "SessionStarted":
-    case "TurnChanged":
       return tutorWriting ? { ...conversation, tutorWriting: false } : conversation;
+    // A turn cut short, as archiving cuts it, never hears that its tools ended.
+    case "TurnChanged": {
+      const cut =
+        event.turn === "learner" &&
+        items.some((item) => item.kind === "activity" && item.status === "running");
+      if (!cut) return tutorWriting ? { ...conversation, tutorWriting: false } : conversation;
+      return {
+        ...conversation,
+        items: items.map((item) =>
+          item.kind === "activity" && item.status === "running"
+            ? { ...item, status: "failed" }
+            : item,
+        ),
+        tutorWriting: false,
+      };
+    }
     case "LearnerMessage":
       return {
         ...conversation,

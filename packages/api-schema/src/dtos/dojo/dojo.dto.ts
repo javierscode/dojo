@@ -14,5 +14,6 @@ export const DojoDto = Schema.Struct({
   effort: Schema.NullOr(Effort),
   /** Once true, the interview has moved aside for good, whatever the mission says since. */
   missionSaved: Schema.Boolean,
+  archived: Schema.Boolean,
 });
 export type DojoDto = typeof DojoDto.Type;

@@ -196,6 +196,7 @@ function useFinishKey(askToFinish: (() => void) | undefined) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || !event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.shiftKey || event.isComposing || event.defaultPrevented) return;
+      if (inDialog(event.target)) return;
       event.preventDefault();
       askToFinish();
     };
@@ -205,8 +206,9 @@ function useFinishKey(askToFinish: (() => void) | undefined) {
 }
 
 // 1 to 9 pick that option of the first quiz still open, unless the learner is typing or a dialog
-// is open over the lesson. A pick can't be undone, so a quiz off screen is only scrolled into view:
-// the learner picks once they see it.
+// is open over the lesson. The digit is read from the key's position too, as AZERTY types "&" there.
+// A pick can't be undone, so a quiz off screen is only scrolled into view: the learner picks once
+// they see it.
 function useQuizKeys(
   lesson: Lesson,
   pick: ((blockId: string, option: number) => void) | undefined,
@@ -215,11 +217,12 @@ function useQuizKeys(
   useEffect(() => {
     if (pick === undefined) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || !/^[1-9]$/.test(event.key)) return;
-      if (isTextField(event.target) || inDialog(event.target)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const digit = digitOf(event);
+      if (digit === null || isTextField(event.target) || inDialog(event.target)) return;
       const quiz = lesson.blocks.find((block) => block._tag === "Quiz" && block.reveal === null);
       if (quiz?._tag !== "Quiz") return;
-      const option = Number(event.key) - 1;
+      const option = digit - 1;
       if (option >= quiz.options.length || quiz.picks.includes(option)) return;
       event.preventDefault();
       const block = blockElement(article.current, quiz.id);
@@ -245,10 +248,18 @@ function onScreen(block: Element): boolean {
   return bottom >= 0 && top <= window.innerHeight;
 }
 
+// A dialog over the lesson, such as the Dojo switcher's menu or "Finish lesson?", owns the keys
+// pressed in it.
 function inDialog(target: EventTarget | null): boolean {
   return (
     target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"]') !== null
   );
+}
+
+function digitOf(event: KeyboardEvent): number | null {
+  if (/^[1-9]$/.test(event.key)) return Number(event.key);
+  const position = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
+  return position === null ? null : Number(position[1]);
 }
 
 function isTextField(target: EventTarget | null): boolean {

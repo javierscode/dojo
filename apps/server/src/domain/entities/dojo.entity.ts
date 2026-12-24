@@ -23,6 +23,8 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
   missionSaved: Schema.Boolean,
   /** The lesson being agreed in the chat, until it is published. */
   proposal: Schema.Option(LessonProposal),
+  /** An archived Dojo keeps its files, but lists apart from the active ones. */
+  archived: Schema.Boolean,
 }) {
   static create(input: {
     id: DojoId;
@@ -36,6 +38,7 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
       liveSession: Option.none(),
       missionSaved: false,
       proposal: Option.none(),
+      archived: false,
     });
   }
 
@@ -55,6 +58,14 @@ export class Dojo extends Schema.Class<Dojo, { readonly brand: unique symbol }>(
 
   withModelAndEffort(model: ModelId, effort: Option.Option<Effort>): Dojo {
     return new Dojo({ ...this, model: Option.some(model), effort });
+  }
+
+  archive(): Dojo {
+    return new Dojo({ ...this, archived: true });
+  }
+
+  restore(): Dojo {
+    return new Dojo({ ...this, archived: false });
   }
 
   withLiveSession(session: LiveSession): Dojo {

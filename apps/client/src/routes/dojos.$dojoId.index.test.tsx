@@ -729,6 +729,21 @@ describe("InterviewPage", () => {
       await waitFor(async () => expect(await stops()).toEqual([RUST]));
     });
 
+    it("should stop the turn on ⌘. typed with ⇧, as AZERTY types the period", async () => {
+      // Given
+      const { stops } = renderAt(`/dojos/${RUST}/`, {
+        dojos: [WORKING_DOJO],
+        transcripts: [[RUST, WRITING]],
+      });
+      const composer = await focusedComposer();
+
+      // When
+      fireEvent.keyDown(composer, { key: ".", code: "Comma", metaKey: true, shiftKey: true });
+
+      // Then
+      await waitFor(async () => expect(await stops()).toEqual([RUST]));
+    });
+
     it("should stop the turn from the Stop button", async () => {
       // Given
       const { user, stops } = renderAt(`/dojos/${RUST}/`, {

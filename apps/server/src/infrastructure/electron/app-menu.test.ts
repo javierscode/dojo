@@ -9,7 +9,7 @@ describe("appMenuTemplate", () => {
     it("should publish a settings toggle on the app topic when clicked", async () => {
       // Given
       const runtime = ManagedRuntime.make(InMemoryClientEventRepository.layer);
-      const settings = findItem(appMenuTemplate(runtime), "Dojo", "Settings…");
+      const settings = findItem(appMenuTemplate(runtime, noWindow), "Dojo", "Settings…");
 
       // When
       await click(settings);
@@ -26,7 +26,98 @@ describe("appMenuTemplate", () => {
       });
     });
   });
+
+  describe("given Edit › Undo", () => {
+    it("should undo in the focused window and publish an undo request on the app topic", async () => {
+      // Given
+      const runtime = ManagedRuntime.make(InMemoryClientEventRepository.layer);
+      const window = recordingWindow();
+      const undo = findItem(
+        appMenuTemplate(runtime, () => window),
+        "Edit",
+        "Undo",
+      );
+
+      // When
+      await click(undo);
+
+      // Then
+      const published = await runtime.runPromise(
+        InMemoryClientEventRepository.InMemoryClientEventStore.use((store) =>
+          SubscriptionRef.get(store.published),
+        ),
+      );
+      expect({
+        id: undo.id,
+        accelerator: undo.accelerator,
+        undone: window.undone,
+        published,
+      }).toEqual({
+        id: "undo",
+        accelerator: "CmdOrCtrl+Z",
+        undone: 1,
+        published: [{ topic: "app", event: { _tag: "UndoRequested" } }],
+      });
+    });
+
+    it("should still publish the undo request with no window focused", async () => {
+      // Given
+      const runtime = ManagedRuntime.make(InMemoryClientEventRepository.layer);
+      const undo = findItem(appMenuTemplate(runtime, noWindow), "Edit", "Undo");
+
+      // When
+      await click(undo);
+
+      // Then
+      const published = await runtime.runPromise(
+        InMemoryClientEventRepository.InMemoryClientEventStore.use((store) =>
+          SubscriptionRef.get(store.published),
+        ),
+      );
+      expect(published).toEqual([{ topic: "app", event: { _tag: "UndoRequested" } }]);
+    });
+  });
+
+  describe("given the Edit menu", () => {
+    it("should keep the native editing items after Undo", () => {
+      // Given
+      const runtime = ManagedRuntime.make(InMemoryClientEventRepository.layer);
+
+      // When
+      const edit = appMenuTemplate(runtime, noWindow).find((entry) => entry.label === "Edit");
+
+      // Then
+      const submenu = edit?.submenu as ReadonlyArray<MenuItemConstructorOptions> | undefined;
+      expect(submenu?.map((item) => item.role ?? item.type ?? item.id)).toEqual([
+        "undo",
+        "redo",
+        "separator",
+        "cut",
+        "copy",
+        "paste",
+        "pasteAndMatchStyle",
+        "delete",
+        "selectAll",
+      ]);
+    });
+  });
 });
+
+function noWindow() {
+  return null;
+}
+
+function recordingWindow() {
+  const window = {
+    undone: 0,
+    webContents: {
+      undo: () => {
+        window.undone += 1;
+      },
+    },
+  };
+  return window;
+}
 
 function findItem(
   template: ReadonlyArray<MenuItemConstructorOptions>,

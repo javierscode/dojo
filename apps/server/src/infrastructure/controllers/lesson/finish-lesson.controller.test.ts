@@ -29,8 +29,10 @@ import * as InMemoryMcpServerRepository from "../../repositories/mcp-server/in-m
 import * as InMemoryProviderRepository from "../../repositories/provider/in-memory-provider.repository";
 import * as FsTranscriptRepository from "../../repositories/transcript/fs-transcript.repository";
 import * as InMemoryTranscriptRepository from "../../repositories/transcript/in-memory-transcript.repository";
+import { archiveDojoController } from "../dojo/archive-dojo.controller";
 import { createDojoController } from "../dojo/create-dojo.controller";
 import { listDojosController } from "../dojo/list-dojos.controller";
+import { restoreDojoController } from "../dojo/restore-dojo.controller";
 import { deleteQueuedMessageController } from "../session/delete-queued-message.controller";
 import { getTranscriptController } from "../session/get-transcript.controller";
 import { retryTurnController } from "../session/retry-turn.controller";
@@ -410,6 +412,96 @@ describe("finishLessonController", () => {
           ],
         });
       }),
+    );
+  });
+
+  describe("given the answers queued in a Dojo archived before the app quit", () => {
+    it.effect("should skip sending them on the next launch, keeping them queued", () =>
+      Effect.gen(function* () {
+        // Given
+        const folder = yield* temporaryFolder();
+        const dojoId = yield* Effect.gen(function* () {
+          const dojoId = yield* studying(OPEN_TURN, 2);
+          yield* finishLessonController({ dojoId, number: 1 });
+          yield* archiveDojoController({ dojoId });
+          return dojoId;
+        }).pipe(Effect.provide(fsFakes(folder)));
+
+        // When
+        const { sessions, transcript } = yield* Effect.gen(function* () {
+          const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+          return {
+            sessions: yield* provider.sessions,
+            transcript: (yield* getTranscriptController({ dojoId })).body as {
+              queued: ReadonlyArray<unknown>;
+            },
+          };
+        }).pipe(Effect.provide(fsFakes(folder, { connected: true })));
+
+        // Then
+        expect({ sessions, queued: transcript.queued }).toEqual({
+          sessions: [],
+          queued: [{ id: expect.any(String), text: FINISH.text, from: "app", lessonFinished: 1 }],
+        });
+      }),
+    );
+  });
+
+  describe("given the answers queued in a Dojo archived, then restored", () => {
+    it.effect("should send them to the tutor on restore, resuming its session", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(OPEN_TURN, 2);
+        yield* finishLessonController({ dojoId, number: 1 });
+        yield* archiveDojoController({ dojoId });
+
+        // When
+        const response = yield* restoreDojoController({ dojoId });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        const sessions = yield* provider.awaitSessions((all) => (all[1]?.sends.length ?? 0) > 0);
+        const transcript = (yield* getTranscriptController({ dojoId })).body as {
+          queued: ReadonlyArray<unknown>;
+        };
+        expect({
+          response,
+          sessions: sessions.map(({ spec, sends }) => ({ resume: spec.resume, sends })),
+          queued: transcript.queued,
+        }).toEqual({
+          response: { status: 200, body: {} },
+          sessions: [
+            { resume: Option.none(), sends: [[KICKOFF]] },
+            { resume: Option.some("n1"), sends: [[FINISH]] },
+          ],
+          queued: [],
+        });
+      }).pipe(Effect.provide(fakes())),
+    );
+  });
+
+  describe("given a Dojo archived on the learner's turn", () => {
+    it.effect("should fail to finish the lesson, sending nothing and leaving it open", () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* studying(TURN_ENDED, 4);
+        yield* archiveDojoController({ dojoId });
+
+        // When
+        const response = yield* finishLessonController({ dojoId, number: 1 });
+
+        // Then
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore;
+        expect({
+          response,
+          received: (yield* provider.sessions).map((session) => session.received),
+          finished: (yield* storedProgress(dojoId)).map((progress) => progress.finished),
+        }).toEqual({
+          response: { status: 409, body: { _tag: "DojoArchived" } },
+          received: [[KICKOFF]],
+          finished: [false],
+        });
+      }).pipe(Effect.provide(fakes())),
     );
   });
 
