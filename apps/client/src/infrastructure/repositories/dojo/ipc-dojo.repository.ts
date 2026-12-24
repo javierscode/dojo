@@ -40,11 +40,17 @@ export const layer = (invoke: Invoke) =>
           ),
         ),
       setModelAndEffort: (input) =>
-        send(invoke, 'dojo.setModelAndEffort', {
-          dojoId: input.dojoId,
-          model: input.model,
-          effort: input.effort,
-        } satisfies Api.SetModelAndEffortRequestDto).pipe(
+        send(
+          invoke,
+          'dojo.setModelAndEffort',
+          {
+            dojoId: input.dojoId,
+            model: input.model,
+            effort: input.effort,
+          } satisfies Api.SetModelAndEffortRequestDto,
+          // Main checks the choice against the models, which may start a Claude CLI to list them.
+          { timeout: '30 seconds' },
+        ).pipe(
           Effect.flatMap((response) => {
             switch (response.status) {
               case 200:

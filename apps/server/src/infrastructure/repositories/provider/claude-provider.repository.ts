@@ -51,6 +51,7 @@ import type { ConnectionCheck } from '@/domain/value-objects/connection-check.vo
 import type { Credentials } from '@/domain/value-objects/credentials.vo'
 import { SessionNativeId } from '@/domain/value-objects/session-native-id.vo'
 
+import type { ClaudeExecutable } from './claude-executable'
 import { extractContent, extractFilePath } from './extract-content'
 
 /** Starts the CLI: the SDK's `query`, or a replay of recorded messages in tests. */
@@ -66,34 +67,38 @@ export type StartQuery = (params: {
  * The SDK's terms ask third-party products not to offer the claude.ai login without Anthropic's
  * approval. Dojo is personal and not distributed, so it keeps the Claude Code login.
  *
- * `claudeExecutable` is the Claude CLI's path, or undefined to let the SDK find it. `query`
- * defaults to the SDK's.
+ * `claudeExecutable` finds the Claude CLI and runs at each start, since the learner's updates
+ * itself while Dojo is open. `query` defaults to the SDK's.
  */
-export const layer = (options: { claudeExecutable: string | undefined; query?: StartQuery }) =>
+export const layer = (options: {
+  claudeExecutable: Effect.Effect<ClaudeExecutable>
+  query?: StartQuery
+}) =>
   Layer.effect(
     ProviderRepository,
     Effect.gen(function* () {
       const start = options.query ?? query
-      // Each list costs a CLI start, and the models only change with an SDK update.
-      const listed = yield* Ref.make<ReadonlyMap<ConnectionMethod, ReadonlyArray<ModelInfo>>>(
-        new Map(),
-      )
+      // Each list costs a CLI start, and the models only change with the CLI's version.
+      const listed = yield* Ref.make<
+        ReadonlyMap<`${ConnectionMethod} ${string}`, ReadonlyArray<ModelInfo>>
+      >(new Map())
       return ProviderRepository.of({
         listModels: (credentials) =>
-          Effect.flatMap(Ref.get(listed), (cache) => {
-            const cached = cache.get(credentials.method)
-            if (cached !== undefined) return Effect.succeed(cached)
-            return probeModels(start, options.claudeExecutable, credentials).pipe(
-              Effect.tap((models) =>
-                Ref.update(listed, (current) => new Map(current).set(credentials.method, models)),
-              ),
-            )
+          Effect.gen(function* () {
+            const { path, version } = yield* options.claudeExecutable
+            const key = `${credentials.method} ${version}` as const
+            const cached = (yield* Ref.get(listed)).get(key)
+            if (cached !== undefined) return cached
+            const models = yield* probeModels(start, path, credentials)
+            yield* Ref.update(listed, (current) => new Map(current).set(key, models))
+            return models
           }),
         checkConnection: (credentials) =>
           credentials.method === 'api-key'
             ? checkApiKey(credentials.apiKey)
-            : checkClaudeCodeLogin(options.claudeExecutable),
-        open: (spec) => openSession(start, options.claudeExecutable, spec),
+            : Effect.flatMap(options.claudeExecutable, ({ path }) => checkClaudeCodeLogin(path)),
+        open: (spec) =>
+          Effect.flatMap(options.claudeExecutable, ({ path }) => openSession(start, path, spec)),
       })
     }),
   )
