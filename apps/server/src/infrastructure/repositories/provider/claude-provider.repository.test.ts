@@ -1328,22 +1328,30 @@ describe("ClaudeProviderRepository's written files", () => {
 })
 
 describe("ClaudeProviderRepository's CLI", () => {
-  describe('given a CLI found outside the SDK', () => {
-    it.effect('should run the session on it', () =>
+  describe('given a CLI that updates itself after a session opens', () => {
+    it.effect('should run the session on the one it found, outdated from the update on', () =>
       Effect.gen(function* () {
         // Given
         const replay = replayOf('text-reply')
+        const installed = yield* Ref.make<ClaudeExecutable>({
+          path: '/old/claude',
+          version: '2.1.100',
+        })
         const provider = yield* ProviderRepository.pipe(
-          Effect.provide(
-            layerWith(replay, Effect.succeed({ path: '/old/claude', version: '2.1.100' })),
-          ),
+          Effect.provide(layerWith(replay, Ref.get(installed))),
         )
+        const session = yield* provider.open(spec({ cwd: '/tmp/dojo' }))
+        const before = yield* session.outdated
 
         // When
-        yield* provider.open(spec({ cwd: '/tmp/dojo' }))
+        yield* Ref.set(installed, { path: '/new/claude', version: '2.1.101' })
 
         // Then
-        expect(replay.calls.options?.pathToClaudeCodeExecutable).toEqual('/old/claude')
+        expect({
+          executable: replay.calls.options?.pathToClaudeCodeExecutable,
+          before,
+          after: yield* session.outdated,
+        }).toEqual({ executable: '/old/claude', before: false, after: true })
       }),
     )
   })

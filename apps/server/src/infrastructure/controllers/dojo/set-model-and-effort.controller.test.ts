@@ -1,14 +1,15 @@
 import { type DojoDto, DojoId, ModelId } from '@dojo/api-schema'
 import { describe, expect, it } from '@effect/vitest'
-import { Effect, Layer, Option, Ref } from 'effect'
+import { Deferred, Effect, Fiber, Layer, Option, Ref } from 'effect'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
 import { Connection } from '@/domain/entities/connection.entity'
 import { LiveSession } from '@/domain/entities/dojo.entity'
 import { ModelInfo } from '@/domain/entities/model-info.entity'
 import { DojoRepository } from '@/domain/repositories/dojo.repository'
-import { ProviderRepository } from '@/domain/repositories/provider.repository'
+import { type ProviderEvent, ProviderRepository } from '@/domain/repositories/provider.repository'
 import { SessionNativeId } from '@/domain/value-objects/session-native-id.vo'
+import { sendMessageController } from '@/infrastructure/controllers/session/send-message.controller'
 import * as InMemoryClientEventRepository from '@/infrastructure/repositories/client-event/in-memory-client-event.repository'
 import * as InMemoryConnectionRepository from '@/infrastructure/repositories/connection/in-memory-connection.repository'
 import * as InMemoryDojoRepository from '@/infrastructure/repositories/dojo/in-memory-dojo.repository'
@@ -85,6 +86,105 @@ describe('setModelAndEffortController', () => {
         })
       }).pipe(Effect.provide(fakes())),
     )
+  })
+
+  describe('given a provider updated since the session opened', () => {
+    it.effect('should leave the old session alone and start the next one with the choice', () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* provider.script(REPLIED)
+        const dojoId = yield* liveDojo()
+        yield* InMemoryClientEventRepository.awaitPublished(2)
+        yield* provider.update
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: 'sonnet',
+          effort: 'high',
+        })
+        yield* sendMessageController({ dojoId, segments: [{ _tag: 'Text', text: '¿Y ahora?' }] })
+
+        // Then
+        expect({ response, sessions: yield* openedSessions() }).toEqual({
+          response: { status: 200, body: { model: 'sonnet', effort: 'high' } },
+          sessions: [
+            { model: Option.none(), effort: Option.none(), changes: [], closed: true },
+            {
+              model: Option.some('sonnet'),
+              effort: Option.some('high'),
+              changes: [],
+              closed: false,
+            },
+          ],
+        })
+      }).pipe(Effect.provide(fakes())),
+    )
+
+    it.effect("should let a working tutor's turn end before closing the old session", () =>
+      Effect.gen(function* () {
+        // Given
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        const dojoId = yield* liveDojo()
+        yield* provider.update
+
+        // When
+        yield* setModelAndEffortController({ dojoId, model: 'sonnet', effort: 'high' })
+        const whileWorking = yield* openedSessions()
+        yield* provider.emit([{ _tag: 'TurnEnded', reason: 'completed' }])
+        yield* provider.awaitSessions((sessions) => sessions.every(({ closed }) => closed))
+
+        // Then
+        const old = { model: Option.none(), effort: Option.none(), changes: [] }
+        expect({ whileWorking, afterTurn: yield* openedSessions() }).toEqual({
+          whileWorking: [{ ...old, closed: false }],
+          afterTurn: [{ ...old, closed: true }],
+        })
+      }).pipe(Effect.provide(fakes())),
+    )
+  })
+
+  describe('given a session still opening when the choice is stored', () => {
+    it.effect('should apply it to that session once it opens', () => {
+      const gate = { opening: Deferred.makeUnsafe<void>(), go: Deferred.makeUnsafe<void>() }
+      return Effect.gen(function* () {
+        // Given
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* provider.script(REPLIED)
+        const dojoId = yield* liveDojo()
+        yield* InMemoryClientEventRepository.awaitPublished(2)
+        yield* provider.update
+        const sending = yield* Effect.forkChild(
+          sendMessageController({ dojoId, segments: [{ _tag: 'Text', text: '¿Y ahora?' }] }),
+        )
+        yield* Deferred.await(gate.opening)
+
+        // When
+        const choosing = yield* Effect.forkChild(
+          setModelAndEffortController({ dojoId, model: 'sonnet', effort: 'high' }),
+        )
+        while (Option.isNone((yield* sideEffects(dojoId)).stored.model ?? Option.none()))
+          yield* Effect.yieldNow
+        yield* Deferred.succeed(gate.go, undefined)
+        yield* Fiber.join(sending)
+        const response = yield* Fiber.join(choosing)
+
+        // Then
+        expect({ response, reopened: (yield* openedSessions()).at(-1) }).toEqual({
+          response: { status: 200, body: { model: 'sonnet', effort: 'high' } },
+          reopened: {
+            model: Option.none(),
+            effort: Option.none(),
+            changes: [
+              { _tag: 'SetModel', model: 'sonnet' },
+              { _tag: 'SetEffort', effort: Option.some('high') },
+            ],
+            closed: false,
+          },
+        })
+      }).pipe(Effect.provide(fakes(resumingBehind(gate))))
+    })
   })
 
   describe('given a session that records its native id while the models are listed', () => {
@@ -253,6 +353,41 @@ const namingWhileListing = Layer.effect(
     })
   }),
 ).pipe(Layer.provide(Layer.merge(InMemoryProviderRepository.layer, InMemoryDojoRepository.layer)))
+
+// The in-memory provider, whose resumed sessions open only once the gate lets them go.
+const resumingBehind = (gate: { opening: Deferred.Deferred<void>; go: Deferred.Deferred<void> }) =>
+  Layer.effect(
+    ProviderRepository,
+    Effect.gen(function* () {
+      const provider = yield* ProviderRepository
+      return ProviderRepository.of({
+        ...provider,
+        open: (spec) =>
+          Effect.gen(function* () {
+            if (Option.isSome(spec.resume)) {
+              yield* Deferred.succeed(gate.opening, undefined)
+              yield* Deferred.await(gate.go)
+            }
+            return yield* provider.open(spec)
+          }),
+      })
+    }),
+  ).pipe(Layer.provide(InMemoryProviderRepository.layer))
+
+const REPLIED: ReadonlyArray<ProviderEvent> = [
+  { _tag: 'SessionStarted', nativeId: NATIVE_ID },
+  { _tag: 'TurnEnded', reason: 'completed' },
+]
+
+const openedSessions = Effect.fn(function* () {
+  const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+  return (yield* provider.sessions).map(({ spec, changes, closed }) => ({
+    model: spec.model,
+    effort: spec.effort,
+    changes,
+    closed,
+  }))
+})
 
 const connect = Effect.fn(function* () {
   const connections = yield* InMemoryConnectionRepository.InMemoryConnectionStore

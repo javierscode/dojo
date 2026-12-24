@@ -105,10 +105,12 @@ export const providerRepositoryConformance = (
               first: events[0],
               repliedPong: text.includes('pong'),
               last: events.at(-1),
+              outdated: yield* session.outdated,
             }).toEqual({
               first: { _tag: 'SessionStarted', nativeId },
               repliedPong: true,
               last: { _tag: 'TurnEnded', reason: 'completed' },
+              outdated: false,
             })
           }).pipe(Effect.scoped, Effect.provide(layer)),
         60_000,

@@ -106,6 +106,69 @@ describe('sendMessageController', () => {
     )
   })
 
+  describe("given a provider updated on the learner's turn", () => {
+    it.effect('should resume the session on the new version and send the message there', () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds)
+        yield* connect()
+        yield* script(REPLIED)
+        const dojoId = yield* createDojo('Rust para firmware')
+        yield* InMemoryClientEventRepository.awaitPublished(2)
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* provider.update
+
+        // When
+        const response = yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: 'Text', text: '¿Y ahora?' }],
+        })
+
+        // Then
+        expect({ response, sessions: yield* sessionsOf(provider) }).toEqual({
+          response: { status: 200, body: { seq: 4 } },
+          sessions: [
+            { resume: Option.none(), sends: [[KICKOFF]], closed: true },
+            { resume: Option.some('n1'), sends: [[{ text: '¿Y ahora?' }]], closed: false },
+          ],
+        })
+      }).pipe(Effect.provide(fakes())),
+    )
+  })
+
+  describe('given a provider updated while the tutor works, with a message queued', () => {
+    it.effect('should let the turn end, then send it on a session of the new version', () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds)
+        yield* connect()
+        yield* script(OPEN_TURN)
+        const dojoId = yield* createDojo('Rust para firmware')
+        yield* InMemoryClientEventRepository.awaitPublished(2)
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* provider.update
+        yield* sendMessageController({
+          dojoId,
+          segments: [{ _tag: 'Text', text: 'Y en no_std?' }],
+        })
+        const whileWorking = yield* sessionsOf(provider)
+
+        // When
+        yield* provider.emit([{ _tag: 'TurnEnded', reason: 'completed' }])
+        yield* InMemoryClientEventRepository.awaitPublished(6)
+
+        // Then
+        expect({ whileWorking, sessions: yield* sessionsOf(provider) }).toEqual({
+          whileWorking: [{ resume: Option.none(), sends: [[KICKOFF]], closed: false }],
+          sessions: [
+            { resume: Option.none(), sends: [[KICKOFF]], closed: true },
+            { resume: Option.some('n1'), sends: [[{ text: 'Y en no_std?' }]], closed: false },
+          ],
+        })
+      }).pipe(Effect.provide(fakes())),
+    )
+  })
+
   describe('given a message quoting a passage of a lesson', () => {
     it.effect('should send the passage to the tutor inline, tagged with its lesson and block', () =>
       Effect.gen(function* () {
@@ -961,6 +1024,11 @@ const createDojo = Effect.fn(function* (topic: string) {
   const response = yield* createDojoController({ topic })
   return DojoId.make((response.body as DojoDto).id)
 })
+
+const sessionsOf = (provider: InMemoryProviderRepository.InMemoryProviderStore['Service']) =>
+  Effect.map(provider.sessions, (sessions) =>
+    sessions.map(({ spec, sends, closed }) => ({ resume: spec.resume, sends, closed })),
+  )
 
 function entry(seq: number, event: TranscriptEntry['event']) {
   return new TranscriptEntry({ seq: Seq.make(seq), at: AT, event })

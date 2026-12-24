@@ -667,6 +667,19 @@ describe('InterviewPage', () => {
       // Then
       expect(await screen.findByRole('button', { name: 'Sonnet 5.6 High' })).not.toBeNull()
     })
+
+    it('should list it once the tutor goes on in a new session', async () => {
+      // Given
+      const { emit, setModels } = renderAt(`/dojos/${RUST}/`, onSonnetHigh('learner'))
+      await screen.findByRole('button', { name: 'Sonnet 5.5 High' })
+      setModels([new Model({ ...SONNET, name: 'Sonnet 5.6' }), HAIKU])
+
+      // When
+      emit({ _tag: 'SessionStarted', dojoId: RUST, seq: Seq.make(5) })
+
+      // Then
+      expect(await screen.findByRole('button', { name: 'Sonnet 5.6 High' })).not.toBeNull()
+    })
   })
 
   describe('given the tutor works while the menu is open', () => {

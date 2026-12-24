@@ -98,7 +98,13 @@ export const layer = (options: {
             ? checkApiKey(credentials.apiKey)
             : Effect.flatMap(options.claudeExecutable, ({ path }) => checkClaudeCodeLogin(path)),
         open: (spec) =>
-          Effect.flatMap(options.claudeExecutable, ({ path }) => openSession(start, path, spec)),
+          Effect.gen(function* () {
+            const { path, version } = yield* options.claudeExecutable
+            return {
+              ...(yield* openSession(start, path, spec)),
+              outdated: Effect.map(options.claudeExecutable, (now) => now.version !== version),
+            }
+          }),
       })
     }),
   )
@@ -121,7 +127,7 @@ const openSession = (
   start: StartQuery,
   claudeExecutable: string | undefined,
   spec: SessionSpec,
-): Effect.Effect<ProviderSession, InfrastructureException, Scope.Scope> =>
+): Effect.Effect<Omit<ProviderSession, 'outdated'>, InfrastructureException, Scope.Scope> =>
   Effect.gen(function* () {
     const prompts = yield* Queue.unbounded<SDKUserMessage, Cause.Done>()
     const events = yield* Queue.unbounded<ProviderEvent, InfrastructureException | Cause.Done>()
