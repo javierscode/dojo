@@ -10,5 +10,6 @@ export default defineConfig<SmokeOptions>({
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   reporter: 'list',
+  use: { screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   projects: [{ name: 'unpackaged' }, { name: 'packaged', use: { executablePath: packagedApp } }],
 })
