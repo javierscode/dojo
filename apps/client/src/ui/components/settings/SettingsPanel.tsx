@@ -67,9 +67,6 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
         return setCheck(checkFailed(method, 'invalid-key'))
       case 'InfrastructureException':
         return setCheck(checkFailed(method, 'unreachable'))
-      // The notice says why. The method's own check never ran, so choosing it again runs it.
-      case 'ClaudeCodeUnavailableException':
-        return setSelected(mode === 'first-run' ? null : inUse)
       case 'NoApiKeyException':
         return undefined
     }

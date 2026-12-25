@@ -13,7 +13,7 @@ import {
 } from '@dojo/api-schema'
 import {
   Array,
-  Cause,
+  type Cause,
   Context,
   DateTime,
   Effect,
@@ -35,7 +35,6 @@ import { TutorStillWorkingException } from '@/application/exceptions/session/tut
 import type { Block } from '@/domain/entities/block.entity'
 import { type Dojo, LiveSession } from '@/domain/entities/dojo.entity'
 import { TranscriptEntry, type TranscriptEvent } from '@/domain/entities/transcript-entry.entity'
-import { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import { ClientEventRepository } from '@/domain/repositories/client-event.repository'
 import { ConnectionRepository } from '@/domain/repositories/connection.repository'
@@ -69,7 +68,7 @@ export class SessionSupervisor extends Context.Service<
   SessionSupervisor,
   {
     /** Opens the Dojo's first session and sends the kickoff. */
-    readonly start: (dojo: Dojo) => Effect.Effect<void, CannotOpen>
+    readonly start: (dojo: Dojo) => Effect.Effect<void, InfrastructureException>
     /**
      * Closes the Dojo's session and opens the next, on the stored model and effort, with the later
      * kickoff; `lastLesson` is when the learner finished the lesson before.
@@ -77,7 +76,10 @@ export class SessionSupervisor extends Context.Service<
     readonly startNext: (
       dojo: Dojo,
       lastLesson: DateTime.Utc,
-    ) => Effect.Effect<void, DojoArchivedException | TutorStillWorkingException | CannotOpen>
+    ) => Effect.Effect<
+      void,
+      DojoArchivedException | TutorStillWorkingException | InfrastructureException
+    >
     /**
      * Sends the learner's message on their turn, or queues it while the tutor works; the queue
      * goes, in order and as one turn, when the tutor's turn ends.
@@ -85,7 +87,7 @@ export class SessionSupervisor extends Context.Service<
     readonly send: (
       id: DojoId,
       message: ChatMessage,
-    ) => Effect.Effect<SendOutcome, DojoArchivedException | CannotOpen>
+    ) => Effect.Effect<SendOutcome, DojoArchivedException | InfrastructureException>
     /** Drops a learner's queued message before it goes; the app's always go. */
     readonly deleteQueued: (
       id: DojoId,
@@ -104,7 +106,10 @@ export class SessionSupervisor extends Context.Service<
      */
     readonly retry: (
       id: DojoId,
-    ) => Effect.Effect<void, DojoArchivedException | NothingToRetryException | CannotOpen>
+    ) => Effect.Effect<
+      void,
+      DojoArchivedException | NothingToRetryException | InfrastructureException
+    >
     /**
      * Opens the Dojo's session again with the stored connection, model and effort, closing any
      * still open; `resume` names the provider's session to go on with, and `firstMessage`, which
@@ -116,7 +121,7 @@ export class SessionSupervisor extends Context.Service<
         readonly resume: Option.Option<SessionNativeId>
         readonly firstMessage: Option.Option<TutorMessage>
       },
-    ) => Effect.Effect<void, CannotOpen>
+    ) => Effect.Effect<void, InfrastructureException>
     /**
      * Closes the Dojo's session, cutting the tutor's turn as a stop does; the next send reopens it
      * by its native id.
@@ -149,9 +154,6 @@ export class SessionSupervisor extends Context.Service<
     ) => Effect.Effect<Option.Option<ReadonlyArray<Block>>>
   }
 >()('server/application/supervisors/session/SessionSupervisor') {}
-
-/** What opening a session fails with. */
-type CannotOpen = ClaudeCodeUnavailableException | InfrastructureException
 
 /**
  * A message the transcript records as sent to the tutor. One that quotes passages also carries the
@@ -532,20 +534,13 @@ export const layer = Layer.effect(
     })
 
     // Callers hold the Dojo's lock. Closes whatever session is open and hands the turn to the
-    // learner with a failure, so the chat offers Try again. A missing Claude Code says so whatever
-    // the turn was doing, since the learner has to fix that first.
+    // learner with a failure, so the chat offers Try again.
     const failTurn = Effect.fn('SessionSupervisor.failTurn')(function* (
       id: DojoId,
-      otherwise: TurnFailure,
+      failure: TurnFailure,
       cause: Cause.Cause<unknown>,
       message: string,
     ) {
-      const failure = Option.exists(
-        Cause.findErrorOption(cause),
-        (error) => error instanceof ClaudeCodeUnavailableException,
-      )
-        ? 'provider-unavailable'
-        : otherwise
       yield* Effect.logError(message, cause)
       const { open, turn } = yield* liveOf(id)
       if (Option.isSome(open)) yield* closeOpened(id, open.value)
@@ -607,7 +602,6 @@ export const layer = Layer.effect(
           () => new InfrastructureException({ cause: new Error('No connection is in use.') }),
         ),
       )
-      yield* (yield* provider.claudeCode).requireReady()
       const scope = yield* Scope.make()
       // The token lives in the session's scope, so it stops reaching the Dojo once the session ends.
       const session = yield* mcpServer.connect(dojo.id).pipe(
@@ -739,7 +733,7 @@ export const layer = Layer.effect(
     const reopenLocked: (
       id: DojoId,
       resume: Option.Option<SessionNativeId>,
-    ) => Effect.Effect<ReadonlyArray<TutorMessage>, CannotOpen> = Effect.fn(
+    ) => Effect.Effect<ReadonlyArray<TutorMessage>, InfrastructureException> = Effect.fn(
       'SessionSupervisor.reopenLocked',
     )(function* (id: DojoId, resume: Option.Option<SessionNativeId>) {
       const { open, seq } = yield* liveOf(id)

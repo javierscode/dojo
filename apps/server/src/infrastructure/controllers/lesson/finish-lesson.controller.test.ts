@@ -8,7 +8,6 @@ import { DateTime, Effect, Layer, Option, Ref, SubscriptionRef } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
-import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import * as DojoMother from '@/domain/entities/dojo.mother'
 import { LessonFile } from '@/domain/entities/lesson-file.entity'
@@ -428,38 +427,6 @@ describe('finishLessonController', () => {
     )
   })
 
-  describe('given the app quit with the answers queued, and no Claude Code at the next launch', () => {
-    it.effect('should fail the turn for want of it, keeping the answers queued', () =>
-      Effect.gen(function* () {
-        // Given
-        const folder = yield* temporaryFolder()
-        const dojoId = yield* Effect.gen(function* () {
-          const dojoId = yield* studying(OPEN_TURN, 2)
-          yield* finishLessonController({ dojoId, number: 1 })
-          return dojoId
-        }).pipe(Effect.provide(fsFakes(folder)))
-
-        // When
-        const response = yield* getTranscriptController({ dojoId }).pipe(
-          Effect.provide(fsFakes(folder, { connected: true, claudeCode: 'missing' })),
-        )
-
-        // Then
-        const body = response.body as {
-          items: ReadonlyArray<unknown>
-          queued: ReadonlyArray<{ lessonFinished: unknown }>
-        }
-        expect({
-          last: body.items.at(-1),
-          queued: body.queued.map((message) => message.lessonFinished),
-        }).toEqual({
-          last: { kind: 'failure', failure: 'provider-unavailable', retryAt: null },
-          queued: [1],
-        })
-      }),
-    )
-  })
-
   describe("given the app quit with the answers and a learner's message queued", () => {
     it.effect("should send the learner's message and the answers on the next launch", () =>
       Effect.gen(function* () {
@@ -578,34 +545,6 @@ describe('finishLessonController', () => {
     )
   })
 
-  describe('given a closed session and no Claude Code on this Mac', () => {
-    it.effect('should fail for want of it, sending nothing and leaving the lesson open', () =>
-      Effect.gen(function* () {
-        // Given
-        const dojoId = yield* studying(
-          [{ _tag: 'SessionStarted', nativeId: SessionNativeId.make('n1') }, CRASHED],
-          3,
-        )
-        yield* removeClaudeCode()
-
-        // When
-        const response = yield* finishLessonController({ dojoId, number: 1 })
-
-        // Then
-        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
-        expect({
-          response,
-          received: (yield* provider.sessions).map((session) => session.received),
-          finished: (yield* storedProgress(dojoId)).map((progress) => progress.finished),
-        }).toEqual({
-          response: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
-          received: [[KICKOFF]],
-          finished: [false],
-        })
-      }).pipe(Effect.provide(fakes())),
-    )
-  })
-
   describe("given a Dojo archived on the learner's turn", () => {
     it.effect('should fail to finish the lesson, sending nothing and leaving it open', () =>
       Effect.gen(function* () {
@@ -706,17 +645,9 @@ function fakes() {
 }
 
 // The Dojos and transcripts on disk, so a second layer reads them as a new launch does; it finds
-// a connection in use when `connected`, and no Claude Code when that is `missing`.
-function fsFakes(
-  folder: string,
-  options: { readonly connected?: boolean; readonly claudeCode?: 'missing' } = {},
-) {
-  const seeded = Layer.effectDiscard(
-    Effect.gen(function* () {
-      if (options.connected === true) yield* connect()
-      if (options.claudeCode === 'missing') yield* removeClaudeCode()
-    }),
-  )
+// a connection in use when `connected`.
+function fsFakes(folder: string, options: { readonly connected?: boolean } = {}) {
+  const seeded = Layer.effectDiscard(options.connected === true ? connect() : Effect.void)
   return SessionSupervisor.layer.pipe(
     Layer.provideMerge(seeded),
     Layer.provideMerge(
@@ -832,11 +763,6 @@ const connect = () =>
       store.connection,
       new Connection({ inUse: Option.some('claude-code'), apiKey: Option.none() }),
     ),
-  )
-
-const removeClaudeCode = () =>
-  InMemoryProviderRepository.InMemoryProviderStore.use((store) =>
-    Ref.set(store.claudeCode, ClaudeCodeMother.missing()),
   )
 
 const transcriptEntries = () =>

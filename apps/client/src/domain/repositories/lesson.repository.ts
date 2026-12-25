@@ -6,7 +6,6 @@ import * as Schema from 'effect/Schema'
 import type { LessonSummary } from '@/domain/entities/lesson-summary.entity'
 import type { Lesson } from '@/domain/entities/lesson.entity'
 import type { QuizResult } from '@/domain/entities/quiz-result.entity'
-import type { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import type { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import type { LessonNotFoundException } from '@/domain/exceptions/lesson-not-found.exception'
 
@@ -89,12 +88,10 @@ export class LessonRepository extends Context.Service<
       input: SaveBlockStateInput,
     ) => Effect.Effect<void, InfrastructureException>
     /** Main freezes every answer and sends them to the tutor. */
-    readonly finish: (
-      input: FinishLessonInput,
-    ) => Effect.Effect<void, ClaudeCodeUnavailableException | InfrastructureException>
+    readonly finish: (input: FinishLessonInput) => Effect.Effect<void, InfrastructureException>
     /** Main opens a new session for the lesson after the reviewed one, and gives its number. */
     readonly startNext: (
       input: StartNextLessonInput,
-    ) => Effect.Effect<LessonNumber, ClaudeCodeUnavailableException | InfrastructureException>
+    ) => Effect.Effect<LessonNumber, InfrastructureException>
   }
 >()('client/domain/repositories/LessonRepository') {}

@@ -29,11 +29,7 @@ const HAIKU = new Model({
 
 const READY = new ClaudeCode({ status: 'ready', installed: '2.1.120', required: '2.1.100' })
 
-const UNUSABLE = [
-  new ClaudeCode({ status: 'missing', installed: null, required: '2.1.100' }),
-  new ClaudeCode({ status: 'outdated', installed: '2.0.14', required: '2.1.100' }),
-  new ClaudeCode({ status: 'too-new', installed: '3.0.0', required: '2.1.100' }),
-]
+const MISSING = new ClaudeCode({ status: 'missing', installed: null, required: '2.1.100' })
 
 export const connectionRepositoryConformance = (
   given: (main: MainState) => Layer.Layer<ConnectionRepository>,
@@ -58,7 +54,7 @@ export const connectionRepositoryConformance = (
       )
     })
 
-    describe.each([READY, ...UNUSABLE])('given a $status Claude Code', (claudeCode) => {
+    describe.each([READY, MISSING])('given a $status Claude Code', (claudeCode) => {
       it.effect('should get its status and versions', () =>
         Effect.gen(function* () {
           // Given
@@ -75,8 +71,8 @@ export const connectionRepositoryConformance = (
       )
     })
 
-    describe.each(UNUSABLE)('given a $status Claude Code', (claudeCode) => {
-      it.effect('should fail for want of it to list the models and to look for its login', () =>
+    describe('given no Claude Code', () => {
+      it.effect('should fail to list the models and to look for its login', () =>
         Effect.gen(function* () {
           // Given
           const connections = yield* ConnectionRepository
@@ -87,15 +83,15 @@ export const connectionRepositoryConformance = (
 
           // Then
           expect([listing._tag, checking._tag]).toEqual([
-            'ClaudeCodeUnavailableException',
-            'ClaudeCodeUnavailableException',
+            'InfrastructureException',
+            'InfrastructureException',
           ])
         }).pipe(
           Effect.provide(
             given(
               main(
                 { inUse: 'claude-code', hasApiKey: false },
-                { claudeCode, claudeCodeLogin: true, models: [HAIKU] },
+                { claudeCode: MISSING, claudeCodeLogin: true, models: [HAIKU] },
               ),
             ),
           ),

@@ -4,7 +4,6 @@ import type * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
 
 import type { Transcript } from '@/domain/entities/transcript.entity'
-import type { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import type { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import type { MessageAlreadySentException } from '@/domain/exceptions/message-already-sent.exception'
 import type { NothingToRetryException } from '@/domain/exceptions/nothing-to-retry.exception'
@@ -30,9 +29,7 @@ export class SessionRepository extends Context.Service<
       dojoId: DojoId,
       sessionId?: SessionId,
     ) => Effect.Effect<Transcript, InfrastructureException>
-    readonly send: (
-      input: SendMessageInput,
-    ) => Effect.Effect<SendOutcome, ClaudeCodeUnavailableException | InfrastructureException>
+    readonly send: (input: SendMessageInput) => Effect.Effect<SendOutcome, InfrastructureException>
     readonly deleteQueued: (
       input: DeleteQueuedMessageInput,
     ) => Effect.Effect<void, MessageAlreadySentException | InfrastructureException>
@@ -42,9 +39,6 @@ export class SessionRepository extends Context.Service<
     /** Asks the tutor to continue the turn that failed last. */
     readonly retry: (
       dojoId: DojoId,
-    ) => Effect.Effect<
-      void,
-      ClaudeCodeUnavailableException | NothingToRetryException | InfrastructureException
-    >
+    ) => Effect.Effect<void, NothingToRetryException | InfrastructureException>
   }
 >()('client/domain/repositories/SessionRepository') {}

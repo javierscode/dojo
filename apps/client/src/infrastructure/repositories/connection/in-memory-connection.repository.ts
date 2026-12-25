@@ -7,7 +7,6 @@ import * as Ref from 'effect/Ref'
 import { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import { Connection } from '@/domain/entities/connection.entity'
 import type { Model } from '@/domain/entities/model.entity'
-import { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import { InvalidApiKeyException } from '@/domain/exceptions/invalid-api-key.exception'
 import { NoApiKeyException } from '@/domain/exceptions/no-api-key.exception'
@@ -55,10 +54,9 @@ export const layer = Layer.effect(
     const store = yield* InMemoryConnectionStore
     const putInUse = (connection: Connection) =>
       Ref.set(store.connection, connection).pipe(Effect.as(connection))
-    const claudeCodeReady = Effect.gen(function* () {
-      if (!(yield* Ref.get(store.claudeCode)).ready)
-        return yield* new ClaudeCodeUnavailableException()
-    })
+    const claudeCodeReady = Effect.flatMap(Ref.get(store.claudeCode), ({ ready }) =>
+      ready ? Effect.void : Effect.fail(failure()),
+    )
     return ConnectionRepository.of({
       get: Ref.get(store.connection),
       claudeCode: Ref.get(store.claudeCode),

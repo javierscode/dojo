@@ -593,7 +593,7 @@ describe('LauncherPage', () => {
   })
 
   describe('given no connection in use and a Claude Code removed once the panel is open', () => {
-    it('should say so when the learner chooses its login, which waits to be chosen again', async () => {
+    it('should say so when the learner chooses its login', async () => {
       // Given
       const { user, setClaudeCode } = await renderAt('/', {
         connection: { inUse: null, hasApiKey: false },
@@ -607,18 +607,32 @@ describe('LauncherPage', () => {
 
       // Then
       const notice = await findNotice()
-      expect({
-        headline: noticeState(notice).says[0],
-        messages: panelMessages(panel),
-        radios: panelState(panel).radios,
-      }).toEqual({
+      expect({ headline: noticeState(notice).says[0], messages: panelMessages(panel) }).toEqual({
         headline: 'Dojo needs Claude Code',
         messages: [],
-        radios: [
-          { name: 'Claude Code login', checked: false },
-          { name: 'API key', checked: false },
-        ],
       })
+    })
+
+    it('should let the learner check that login again once it is back', async () => {
+      // Given
+      const { user, setClaudeCode } = await renderAt('/', {
+        connection: { inUse: null, hasApiKey: false },
+        claudeCodeLogin: true,
+      })
+      const panel = await screen.findByRole('region', { name: 'Connect Claude' })
+      setClaudeCode(MISSING)
+      await user.click(within(panel).getByRole('radio', { name: 'Claude Code login' }))
+      const notice = await findNotice()
+      setClaudeCode(READY)
+      await user.click(within(notice).getByRole('button', { name: 'Check again' }))
+      await waitFor(() => expect(notices()).toEqual([]))
+
+      // When
+      await user.click(within(panel).getByRole('button', { name: 'Check again' }))
+
+      // Then
+      await within(panel).findByText(FOUND_LOGIN)
+      expect(panelState(panel).continue).toEqual({ disabled: false })
     })
   })
 
@@ -687,7 +701,7 @@ describe('LauncherPage', () => {
   describe('given a Claude Code removed once the launcher is open', () => {
     it('should say so when the learner starts a Dojo, keeping the topic', async () => {
       // Given
-      const { user, setClaudeCode, storedDojos } = await renderUnlocked()
+      const { user, setClaudeCode } = await renderUnlocked({ dojosFailing: true })
       setClaudeCode(MISSING)
 
       // When
@@ -699,12 +713,10 @@ describe('LauncherPage', () => {
         headline: noticeState(notice).says[0],
         genericError: screen.queryByRole('alert')?.textContent ?? null,
         topic: (launcherBox() as HTMLTextAreaElement).value,
-        dojos: storedDojos(),
       }).toEqual({
         headline: 'Dojo needs Claude Code',
         genericError: null,
         topic: 'Rust para firmware',
-        dojos: [],
       })
     })
   })
@@ -1307,6 +1319,7 @@ type RenderOptions = {
   claudeCode?: Found
   claudeCodeLogin?: boolean
   connectionUnreadable?: boolean
+  dojosFailing?: boolean
   dojos?: ReadonlyArray<Dojo>
   models?: ReadonlyArray<Model>
 }
@@ -1333,6 +1346,7 @@ function mount(path: string, options: RenderOptions = {}) {
       options.connectionUnreadable === true
         ? InMemoryConnectionRepository.layerFailing
         : Layer.empty,
+      options.dojosFailing === true ? InMemoryDojoRepository.layerFailing : Layer.empty,
     ),
   )
   runtime.runSync(
@@ -1352,14 +1366,9 @@ function mount(path: string, options: RenderOptions = {}) {
   )
   const setClaudeCode = (found: Found) =>
     runtime.runSync(
-      Effect.all([
-        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-          Ref.set(store.claudeCode, new ClaudeCode({ ...found, required: '2.1.100' })),
-        ),
-        InMemoryDojoRepository.InMemoryDojoStore.use((store) =>
-          Ref.set(store.claudeCodeUnavailable, found.status !== 'ready'),
-        ),
-      ]),
+      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+        Ref.set(store.claudeCode, new ClaudeCode({ ...found, required: '2.1.100' })),
+      ),
     )
   if (options.claudeCode !== undefined) setClaudeCode(options.claudeCode)
   const router = createRouter({
@@ -1467,8 +1476,11 @@ function findToast() {
   })
 }
 
-async function renderUnlocked() {
-  const rendered = await renderAt('/', { connection: { inUse: 'api-key', hasApiKey: true } })
+async function renderUnlocked(options: RenderOptions = {}) {
+  const rendered = await renderAt('/', {
+    connection: { inUse: 'api-key', hasApiKey: true },
+    ...options,
+  })
   await screen.findByPlaceholderText('A topic, a skill or a question')
   return rendered
 }

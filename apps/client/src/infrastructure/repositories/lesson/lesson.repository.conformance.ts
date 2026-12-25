@@ -10,15 +10,13 @@ import { LessonRepository } from '@/domain/repositories/lesson.repository'
 
 /**
  * Each Dojo's lessons as main lists them, its published lessons in full, and what main reveals of
- * each quiz once it is over and of each freeform block once asked, by block id; and whether no
- * Claude Code can run a tutor, with every session closed.
+ * each quiz once it is over and of each freeform block once asked, by block id.
  */
 export type MainState = {
   lessons?: ReadonlyMap<DojoId, ReadonlyArray<LessonSummary>>
   published?: ReadonlyMap<DojoId, ReadonlyArray<Lesson>>
   quizKeys?: ReadonlyMap<DojoId, ReadonlyMap<string, QuizReveal>>
   solutions?: ReadonlyMap<DojoId, ReadonlyMap<string, string>>
-  claudeCodeUnavailable?: boolean
 }
 
 const RUST = DojoId.make('0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f')
@@ -481,52 +479,6 @@ export const lessonRepositoryConformance = (
           // Then
           expect((yield* lessons.get(RUST, LessonNumber.make(1))).finished).toEqual(true)
         }).pipe(Effect.provide(layer(ANSWERED))),
-      )
-    })
-
-    describe('given a published lesson, and no Claude Code to run the tutor', () => {
-      it.effect('should fail for want of it to finish it, leaving it open', () =>
-        Effect.gen(function* () {
-          // Given
-          const lessons = yield* LessonRepository
-
-          // When
-          const error = yield* Effect.flip(
-            lessons.finish({ dojoId: RUST, number: LessonNumber.make(1) }),
-          )
-
-          // Then
-          expect({
-            error: error._tag,
-            finished: (yield* lessons.get(RUST, LessonNumber.make(1))).finished,
-          }).toEqual({ error: 'ClaudeCodeUnavailableException', finished: false })
-        }).pipe(Effect.provide(layer({ ...ANSWERABLE, claudeCodeUnavailable: true }))),
-      )
-    })
-
-    describe('given a reviewed lesson, and no Claude Code to run the tutor', () => {
-      it.effect('should fail for want of it to start the next', () =>
-        Effect.gen(function* () {
-          // Given
-          const lessons = yield* LessonRepository
-
-          // When
-          const error = yield* Effect.flip(lessons.startNext({ dojoId: RUST }))
-
-          // Then
-          expect({ error: error._tag, lessons: yield* lessons.list(RUST) }).toEqual({
-            error: 'ClaudeCodeUnavailableException',
-            lessons: [PUBLISHED],
-          })
-        }).pipe(
-          Effect.provide(
-            layer({
-              lessons: new Map([[RUST, [PUBLISHED]]]),
-              published: new Map([[RUST, [REVIEWED]]]),
-              claudeCodeUnavailable: true,
-            }),
-          ),
-        ),
       )
     })
 

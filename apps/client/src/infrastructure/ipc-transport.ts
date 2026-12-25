@@ -1,10 +1,9 @@
-import * as Api from '@dojo/api-schema'
+import type * as Api from '@dojo/api-schema'
 import type * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Schedule from 'effect/Schedule'
 import * as Schema from 'effect/Schema'
 
-import { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 
 /** Main's answer to a channel, as `window.dojo.invoke` gives it. */
@@ -45,18 +44,6 @@ export const decode = <S extends Schema.Decoder<unknown>>(schema: S, body: unkno
   Schema.decodeUnknownEffect(schema)(body).pipe(
     Effect.mapError((cause) => new InfrastructureException({ cause })),
   )
-
-/** Fails the answer main gives when no Claude Code on this Mac can run the tutor. */
-export const requireClaudeCode = <E, R>(
-  answer: Effect.Effect<{ status: number; body: unknown }, E, R>,
-) =>
-  Effect.filterOrFail(
-    answer,
-    (response) => !isClaudeCodeUnavailable(response.body),
-    () => new ClaudeCodeUnavailableException(),
-  )
-
-const isClaudeCodeUnavailable = Schema.is(Api.ClaudeCodeUnavailableErrorDto)
 
 /** An answer the channel does not document. */
 export function unexpected(response: { status: number; body: unknown }): InfrastructureException {

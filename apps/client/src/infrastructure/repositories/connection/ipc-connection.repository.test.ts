@@ -129,9 +129,9 @@ function stubMain(main: MainState): Invoke {
     inUse: main.connection.inUse,
     hasApiKey: main.connection.hasApiKey,
   }
-  const claudeCodeUnavailable = {
-    status: 409,
-    body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
+  const internalError = {
+    status: 500,
+    body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
   }
   return async (channel, body) => {
     switch (channel) {
@@ -142,7 +142,7 @@ function stubMain(main: MainState): Invoke {
         return { status: 200, body: { status, installed, required } satisfies Api.ClaudeCodeDto }
       }
       case 'connection.listModels':
-        if (!main.claudeCode.ready) return claudeCodeUnavailable
+        if (!main.claudeCode.ready) return internalError
         return {
           status: 200,
           body: main.models.map(({ id, name, description, efforts }): Api.ModelDto => ({
@@ -153,7 +153,7 @@ function stubMain(main: MainState): Invoke {
           })),
         }
       case 'connection.checkClaudeCodeLogin':
-        if (!main.claudeCode.ready) return claudeCodeUnavailable
+        if (!main.claudeCode.ready) return internalError
         return {
           status: 200,
           body: { found: main.claudeCodeLogin } satisfies Api.ClaudeCodeLoginDto,
@@ -176,7 +176,7 @@ function stubMain(main: MainState): Invoke {
         return { status: 200, body: connection }
       }
       default:
-        return { status: 500, body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto }
+        return internalError
     }
   }
 }

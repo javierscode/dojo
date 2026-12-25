@@ -44,11 +44,6 @@ export const setModelAndEffortController = (
           status: 409,
           body: { _tag: 'NoConnection' } satisfies Api.NoConnectionErrorDto,
         }),
-      ClaudeCodeUnavailableException: () =>
-        Effect.succeed({
-          status: 409,
-          body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
-        }),
       InfrastructureException: (error) =>
         Effect.logError('dojo.setModelAndEffort failed', error.cause).pipe(
           Effect.as({

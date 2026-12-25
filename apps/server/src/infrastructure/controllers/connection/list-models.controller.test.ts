@@ -2,7 +2,6 @@ import { ModelId } from '@dojo/api-schema'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Option, Ref } from 'effect'
 
-import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import { ModelInfo } from '@/domain/entities/model-info.entity'
 import * as InMemoryConnectionRepository from '@/infrastructure/repositories/connection/in-memory-connection.repository'
@@ -64,23 +63,6 @@ describe('listModelsController', () => {
 
         // Then
         expect(response).toEqual({ status: 409, body: { _tag: 'NoConnection' } })
-      }).pipe(Effect.provide(fakes())),
-    )
-  })
-
-  describe('given a connection in use and no Claude Code on this Mac', () => {
-    it.effect('should fail for want of it', () =>
-      Effect.gen(function* () {
-        // Given
-        yield* connect()
-        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
-        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
-
-        // When
-        const response = yield* listModelsController({})
-
-        // Then
-        expect(response).toEqual({ status: 409, body: { _tag: 'ClaudeCodeUnavailable' } })
       }).pipe(Effect.provide(fakes())),
     )
   })

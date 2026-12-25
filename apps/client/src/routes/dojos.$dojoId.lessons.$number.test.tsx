@@ -2360,12 +2360,13 @@ describe('LessonPage', () => {
     it('should say so under the lesson when the learner finishes it, leaving it open', async () => {
       // Given
       const user = userEvent.setup()
-      const { finished, setClaudeCode } = renderAt(
+      const { finished, setClaudeCode, setUnreadable } = renderAt(
         `/dojos/${RUST}/lessons/1/`,
         answerable(ONE_BLANK),
       )
       await findClosing()
       setClaudeCode('missing')
+      setUnreadable(true)
 
       // When
       await confirmFinish(user)
@@ -2380,44 +2381,20 @@ describe('LessonPage', () => {
         ],
       })
     })
-
-    it('should ask to finish again once Check again finds it', async () => {
-      // Given
-      const user = userEvent.setup()
-      const { finished, setClaudeCode } = renderAt(
-        `/dojos/${RUST}/lessons/1/`,
-        answerable(ONE_BLANK),
-      )
-      await findClosing()
-      setClaudeCode('missing')
-      await confirmFinish(user)
-      const main = within(screen.getByRole('main'))
-      const checkAgain = await main.findByRole('button', { name: 'Check again' })
-      setClaudeCode('ready')
-
-      // When
-      await user.click(checkAgain)
-
-      // Then
-      await main.findByText("The lesson couldn't be finished. Try again.")
-      expect({
-        finished: finished(),
-        notice: main.queryByText('Dojo needs Claude Code'),
-      }).toEqual({ finished: false, notice: null })
-    })
   })
 
   describe('given lesson 1 with feedback, and a Claude Code removed since it opened', () => {
     it('should say so under the lesson on Next lesson, staying on lesson 1', async () => {
       // Given
       const user = userEvent.setup()
-      const { location, setClaudeCode } = renderAt(
+      const { location, setClaudeCode, setPublished } = renderAt(
         `/dojos/${RUST}/lessons/1/`,
         answerable(REVIEWED),
       )
       const closing = await findClosing()
       await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false))
       setClaudeCode('missing')
+      setPublished([])
 
       // When
       await user.click(nextLesson(closing))
@@ -4533,21 +4510,16 @@ function renderAt(
     )
   const setClaudeCode = (status: ClaudeCode['status']) =>
     runtime.runSync(
-      Effect.all([
-        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-          Ref.set(
-            store.claudeCode,
-            new ClaudeCode({
-              status,
-              installed: status === 'missing' ? null : '2.1.100',
-              required: '2.1.100',
-            }),
-          ),
+      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+        Ref.set(
+          store.claudeCode,
+          new ClaudeCode({
+            status,
+            installed: status === 'missing' ? null : '2.1.100',
+            required: '2.1.100',
+          }),
         ),
-        InMemoryLessonRepository.InMemoryLessonStore.use((store) =>
-          Ref.set(store.claudeCodeUnavailable, status !== 'ready'),
-        ),
-      ]),
+      ),
     )
   const saved = () =>
     runtime.runSync(

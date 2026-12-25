@@ -2,7 +2,6 @@ import { ApiKey } from '@dojo/api-schema'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Option, Redacted, Ref } from 'effect'
 
-import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import * as InMemoryConnectionRepository from '@/infrastructure/repositories/connection/in-memory-connection.repository'
 import * as InMemoryProviderRepository from '@/infrastructure/repositories/provider/in-memory-provider.repository'
@@ -52,25 +51,6 @@ describe('checkClaudeCodeLoginController', () => {
           inUse: connection.inUse,
           apiKey: Option.map(connection.apiKey, Redacted.value),
         }).toEqual({ inUse: Option.some('api-key'), apiKey: Option.some('sk-ant-good') })
-      }).pipe(Effect.provide(fakes())),
-    )
-  })
-
-  describe('given no Claude Code on this Mac', () => {
-    it.effect('should fail for want of it, without looking for a login', () =>
-      Effect.gen(function* () {
-        // Given
-        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
-        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
-
-        // When
-        const response = yield* checkClaudeCodeLoginController({})
-
-        // Then
-        expect({ response, checks: yield* Ref.get(provider.checks) }).toEqual({
-          response: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
-          checks: [],
-        })
       }).pipe(Effect.provide(fakes())),
     )
   })

@@ -142,16 +142,11 @@ function stubMain(main: MainState): Invoke {
     missionSaved: dojo.missionSaved,
     archived: dojo.archived,
   }))
-  const claudeCodeUnavailable = {
-    status: 409,
-    body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
-  }
   return async (channel, body) => {
     switch (channel) {
       case 'dojo.list':
         return { status: 200, body: dojos }
       case 'dojo.create': {
-        if (main.claudeCodeUnavailable === true) return claudeCodeUnavailable
         const { topic, model = null, effort = null } = body as Api.CreateDojoRequestDto
         const created: Api.DojoDto = {
           id: DojoId.make(crypto.randomUUID()),
@@ -167,7 +162,6 @@ function stubMain(main: MainState): Invoke {
         return { status: 201, body: created }
       }
       case 'dojo.setModelAndEffort': {
-        if (main.claudeCodeUnavailable === true) return claudeCodeUnavailable
         const { dojoId, model, effort } = body as Api.SetModelAndEffortRequestDto
         dojos = dojos.map((dojo) => (dojo.id === dojoId ? { ...dojo, model, effort } : dojo))
         return { status: 200, body: { model, effort } satisfies Api.ModelAndEffortDto }

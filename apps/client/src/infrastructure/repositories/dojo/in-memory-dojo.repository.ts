@@ -6,7 +6,6 @@ import * as Layer from 'effect/Layer'
 import * as Ref from 'effect/Ref'
 
 import { Dojo } from '@/domain/entities/dojo.entity'
-import { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import { DojoRepository, type SetModelAndEffortInput } from '@/domain/repositories/dojo.repository'
 
@@ -21,8 +20,6 @@ export class InMemoryDojoStore extends Context.Service<
      * a slow answer that main wrote before later changes.
      */
     readonly listGate: Ref.Ref<Deferred.Deferred<void> | null>
-    /** While set, no Claude Code on this Mac can run a tutor. */
-    readonly claudeCodeUnavailable: Ref.Ref<boolean>
   }
 >()('client/infrastructure/repositories/dojo/InMemoryDojoStore') {}
 
@@ -33,7 +30,6 @@ const storeLayer = Layer.effect(
       dojos: yield* Ref.make<ReadonlyArray<Dojo>>([]),
       choices: yield* Ref.make<ReadonlyArray<SetModelAndEffortInput>>([]),
       listGate: yield* Ref.make<Deferred.Deferred<void> | null>(null),
-      claudeCodeUnavailable: yield* Ref.make(false),
     })
   }),
 )
@@ -42,10 +38,6 @@ export const layer = Layer.effect(
   DojoRepository,
   Effect.gen(function* () {
     const store = yield* InMemoryDojoStore
-    const claudeCodeReady = Effect.gen(function* () {
-      if (yield* Ref.get(store.claudeCodeUnavailable))
-        return yield* new ClaudeCodeUnavailableException()
-    })
     return DojoRepository.of({
       list: Effect.gen(function* () {
         const dojos = yield* Ref.get(store.dojos)
@@ -53,23 +45,19 @@ export const layer = Layer.effect(
         if (gate !== null) yield* Deferred.await(gate)
         return dojos
       }),
-      create: (input) =>
-        Effect.gen(function* () {
-          yield* claudeCodeReady
-          const dojo = new Dojo({
-            id: DojoId.make(crypto.randomUUID()),
-            name: input.topic,
-            phase: 'planning',
-            turn: 'tutor',
-            model: input.model,
-            effort: input.effort,
-          })
-          yield* Ref.update(store.dojos, (dojos) => [dojo, ...dojos])
-          return dojo
-        }),
+      create: (input) => {
+        const dojo = new Dojo({
+          id: DojoId.make(crypto.randomUUID()),
+          name: input.topic,
+          phase: 'planning',
+          turn: 'tutor',
+          model: input.model,
+          effort: input.effort,
+        })
+        return Ref.update(store.dojos, (dojos) => [dojo, ...dojos]).pipe(Effect.as(dojo))
+      },
       setModelAndEffort: (input) =>
         Effect.gen(function* () {
-          yield* claudeCodeReady
           const { dojoId, ...choice } = input
           yield* Ref.update(store.choices, (choices) => [...choices, input])
           yield* Ref.update(store.dojos, (dojos) =>

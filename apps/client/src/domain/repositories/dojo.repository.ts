@@ -4,7 +4,6 @@ import type * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
 
 import type { Dojo } from '@/domain/entities/dojo.entity'
-import type { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import type { EffortNotSupportedException } from '@/domain/exceptions/effort-not-supported.exception'
 import type { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 
@@ -30,16 +29,11 @@ export class DojoRepository extends Context.Service<
     /** Newest first. */
     readonly list: Effect.Effect<ReadonlyArray<Dojo>, InfrastructureException>
     /** Creates the Dojo and starts its tutor on the kickoff. */
-    readonly create: (
-      input: CreateDojoInput,
-    ) => Effect.Effect<Dojo, ClaudeCodeUnavailableException | InfrastructureException>
+    readonly create: (input: CreateDojoInput) => Effect.Effect<Dojo, InfrastructureException>
     /** Stores the Dojo's choice; its live session takes it from the tutor's next turn. */
     readonly setModelAndEffort: (
       input: SetModelAndEffortInput,
-    ) => Effect.Effect<
-      ModelAndEffort,
-      ClaudeCodeUnavailableException | EffortNotSupportedException | InfrastructureException
-    >
+    ) => Effect.Effect<ModelAndEffort, EffortNotSupportedException | InfrastructureException>
     /** Archives the Dojo, stopping its tutor's turn; its files stay. */
     readonly archive: (id: DojoId) => Effect.Effect<void, InfrastructureException>
     /** Brings an archived Dojo back as it was. */

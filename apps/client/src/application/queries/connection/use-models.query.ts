@@ -23,7 +23,7 @@ export function useModels() {
     // The Claude CLI main runs updates itself while Dojo is open, and may bring new models.
     staleTime: 5 * 60_000,
     // Main starts a Claude CLI to list them, which can fail where a second start succeeds, and
-    // the adapter retries only the transport. Without Claude Code no start succeeds.
-    retry: (failures, error) => failures < 1 && error._tag !== 'ClaudeCodeUnavailableException',
+    // the adapter retries only the transport.
+    retry: 1,
   })
 }

@@ -1165,49 +1165,24 @@ describe('InterviewPage without Claude Code', () => {
   })
 
   describe('given a Claude Code removed once the Dojo is open', () => {
-    it('should say so on a message, giving it back to the composer', async () => {
+    it("should say so on a message that can't be sent", async () => {
       // Given
-      const { user, sent, setClaudeCode } = renderAt(`/dojos/${RUST}/`, {
+      const { user, setClaudeCode, dropTranscripts } = renderAt(`/dojos/${RUST}/`, {
         dojos: [LONG_DOJO],
         transcripts: [[RUST, ASKED]],
       })
       await focusedComposer()
       setClaudeCode('missing')
+      dropTranscripts()
 
       // When
       await user.keyboard('Para un ESP32{Enter}')
 
       // Then
       await screen.findByText('Dojo needs Claude Code')
-      expect({ sent: await sent(), thread: threadTexts(), composer: composerText() }).toEqual({
-        sent: [],
+      expect({ thread: threadTexts(), composer: composerState() }).toEqual({
         thread: ['Hola, ¿para qué?'],
-        composer: 'Para un ESP32',
-      })
-    })
-
-    it('should send that message once Check again finds it', async () => {
-      // Given
-      const { user, sent, setClaudeCode } = renderAt(`/dojos/${RUST}/`, {
-        dojos: [LONG_DOJO],
-        transcripts: [[RUST, ASKED]],
-      })
-      await focusedComposer()
-      setClaudeCode('missing')
-      await user.keyboard('Para un ESP32{Enter}')
-      const checkAgain = await screen.findByRole('button', { name: 'Check again' })
-      setClaudeCode('ready')
-
-      // When
-      await user.click(checkAgain)
-      await waitFor(() => expect(composerState().editable).toEqual('true'))
-      await user.click(screen.getByRole('button', { name: 'Send' }))
-
-      // Then
-      await waitFor(async () => expect((await sent()).length).toEqual(1))
-      expect({ sent: await sent(), composer: composerText() }).toEqual({
-        sent: [{ dojoId: RUST, message: [{ _tag: 'Text', text: 'Para un ESP32' }] }],
-        composer: '',
+        composer: { editable: 'false', placeholder: 'Get Claude Code ready to keep talking' },
       })
     })
 
@@ -1221,31 +1196,15 @@ describe('InterviewPage without Claude Code', () => {
       setClaudeCode('missing')
 
       // When
-      failWith(emit, 'provider-unavailable', null)
+      failWith(emit, 'connection', null)
 
       // Then
       await screen.findByText('Dojo needs Claude Code')
-      expect({
-        line: screen.queryByText('Your tutor needs Claude Code') !== null,
-        ...failureState(),
-      }).toEqual({ line: true, thread: ['Busco guías.'], tryAgain: true, composer: 'false' })
-    })
-
-    it('should say so on Try again', async () => {
-      // Given
-      const { user, retries, setClaudeCode } = renderAt(`/dojos/${RUST}/`, {
-        dojos: [new Dojo({ ...WORKING_DOJO, turn: 'learner' })],
-        transcripts: [[RUST, FAILED]],
+      expect(failureState()).toEqual({
+        thread: ['Busco guías.'],
+        tryAgain: true,
+        composer: 'false',
       })
-      const tryAgain = await screen.findByRole('button', { name: 'Try again' })
-      setClaudeCode('missing')
-
-      // When
-      await user.click(tryAgain)
-
-      // Then
-      await screen.findByText('Dojo needs Claude Code')
-      expect(await retries()).toEqual([])
     })
   })
 })
@@ -1484,10 +1443,6 @@ function reconnectState() {
     composer: editable,
     placeholder,
   }
-}
-
-function composerText() {
-  return screen.getByRole('textbox', { name: 'Message your tutor' }).textContent
 }
 
 // Whether the composer takes text, and the placeholder it shows.
@@ -2521,21 +2476,16 @@ function renderAt(
   )
   const setClaudeCode = (status: ClaudeCode['status']) =>
     runtime.runSync(
-      Effect.all([
-        InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
-          Ref.set(
-            store.claudeCode,
-            new ClaudeCode({
-              status,
-              installed: status === 'missing' ? null : '2.1.100',
-              required: '2.1.100',
-            }),
-          ),
+      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+        Ref.set(
+          store.claudeCode,
+          new ClaudeCode({
+            status,
+            installed: status === 'missing' ? null : '2.1.100',
+            required: '2.1.100',
+          }),
         ),
-        InMemorySessionRepository.InMemorySessionStore.use((store) =>
-          Ref.set(store.claudeCodeUnavailable, status !== 'ready'),
-        ),
-      ]),
+      ),
     )
   if (main.claudeCode !== undefined) setClaudeCode(main.claudeCode)
   const queryClient = createQueryClient()
@@ -2584,6 +2534,13 @@ function renderAt(
       ),
     // Main finds this Claude Code the next time it looks.
     setClaudeCode,
+    // Main fails every later call on a session.
+    dropTranscripts: () =>
+      runtime.runSync(
+        InMemorySessionRepository.InMemorySessionStore.use((store) =>
+          Ref.set(store.transcripts, new Map()),
+        ),
+      ),
     setModels: (models: ReadonlyArray<Model>) =>
       runtime.runSync(
         InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>

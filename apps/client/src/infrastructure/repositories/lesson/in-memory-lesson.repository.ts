@@ -13,7 +13,6 @@ import type {
   QuizReveal,
 } from '@/domain/entities/lesson.entity'
 import type { QuizResult } from '@/domain/entities/quiz-result.entity'
-import { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import { LessonNotFoundException } from '@/domain/exceptions/lesson-not-found.exception'
 import {
@@ -29,8 +28,7 @@ import {
  * quiz and each freeform block's solution by block id, and every freeform answer, custom block
  * answer and custom block state saved, in order; a Dojo absent from a map has none. While
  * `unreadable`, main can't read any lesson's file, as when a tutor's edit breaks it, so it refuses
- * to give, answer or finish a published lesson. While `claudeCodeUnavailable`, no Claude Code on
- * this Mac can run a tutor, so main can neither finish a lesson nor start the next.
+ * to give, answer or finish a published lesson.
  */
 export class InMemoryLessonStore extends Context.Service<
   InMemoryLessonStore,
@@ -41,7 +39,6 @@ export class InMemoryLessonStore extends Context.Service<
     readonly solutions: Ref.Ref<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>
     readonly saved: Ref.Ref<ReadonlyArray<AnswerBlockInput>>
     readonly unreadable: Ref.Ref<boolean>
-    readonly claudeCodeUnavailable: Ref.Ref<boolean>
     readonly savedAnswers: Ref.Ref<ReadonlyArray<SaveBlockAnswerInput>>
     readonly savedStates: Ref.Ref<ReadonlyArray<SaveBlockStateInput>>
   }
@@ -56,7 +53,6 @@ const storeLayer = Layer.effect(
     solutions: Ref.make<ReadonlyMap<DojoId, ReadonlyMap<string, string>>>(new Map()),
     saved: Ref.make<ReadonlyArray<AnswerBlockInput>>([]),
     unreadable: Ref.make(false),
-    claudeCodeUnavailable: Ref.make(false),
     savedAnswers: Ref.make<ReadonlyArray<SaveBlockAnswerInput>>([]),
     savedStates: Ref.make<ReadonlyArray<SaveBlockStateInput>>([]),
   }).pipe(Effect.map(InMemoryLessonStore.of)),
@@ -69,10 +65,6 @@ export const layer = Layer.effect(
     const readable = Effect.flatMap(Ref.get(store.unreadable), (unreadable) =>
       unreadable ? refused("The lesson file can't be read") : Effect.void,
     )
-    const claudeCodeReady = Effect.gen(function* () {
-      if (yield* Ref.get(store.claudeCodeUnavailable))
-        return yield* new ClaudeCodeUnavailableException()
-    })
     const freeformOf = ({ dojoId, number, blockId }: RevealSolutionInput) =>
       Effect.gen(function* () {
         yield* readable
@@ -214,7 +206,6 @@ export const layer = Layer.effect(
           const lesson = lessons.find((candidate) => candidate.number === number)
           if (lesson === undefined) return yield* refused(`No lesson ${number}`)
           if (lesson.finished) return yield* refused(`Lesson ${number} is finished`)
-          yield* claudeCodeReady
           yield* Ref.update(store.published, (published) =>
             new Map(published).set(
               dojoId,
@@ -228,7 +219,6 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const last = (yield* Ref.get(store.published)).get(dojoId)?.at(-1)
           if (last?.feedback == null) return yield* refused('No lesson reviewed')
-          yield* claudeCodeReady
           const number = LessonNumber.make(last.number + 1)
           // The new lesson's session goes live, which closes the reviewed one.
           yield* Ref.update(store.published, (published) =>

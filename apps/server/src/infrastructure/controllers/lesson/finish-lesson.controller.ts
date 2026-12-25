@@ -55,11 +55,6 @@ export const finishLessonController = (
             body: { _tag: 'InternalError' } satisfies Api.InternalErrorDto,
           }),
         ),
-      ClaudeCodeUnavailableException: () =>
-        Effect.succeed({
-          status: 409,
-          body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
-        }),
       InfrastructureException: (error) =>
         Effect.logError('lesson.finish failed', error.cause).pipe(
           Effect.as({

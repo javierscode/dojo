@@ -83,8 +83,6 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
   // The thread slides into the column as the mission moves the interview aside.
   const arriving = useMissionArrival((arrival) => arrival === dojo.id) && !centre
   const unsent = useUnsentMessages((unsent) => unsent)
-  // Counts the messages given back to the composer, which reads its text only as it mounts.
-  const [givenBack, setGivenBack] = useState(0)
   const asked = usePendingPassages((pending) =>
     pending.filter((passage) => passage.status === 'asked'),
   )
@@ -145,6 +143,8 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
         </div>
       </div>
       <div className={cn(centre ? 'mx-auto w-full max-w-[68ch] px-6 pb-5' : 'p-3 pt-1')}>
+        {/* An open Settings panel says it too. */}
+        {closed !== null || settingsOpen ? null : <ClaudeCodeNotice className='mb-3' />}
         {closed !== null ? (
           <ClosedConversationBar
             liveNumber={closed.liveNumber}
@@ -152,55 +152,42 @@ export function TutorChat({ dojo, placement, leaving = false, closed = null }: T
             onBack={closed.onBack}
           />
         ) : (
-          <>
-            {/* An open Settings panel says it too. */}
-            {settingsOpen ? null : <ClaudeCodeNotice className='mb-3' />}
-            <Composer
-              // Each Dojo opens its own unsent text.
-              key={`${dojo.id}/${givenBack}`}
-              label='Message your tutor'
-              placeholder={
-                withoutClaudeCode
-                  ? 'Get Claude Code ready to keep talking'
-                  : blocked
-                    ? 'Reconnect to keep talking'
-                    : 'Answer your tutor…'
-              }
-              canSend={!sendMessage.isPending}
-              working={turn === 'tutor'}
-              disabled={blocked || withoutClaudeCode}
-              initialMessage={unsent.get(dojo.id) ?? []}
-              onChange={(message) => unsent.set(dojo.id, message)}
-              passages={asked}
-              onPassageInserted={(id) => setPending(inserted(id))}
-              onPassagesRemoved={(ids) => setPending(removed(ids))}
-              onSend={(message) => {
-                thread.pin()
-                setPending(sent)
-                sendMessage.mutate(
-                  { dojoId: dojo.id, message },
-                  {
-                    onError: (error) => {
-                      if (error._tag !== 'ClaudeCodeUnavailableException') return
-                      unsent.set(dojo.id, [...message, ...(unsent.get(dojo.id) ?? [])])
-                      setGivenBack((count) => count + 1)
-                    },
-                  },
-                )
-              }}
-              onStop={() => stopTurn.mutate(dojo.id)}
-              focusRequest={summons}
-              chip={
-                <ModelChip
-                  models={models}
-                  model={dojo.model}
-                  effort={dojo.effort}
-                  working={turn === 'tutor'}
-                  onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
-                />
-              }
-            />
-          </>
+          <Composer
+            // Each Dojo opens its own unsent text.
+            key={dojo.id}
+            label='Message your tutor'
+            placeholder={
+              withoutClaudeCode
+                ? 'Get Claude Code ready to keep talking'
+                : blocked
+                  ? 'Reconnect to keep talking'
+                  : 'Answer your tutor…'
+            }
+            canSend={!sendMessage.isPending}
+            working={turn === 'tutor'}
+            disabled={blocked || withoutClaudeCode}
+            initialMessage={unsent.get(dojo.id) ?? []}
+            onChange={(message) => unsent.set(dojo.id, message)}
+            passages={asked}
+            onPassageInserted={(id) => setPending(inserted(id))}
+            onPassagesRemoved={(ids) => setPending(removed(ids))}
+            onSend={(message) => {
+              thread.pin()
+              setPending(sent)
+              sendMessage.mutate({ dojoId: dojo.id, message })
+            }}
+            onStop={() => stopTurn.mutate(dojo.id)}
+            focusRequest={summons}
+            chip={
+              <ModelChip
+                models={models}
+                model={dojo.model}
+                effort={dojo.effort}
+                working={turn === 'tutor'}
+                onChange={(choice) => setModelAndEffort.mutate({ dojoId: dojo.id, ...choice })}
+              />
+            }
+          />
         )}
       </div>
     </div>

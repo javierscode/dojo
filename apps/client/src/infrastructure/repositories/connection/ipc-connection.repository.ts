@@ -9,13 +9,7 @@ import { Model } from '@/domain/entities/model.entity'
 import { InvalidApiKeyException } from '@/domain/exceptions/invalid-api-key.exception'
 import { NoApiKeyException } from '@/domain/exceptions/no-api-key.exception'
 import { ConnectionRepository } from '@/domain/repositories/connection.repository'
-import {
-  decode,
-  type Invoke,
-  requireClaudeCode,
-  send,
-  unexpected,
-} from '@/infrastructure/ipc-transport'
+import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
@@ -34,7 +28,6 @@ export const layer = (invoke: Invoke) =>
       ),
       // The first list starts the Claude CLI, which can take main up to 20 s.
       listModels: send(invoke, 'connection.listModels', {}, { timeout: '30 seconds' }).pipe(
-        requireClaudeCode,
         Effect.flatMap((response) =>
           response.status === 200
             ? decode(Schema.Array(Api.ModelDto), response.body).pipe(
@@ -50,7 +43,6 @@ export const layer = (invoke: Invoke) =>
         {},
         { timeout: '30 seconds' },
       ).pipe(
-        requireClaudeCode,
         Effect.flatMap((response) =>
           response.status === 200
             ? decode(Api.ClaudeCodeLoginDto, response.body).pipe(Effect.map((dto) => dto.found))

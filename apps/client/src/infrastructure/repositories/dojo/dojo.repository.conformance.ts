@@ -6,8 +6,8 @@ import type * as Layer from 'effect/Layer'
 import { Dojo } from '@/domain/entities/dojo.entity'
 import { DojoRepository } from '@/domain/repositories/dojo.repository'
 
-/** What main holds: its Dojos, newest first, and whether no Claude Code can run their tutors. */
-export type MainState = { dojos: ReadonlyArray<Dojo>; claudeCodeUnavailable?: boolean }
+/** What main holds: its Dojos, newest first. */
+export type MainState = { dojos: ReadonlyArray<Dojo> }
 
 const RUST = new Dojo({
   id: DojoId.make('0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f'),
@@ -125,33 +125,6 @@ export const dojoRepositoryConformance = (
             after: [new Dojo({ ...RUST, model: ModelId.make('sonnet'), effort: 'xhigh' })],
           })
         }).pipe(Effect.provide(given({ dojos: [RUST] }))),
-      )
-    })
-
-    describe('given no Claude Code to run a tutor', () => {
-      it.effect('should fail for want of it to create a Dojo and to change a model', () =>
-        Effect.gen(function* () {
-          // Given
-          const dojos = yield* DojoRepository
-
-          // When
-          const creating = yield* Effect.flip(
-            dojos.create({ topic: DojoTopic.make('Sourdough'), model: null, effort: null }),
-          )
-          const changing = yield* Effect.flip(
-            dojos.setModelAndEffort({
-              dojoId: RUST.id,
-              model: ModelId.make('sonnet'),
-              effort: 'xhigh',
-            }),
-          )
-
-          // Then
-          expect({ errors: [creating._tag, changing._tag], after: yield* dojos.list }).toEqual({
-            errors: ['ClaudeCodeUnavailableException', 'ClaudeCodeUnavailableException'],
-            after: [RUST],
-          })
-        }).pipe(Effect.provide(given({ dojos: [RUST], claudeCodeUnavailable: true }))),
       )
     })
 

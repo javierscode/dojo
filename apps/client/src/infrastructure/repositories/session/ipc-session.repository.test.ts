@@ -122,10 +122,6 @@ function stubMain(main: MainState): Invoke {
     status: 404,
     body: { _tag: 'DojoNotFound' } satisfies Api.DojoNotFoundErrorDto,
   }
-  const claudeCodeUnavailable = {
-    status: 409,
-    body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
-  }
   return async (channel, body) => {
     switch (channel) {
       case 'session.getTranscript': {
@@ -146,7 +142,6 @@ function stubMain(main: MainState): Invoke {
         const { dojoId, segments } = body as Api.SendMessageRequestDto
         const transcript = transcripts.get(dojoId)
         if (transcript === undefined) return dojoNotFound
-        if (main.claudeCodeUnavailable === true) return claudeCodeUnavailable
         if (transcript.turn === 'tutor') {
           const id = Api.QueuedMessageId.make(crypto.randomUUID())
           transcripts.set(dojoId, {
@@ -204,7 +199,6 @@ function stubMain(main: MainState): Invoke {
             status: 409,
             body: { _tag: 'NothingToRetry' } satisfies Api.NothingToRetryErrorDto,
           }
-        if (main.claudeCodeUnavailable === true) return claudeCodeUnavailable
         transcripts.set(dojoId, {
           ...transcript,
           seq: Seq.make(transcript.seq + 1),

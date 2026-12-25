@@ -4,7 +4,6 @@ import { Context, DateTime, Effect, Layer, Option, Ref, Stream, SubscriptionRef 
 import { TestClock } from 'effect/testing'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
-import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import { LiveSession } from '@/domain/entities/dojo.entity'
 import * as LessonProgressMother from '@/domain/entities/lesson-progress.mother'
@@ -234,32 +233,6 @@ describe('startNextLessonController', () => {
           { number: 1, status: 'published' },
           { number: 2, status: 'agreeing' },
         ])
-      }).pipe(Effect.provide(fakes())),
-    )
-  })
-
-  describe('given lesson 1 reviewed, and no Claude Code on this Mac', () => {
-    it.effect('should fail for want of it, leaving the Dojo on its session', () =>
-      Effect.gen(function* () {
-        // Given
-        const dojoId = yield* withLesson('ready', TURN_ENDED)
-        const before = yield* liveSession(dojoId)
-        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
-        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
-
-        // When
-        const response = yield* startNextLessonController({ dojoId })
-
-        // Then
-        expect({
-          response,
-          live: yield* liveSession(dojoId),
-          closed: (yield* provider.sessions).map((session) => session.closed),
-        }).toEqual({
-          response: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
-          live: before,
-          closed: [false],
-        })
       }).pipe(Effect.provide(fakes())),
     )
   })
