@@ -47,14 +47,15 @@ You need:
 
 - macOS
 - Node.js 22.12 or later in the 22 line, 24, or 26 and later
-- A Claude Code login on your Mac, or an Anthropic API key
+- [Claude Code](https://code.claude.com/docs/en/setup), kept up to date. Your tutor runs on it, and Dojo doesn't include it
+- A Claude Code login, or an Anthropic API key
 
 ```sh
 npm install
 npm run dev
 ```
 
-On first launch, Dojo asks which of the two to use. You can switch later in Settings (<kbd>⌘,</kbd>).
+On first launch, Dojo asks whether to use the login or the key. You can switch later in Settings (<kbd>⌘,</kbd>).
 
 To install it as a regular app, build it and move the result to `/Applications`:
 
@@ -100,11 +101,11 @@ Dojo is an npm workspace in TypeScript, with Effect on the backend and React, Ta
 
 These environment variables change how the app starts:
 
-| Variable                  | Effect                                                             |
-| ------------------------- | ------------------------------------------------------------------ |
-| `DOJO_HIDDEN=1`           | Runs without showing the window                                    |
-| `DOJO_FAKE_PROVIDER=1`    | Replaces Claude with a scripted tutor; ignored in the packaged app |
-| `DOJO_USER_DATA=<folder>` | Keeps the app's data in another folder                             |
+| Variable                  | Effect                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `DOJO_HIDDEN=1`           | Runs without showing the window                                                                |
+| `DOJO_FAKE_PROVIDER=1`    | Replaces Claude with a scripted tutor, which needs no Claude Code; ignored in the packaged app |
+| `DOJO_USER_DATA=<folder>` | Keeps the app's data in another folder                                                         |
 
 ---
 
