@@ -106,6 +106,10 @@ These environment variables change how the app starts:
 | `DOJO_FAKE_PROVIDER=1`    | Replaces Claude with a scripted tutor; ignored in the packaged app |
 | `DOJO_USER_DATA=<folder>` | Keeps the app's data in another folder                             |
 
+## License
+
+Dojo's code is published under the [MIT License](LICENSE). The app also includes the Claude Agent SDK, which is Anthropic's proprietary software and is subject to [its own terms](https://code.claude.com/docs/en/legal-and-compliance).
+
 ---
 
 Created in [T3 Code](https://t3.codes).
