@@ -105,7 +105,13 @@ export function Launcher() {
           <div className='flex items-center justify-between px-2.5 pb-2.5'>
             <div>
               {locked ? (
-                <NoModelChip />
+                <NoModelChip
+                  hint={
+                    unconnected
+                      ? 'Connect Claude to choose a model'
+                      : 'Get Claude Code ready to choose a model'
+                  }
+                />
               ) : (
                 <ModelChip
                   models={models}
@@ -154,7 +160,7 @@ function StartButton({ disabled }: { disabled: boolean }) {
   )
 }
 
-function NoModelChip() {
+function NoModelChip({ hint }: { hint: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -165,7 +171,7 @@ function NoModelChip() {
         <span className='size-2 rounded-full bg-muted-foreground/40' />
         No model yet
       </TooltipTrigger>
-      <TooltipContent side='bottom'>Connect Claude to choose a model</TooltipContent>
+      <TooltipContent side='bottom'>{hint}</TooltipContent>
     </Tooltip>
   )
 }

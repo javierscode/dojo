@@ -696,7 +696,10 @@ describe('LauncherPage', () => {
 
       // Then
       const panel = await screen.findByRole('region', { name: 'Claude' })
-      expect(notices().map((notice) => panel.contains(notice))).toEqual([true])
+      expect({
+        inPanel: notices().map((notice) => panel.contains(notice)),
+        keyField: within(panel).queryByPlaceholderText('sk-ant-…'),
+      }).toEqual({ inPanel: [true], keyField: null })
     })
   })
 
