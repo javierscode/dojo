@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+
 import { ManagedRuntime } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from 'electron'
 
@@ -67,6 +69,9 @@ void app.whenReady().then(() => {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(appMenuTemplate(runtime, () => BrowserWindow.getFocusedWindow())),
   )
+
+  // Unpackaged, the Dock would show Electron's icon. The pill on this one tells it from Dojo.app.
+  if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../assets/icon-dev.png'))
 
   createMainWindow({ hidden })
   app.on('activate', () => {
