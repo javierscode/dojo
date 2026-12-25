@@ -57,7 +57,7 @@ export const supplements: Supplements = {
   ],
   unlisted: ['shadcn', 'tailwindcss', 'tw-animate-css', 'vite', 'vite/node_modules/rolldown'],
   packages: {
-    format: mit('Copyright © 2010-2026 Sami Samhuri, https://samhuri.net <sami@samhuri.net>'),
+    format: mit('Copyright 2010 - 2014 Sami Samhuri <sami@samhuri.net>'),
     'rehype-katex': mit('Copyright (c) Junyoung Choi <fluke8259@gmail.com>'),
     'remark-math': mit('Copyright (c) Junyoung Choi <fluke8259@gmail.com>'),
     standardwebhooks: mit('Copyright (c) 2023 Standard Webhooks'),
