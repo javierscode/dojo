@@ -54,6 +54,11 @@ async function coloursOf(code: string, lang: string, grammar: LanguageRegistrati
     langs: [grammar],
     engine: createJavaScriptRegexEngine(),
   })
-  const html = highlighter.codeToHtml(code, { lang, theme: 'catppuccin-latte' })
+  const html = highlighter.codeToHtml(code, {
+    lang,
+    theme: 'catppuccin-latte',
+    // Past half a second Shiki leaves a line plain, and C++ takes that long on a busy machine.
+    tokenizeTimeLimit: 0,
+  })
   return new Set([...html.matchAll(/<span style="color:(#\w+)"/g)].map(([, colour]) => colour)).size
 }
