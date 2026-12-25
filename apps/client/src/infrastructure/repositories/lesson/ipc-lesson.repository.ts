@@ -75,8 +75,6 @@ export const layer = (invoke: Invoke) =>
       finish: (input) =>
         send(invoke, 'lesson.finish', input satisfies Api.FinishLessonRequestDto, {
           retry: false,
-          // Main may reopen the session first, on whichever Claude CLI it finds.
-          timeout: '30 seconds',
         }).pipe(
           Effect.flatMap((response) =>
             response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
@@ -86,8 +84,6 @@ export const layer = (invoke: Invoke) =>
       startNext: (input) =>
         send(invoke, 'lesson.startNext', input satisfies Api.StartNextLessonRequestDto, {
           retry: false,
-          // Main opens the next session first, on whichever Claude CLI it finds.
-          timeout: '30 seconds',
         }).pipe(
           Effect.flatMap((response) =>
             response.status === 200

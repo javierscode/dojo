@@ -63,8 +63,6 @@ export const layer = (invoke: Invoke) =>
       retry: (dojoId) =>
         send(invoke, 'session.retry', { dojoId } satisfies Api.RetryTurnRequestDto, {
           retry: false,
-          // Main may reopen the session first, on whichever Claude CLI it finds.
-          timeout: '30 seconds',
         }).pipe(
           Effect.flatMap((response) =>
             response.status === 409

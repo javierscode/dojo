@@ -75,8 +75,7 @@ export function requiredClaudeVersion(): string {
 // A missing, broken or hanging `claude`, or another program of that name, has no version.
 const readVersion = (path: string) =>
   Effect.callback<string | undefined>((resume, signal) => {
-    // The first run after an update is the slowest, while macOS checks the new binary.
-    const options = { timeout: 10_000, killSignal: 'SIGKILL', signal } as const
+    const options = { timeout: 5_000, killSignal: 'SIGKILL', signal } as const
     // A file macOS can't run, such as npm's stub before its install script, throws at once instead
     // of reaching the callback.
     try {
