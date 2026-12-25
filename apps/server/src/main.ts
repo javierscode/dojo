@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+
 import { ManagedRuntime } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from 'electron'
 
@@ -72,6 +74,10 @@ void app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow({ hidden })
   })
+
+  // Unpackaged, the Dock would show Electron's icon. The pill on this one tells it from Dojo.app.
+  // setIcon throws on an image it can't read, so it runs last, once the window is on its way.
+  if (!app.isPackaged) app.dock?.setIcon(join(import.meta.dirname, '../../assets/icon-dev.png'))
 })
 
 app.on('window-all-closed', () => {
