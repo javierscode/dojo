@@ -70,7 +70,11 @@ function Problem({ claudeCode }: { claudeCode: ClaudeCode }) {
           </p>
           <Command>claude update</Command>
           <p className='mt-1.5'>
-            If you installed it with Homebrew, run <Code>brew upgrade claude-code</Code> instead.{' '}
+            Homebrew and the stable channel run about a week behind. If it's still too old, this
+            adds the latest version where Dojo looks and keeps it on the latest channel:
+          </p>
+          <Command>curl -fsSL https://claude.ai/install.sh | bash -s latest</Command>
+          <p className='mt-1.5'>
             <DocsLink section='update-claude-code'>More about updating</DocsLink>
           </p>
         </>
@@ -102,12 +106,6 @@ function Command({ children }: { children: string }) {
     <code className='mt-1.5 block rounded-md bg-muted px-2 py-1.5 font-mono text-[12.5px] break-words select-all'>
       {children}
     </code>
-  )
-}
-
-function Code({ children }: { children: string }) {
-  return (
-    <code className='rounded bg-muted px-1 font-mono text-[12.5px] select-all'>{children}</code>
   )
 }
 

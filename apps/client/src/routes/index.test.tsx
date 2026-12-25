@@ -510,7 +510,9 @@ describe('LauncherPage', () => {
         'Your Claude Code is too old for Dojo',
         'This Mac has version 2.0.14, and Dojo needs 2.1.100 or later. To update it, open Terminal and run:',
         'claude update',
-        'If you installed it with Homebrew, run brew upgrade claude-code instead. More about updating',
+        "Homebrew and the stable channel run about a week behind. If it's still too old, this adds the latest version where Dojo looks and keeps it on the latest channel:",
+        'curl -fsSL https://claude.ai/install.sh | bash -s latest',
+        'More about updating',
       ],
       docs: ['https://code.claude.com/docs/en/setup#update-claude-code'],
     },
@@ -1571,8 +1573,10 @@ const NO_LOGIN =
 const PANEL_MESSAGES = [
   'The key works. Saved encrypted on this Mac.',
   "The key didn't work. Check it and try again.",
+  "Dojo couldn't check the key. Try again.",
   FOUND_LOGIN,
   NO_LOGIN,
+  "Dojo couldn't look for a Claude Code login. Try again.",
   SWITCHED_TO_API_KEY,
   SWITCHED_TO_LOGIN,
 ]
