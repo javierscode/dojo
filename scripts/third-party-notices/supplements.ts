@@ -45,6 +45,11 @@ export const supplements: Supplements = {
       notice: mit('Copyright (c) 2021 Catppuccin'),
     },
     {
+      name: 'ansi-sequence-parser, inside @shikijs/core: https://github.com/blake-mealey/ansi-sequence-parser',
+      license: 'MIT',
+      notice: 'By Blake Mealey, who states the license in package.json and publishes no text.',
+    },
+    {
       name: 'The KaTeX fonts: https://github.com/KaTeX/katex-fonts',
       license: 'OFL-1.1',
       notice: text('katex-fonts.txt'),
