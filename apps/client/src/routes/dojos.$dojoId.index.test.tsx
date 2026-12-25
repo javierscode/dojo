@@ -1186,6 +1186,20 @@ describe('InterviewPage without Claude Code', () => {
       })
     })
 
+    it("should say so when the models can't be listed again", async () => {
+      // Given
+      const { emit, setClaudeCode } = renderAt(`/dojos/${RUST}/`, onSonnetHigh('learner'))
+      await screen.findByRole('button', { name: 'Sonnet 5.5 High' })
+      setClaudeCode('missing')
+
+      // When
+      emit({ _tag: 'SessionStarted', dojoId: RUST, seq: Seq.make(5) })
+
+      // Then
+      await screen.findByText('Dojo needs Claude Code')
+      expect(composerState().editable).toEqual('false')
+    })
+
     it("should say so when the tutor's turn fails for want of it", async () => {
       // Given
       const { emit, setClaudeCode } = renderAt(`/dojos/${RUST}/`, {

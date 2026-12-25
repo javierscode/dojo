@@ -2356,6 +2356,26 @@ describe('LessonPage', () => {
     })
   })
 
+  describe('given lesson 1 and no Claude Code on this Mac', () => {
+    it('should say so in the chat, and only in Settings while that is open', async () => {
+      // Given
+      const { emitApp, setClaudeCode } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(ONE_BLANK),
+      )
+      setClaudeCode('missing')
+      await screen.findByText('Dojo needs Claude Code')
+
+      // When
+      emitApp({ _tag: 'SettingsToggleRequested' })
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Claude' })
+      await within(panel).findByText('Dojo needs Claude Code')
+      expect(screen.getAllByText('Dojo needs Claude Code').length).toEqual(1)
+    })
+  })
+
   describe('given lesson 1 answered, and a Claude Code removed since it opened', () => {
     it('should say so under the lesson when the learner finishes it, leaving it open', async () => {
       // Given

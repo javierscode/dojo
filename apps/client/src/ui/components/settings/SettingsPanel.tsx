@@ -185,7 +185,7 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
           <p className='text-xs text-muted-foreground'>{copy.hint}</p>
           {mode === 'first-run' ? (
             <Button
-              disabled={blocked || !canContinue(check, selected)}
+              disabled={!canContinue(check, selected)}
               onClick={() => setPanel(finishFirstRun)}
             >
               Continue

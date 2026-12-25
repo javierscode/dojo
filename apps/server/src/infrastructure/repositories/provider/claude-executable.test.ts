@@ -109,14 +109,18 @@ describe('findClaudeExecutable', () => {
   })
 
   describe('given an old CLI and one of a later major version', () => {
-    it.effect('should go by the newest, which updating would not fix', () =>
+    it.effect.each([
+      ['2.1.98', '3.0.0'],
+      ['3.0.0', '2.1.98'],
+    ])('should go by the newest of %s and %s, which updating would not fix', (versions) =>
       Effect.gen(function* () {
         // Given
-        const tooNew = yield* folderWith('echo "3.0.0 (Claude Code)"')
-        const old = yield* folderWith('echo "2.1.98 (Claude Code)"')
+        const folders = yield* Effect.forEach(versions, (version) =>
+          folderWith(`echo "${version} (Claude Code)"`),
+        )
 
         // When
-        const executable = yield* findClaudeExecutable({ folders: [tooNew, old], required })
+        const executable = yield* findClaudeExecutable({ folders, required })
 
         // Then
         expect(executable).toEqual({ status: 'too-new', version: '3.0.0', required })
