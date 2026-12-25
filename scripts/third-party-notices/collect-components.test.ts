@@ -107,8 +107,9 @@ describe('collectComponents', () => {
       ['(LGPL-3.0-or-later)', 'License'],
       ['MIT AND AGPL-3.0', 'License'],
       ['GPL-2.0 OR GPL-3.0', 'License'],
+      ['GPL-3.0-only AND (MIT OR Apache-2.0)', 'License'],
       ['SEE LICENSE IN LICENSE', '    GNU LESSER GENERAL PUBLIC LICENSE\n    Version 3'],
-      [undefined, 'GNU GENERAL PUBLIC LICENSE\nVersion 2'],
+      [undefined, '### GNU GENERAL PUBLIC LICENSE\nVersion 3'],
     ])('should fail under %s', async (license, text) => {
       // Given
       const app = await packagedApp(folder, {
@@ -176,7 +177,7 @@ describe('collectComponents', () => {
     it('should fail when the renderer still holds one Dojo leaves out', async () => {
       // Given
       const app = await packagedApp(folder, {
-        chunks: { 'nginx-12345678.js': 'x'.repeat(3000), 'glsl-12345678.js': undefined },
+        chunks: { 'glsl-87654321.js': 'x'.repeat(3000), 'nginx-12345678.js': undefined },
       })
 
       // When
@@ -200,6 +201,23 @@ describe('collectComponents', () => {
         '- cobol: https://cobol.dev has no license\n' +
           '- fortran: https://fortran.dev is under a GPL license',
       )
+    })
+
+    it('should fail when only the notice of one says it is under the GPL', async () => {
+      // Given
+      const notice =
+        '====\nFiles:   basic.json\nLicense: https://basic.dev\nSPDX:    NOASSERTION\n----\n' +
+        'GNU GENERAL PUBLIC LICENSE\nVersion 3'
+      const app = await packagedApp(folder, {
+        grammars: { basic: undefined },
+        installed: { 'tm-grammars/NOTICE': notice },
+      })
+
+      // When
+      const collected = collectComponents({ ...app, supplements })
+
+      // Then
+      await expect(collected).rejects.toThrow('- basic: https://basic.dev is under a GPL license')
     })
 
     it('should fail when the notices are of another version than the grammars', async () => {

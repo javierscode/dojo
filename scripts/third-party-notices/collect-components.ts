@@ -63,19 +63,21 @@ export async function collectComponents(app: PackagedApp): Promise<readonly Comp
 
 function isUnderGpl({ license, notice }: Component): boolean {
   if (license === 'see below') {
-    return /^[ \t]*GNU ((LESSER|LIBRARY|AFFERO) )?GENERAL PUBLIC LICENSE[ \t]*$/m.test(notice)
+    return /^[ \t#]*GNU ((LESSER|LIBRARY|AFFERO) )?GENERAL PUBLIC LICENSE[ \t]*$/m.test(notice)
   }
-  return license.split(' OR ').every((option) => /\b[AL]?GPL|^GNU/.test(option))
+  const options = license.includes(' AND ') ? [license] : license.split(' OR ')
+  return options.every((option) => /\b[AL]?GPL|^GNU/.test(option))
 }
 
 function leakedGrammars(asar: string): readonly string[] {
   const files = listPackage(asar, { isPack: false }).map((file) => file.slice(1))
   return [...leftOutGrammars].filter((name) => {
-    const chunk = files.find((file) =>
+    // One that only some imports still reach comes in its own chunk, beside the empty one.
+    const chunks = files.filter((file) =>
       new RegExp(`^out/renderer/assets/${name}-[\\w-]{8}\\.js$`).test(file),
     )
     // The empty grammars take under 300 bytes, and the smallest real one over 3,000.
-    return chunk === undefined || extractFile(asar, chunk).length > 1000
+    return chunks.length === 0 || chunks.some((chunk) => extractFile(asar, chunk).length > 1000)
   })
 }
 
