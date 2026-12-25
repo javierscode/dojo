@@ -3,13 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useRuntime } from '@/application/contexts/app/runtime.context'
 import { ConnectionRepository } from '@/domain/repositories/connection.repository'
 
+import { useClaudeCode } from './use-claude-code.query'
 import { useConnection } from './use-connection.query'
 
-/** The models the connection in use offers; waits until one is in use. */
+/** The models the connection in use offers; waits for one in use and a Claude Code that lists them. */
 export function useModels() {
   const runtime = useRuntime()
   const { data: connection } = useConnection()
   const inUse = connection?.inUse ?? null
+  const { data: claudeCode } = useClaudeCode()
   return useQuery({
     queryKey: ['models', inUse],
     queryFn: ({ signal }) =>
@@ -17,7 +19,7 @@ export function useModels() {
         ConnectionRepository.use((connections) => connections.listModels),
         { signal },
       ),
-    enabled: inUse !== null,
+    enabled: inUse !== null && claudeCode?.ready !== false,
     // The Claude CLI main runs updates itself while Dojo is open, and may bring new models.
     staleTime: 5 * 60_000,
     // Main starts a Claude CLI to list them, which can fail where a second start succeeds, and

@@ -3,17 +3,19 @@ import { describe, expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import type * as Layer from 'effect/Layer'
 
+import { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import { Connection } from '@/domain/entities/connection.entity'
 import { Model } from '@/domain/entities/model.entity'
 import { ConnectionRepository } from '@/domain/repositories/connection.repository'
 
 /**
- * What main holds: its connection, the keys Anthropic accepts, this Mac's Claude Code login, and
- * the models Claude offers.
+ * What main holds: its connection, the keys Anthropic accepts, this Mac's Claude Code and its
+ * login, and the models Claude offers.
  */
 export type MainState = {
   connection: Connection
   workingApiKeys: ReadonlyArray<string>
+  claudeCode: ClaudeCode
   claudeCodeLogin: boolean
   models: ReadonlyArray<Model>
 }
@@ -24,6 +26,10 @@ const HAIKU = new Model({
   description: 'Fastest',
   efforts: [],
 })
+
+const READY = new ClaudeCode({ status: 'ready', installed: '2.1.120', required: '2.1.100' })
+
+const MISSING = new ClaudeCode({ status: 'missing', installed: null, required: '2.1.100' })
 
 export const connectionRepositoryConformance = (
   given: (main: MainState) => Layer.Layer<ConnectionRepository>,
@@ -43,6 +49,51 @@ export const connectionRepositoryConformance = (
         }).pipe(
           Effect.provide(
             given(main({ inUse: 'claude-code', hasApiKey: false }, { models: [HAIKU] })),
+          ),
+        ),
+      )
+    })
+
+    describe.each([READY, MISSING])('given a $status Claude Code', (claudeCode) => {
+      it.effect('should get its status and versions', () =>
+        Effect.gen(function* () {
+          // Given
+          const connections = yield* ConnectionRepository
+
+          // When
+          const found = yield* connections.claudeCode
+
+          // Then
+          expect(found).toEqual(claudeCode)
+        }).pipe(
+          Effect.provide(given(main({ inUse: 'claude-code', hasApiKey: false }, { claudeCode }))),
+        ),
+      )
+    })
+
+    describe('given no Claude Code', () => {
+      it.effect('should fail to list the models and to look for its login', () =>
+        Effect.gen(function* () {
+          // Given
+          const connections = yield* ConnectionRepository
+
+          // When
+          const listing = yield* Effect.flip(connections.listModels)
+          const checking = yield* Effect.flip(connections.checkClaudeCodeLogin)
+
+          // Then
+          expect([listing._tag, checking._tag]).toEqual([
+            'InfrastructureException',
+            'InfrastructureException',
+          ])
+        }).pipe(
+          Effect.provide(
+            given(
+              main(
+                { inUse: 'claude-code', hasApiKey: false },
+                { claudeCode: MISSING, claudeCodeLogin: true, models: [HAIKU] },
+              ),
+            ),
           ),
         ),
       )
@@ -214,9 +265,16 @@ function main(
   connection: ConstructorParameters<typeof Connection>[0],
   {
     workingApiKeys = [],
+    claudeCode = READY,
     claudeCodeLogin = false,
     models = [],
   }: Partial<Omit<MainState, 'connection'>> = {},
 ): MainState {
-  return { connection: new Connection(connection), workingApiKeys, claudeCodeLogin, models }
+  return {
+    connection: new Connection(connection),
+    workingApiKeys,
+    claudeCode,
+    claudeCodeLogin,
+    models,
+  }
 }

@@ -3,6 +3,7 @@ import * as Context from 'effect/Context'
 import type * as Effect from 'effect/Effect'
 import * as Schema from 'effect/Schema'
 
+import type { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import type { Connection } from '@/domain/entities/connection.entity'
 import type { Model } from '@/domain/entities/model.entity'
 import type { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
@@ -16,6 +17,8 @@ export class ConnectionRepository extends Context.Service<
   ConnectionRepository,
   {
     readonly get: Effect.Effect<Connection, InfrastructureException>
+    /** Looks for Claude Code on this Mac again each time it runs. */
+    readonly claudeCode: Effect.Effect<ClaudeCode, InfrastructureException>
     /** The models the connection in use offers, in Claude's order. */
     readonly listModels: Effect.Effect<ReadonlyArray<Model>, InfrastructureException>
     /** Looks for a Claude Code login on this Mac, changing nothing; true when one is found. */

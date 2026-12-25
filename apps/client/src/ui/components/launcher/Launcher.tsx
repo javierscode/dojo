@@ -7,11 +7,13 @@ import { useId, useState } from 'react'
 
 import { useSettingsPanel } from '@/application/contexts/settings/settings-panel.context'
 import { useCreateDojoForm } from '@/application/forms/dojo/use-create-dojo.form'
+import { useClaudeCode } from '@/application/queries/connection/use-claude-code.query'
 import { useConnection } from '@/application/queries/connection/use-connection.query'
 import { useModels } from '@/application/queries/connection/use-models.query'
 import { useDojos } from '@/application/queries/dojo/use-dojos.query'
 import { ModelChip } from '@/ui/components/chat/ModelChip'
 import type { ModelChoice } from '@/ui/components/chat/ModelMenu'
+import { ClaudeCodeNotice } from '@/ui/components/shared/ClaudeCodeNotice'
 
 export function Launcher() {
   const headingId = useId()
@@ -22,9 +24,12 @@ export function Launcher() {
   const firstRun = useSettingsPanel(
     (panel) => panel.status === 'open' && panel.mode === 'first-run',
   )
+  const settingsOpen = useSettingsPanel((panel) => panel.status === 'open')
+  const withoutClaudeCode = useClaudeCode().data?.ready === false
   // Locked until the connection is known, so the box never takes input before Claude is connected,
   // and through the first run, which only Continue ends.
-  const locked = connection === undefined || connection.inUse === null || firstRun
+  const unconnected = connection === undefined || connection.inUse === null || firstRun
+  const locked = unconnected || withoutClaudeCode
   const { data: models = [] } = useModels()
   // Until the learner picks, the chip shows Claude's first model at Default.
   const [picked, setPicked] = useState<ModelChoice | null>(null)
@@ -51,6 +56,8 @@ export function Launcher() {
           Say it in your own words, in any language. Your tutor starts by asking what you want it
           for.
         </p>
+        {/* An open Settings panel says it too. */}
+        {settingsOpen ? null : <ClaudeCodeNotice className='mb-4' />}
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -65,7 +72,13 @@ export function Launcher() {
                 rows={3}
                 aria-labelledby={headingId}
                 disabled={locked}
-                placeholder={locked ? 'Connect Claude first' : 'A topic, a skill or a question'}
+                placeholder={
+                  unconnected
+                    ? 'Connect Claude first'
+                    : withoutClaudeCode
+                      ? 'Get Claude Code ready first'
+                      : 'A topic, a skill or a question'
+                }
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
                 onBlur={field.handleBlur}
@@ -92,7 +105,13 @@ export function Launcher() {
           <div className='flex items-center justify-between px-2.5 pb-2.5'>
             <div>
               {locked ? (
-                <NoModelChip />
+                <NoModelChip
+                  hint={
+                    unconnected
+                      ? 'Connect Claude to choose a model'
+                      : 'Get Claude Code ready to choose a model'
+                  }
+                />
               ) : (
                 <ModelChip
                   models={models}
@@ -108,7 +127,7 @@ export function Launcher() {
             </form.Subscribe>
           </div>
         </form>
-        {failed ? (
+        {failed && !withoutClaudeCode ? (
           <p role='alert' className='mt-3 text-sm text-destructive'>
             Dojo couldn't start this one. Try again.
           </p>
@@ -141,7 +160,7 @@ function StartButton({ disabled }: { disabled: boolean }) {
   )
 }
 
-function NoModelChip() {
+function NoModelChip({ hint }: { hint: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -152,7 +171,7 @@ function NoModelChip() {
         <span className='size-2 rounded-full bg-muted-foreground/40' />
         No model yet
       </TooltipTrigger>
-      <TooltipContent side='bottom'>Connect Claude to choose a model</TooltipContent>
+      <TooltipContent side='bottom'>{hint}</TooltipContent>
     </Tooltip>
   )
 }

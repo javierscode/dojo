@@ -28,6 +28,22 @@ describe('connectionRoutes', () => {
       expect(response).toEqual({ status: 200, body: { inUse: null, hasApiKey: false } })
     })
 
+    it('should reach getClaudeCodeController on connection.getClaudeCode', async () => {
+      // Given
+      const { registry, runtime } = registered()
+
+      // When
+      const response = await registry
+        .invoke('connection.getClaudeCode', {})
+        .finally(() => runtime.dispose())
+
+      // Then
+      expect(response).toEqual({
+        status: 200,
+        body: { status: 'ready', installed: '2.1.100', required: '2.1.100' },
+      })
+    })
+
     it('should reach checkClaudeCodeLoginController on connection.checkClaudeCodeLogin', async () => {
       // Given
       const { registry, runtime } = registered()

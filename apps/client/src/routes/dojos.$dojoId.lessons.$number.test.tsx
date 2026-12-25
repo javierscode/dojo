@@ -1,6 +1,5 @@
 import type * as Api from '@dojo/api-schema'
 import { DojoId, LessonNumber, QueuedMessageId, Seq, SessionId, WebUrl } from '@dojo/api-schema'
-import { QueryClient } from '@tanstack/react-query'
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -10,6 +9,8 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Ref from 'effect/Ref'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { createQueryClient } from '@/application/contexts/app/query-client.context'
+import { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import { Connection } from '@/domain/entities/connection.entity'
 import { Dojo } from '@/domain/entities/dojo.entity'
 import type { LessonSummary } from '@/domain/entities/lesson-summary.entity'
@@ -2355,6 +2356,75 @@ describe('LessonPage', () => {
     })
   })
 
+  describe('given lesson 1 and no Claude Code on this Mac', () => {
+    it('should say so in the chat, and only in Settings while that is open', async () => {
+      // Given
+      const { emitApp, setClaudeCode } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(ONE_BLANK),
+      )
+      setClaudeCode('missing')
+      await screen.findByText('Dojo needs Claude Code')
+
+      // When
+      emitApp({ _tag: 'SettingsToggleRequested' })
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Claude' })
+      await within(panel).findByText('Dojo needs Claude Code')
+      expect(screen.getAllByText('Dojo needs Claude Code').length).toEqual(1)
+    })
+  })
+
+  describe('given lesson 1 answered, and a Claude Code removed since it opened', () => {
+    it('should say so under the lesson when the learner finishes it, leaving it open', async () => {
+      // Given
+      const user = userEvent.setup()
+      const { finished, setClaudeCode, setUnreadable } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(ONE_BLANK),
+      )
+      await findClosing()
+      setClaudeCode('missing')
+      setUnreadable(true)
+
+      // When
+      await confirmFinish(user)
+
+      // Then
+      await within(screen.getByRole('main')).findByText('Dojo needs Claude Code')
+      expect({ finished: finished(), closing: closingText(await findClosing()) }).toEqual({
+        finished: false,
+        closing: [
+          'End of lesson 1',
+          '2 of 3 answered. Finishing freezes your answers and sends them to your tutor.',
+        ],
+      })
+    })
+  })
+
+  describe('given lesson 1 with feedback, and a Claude Code removed since it opened', () => {
+    it('should say so under the lesson on Next lesson, staying on lesson 1', async () => {
+      // Given
+      const user = userEvent.setup()
+      const { location, setClaudeCode, setPublished } = renderAt(
+        `/dojos/${RUST}/lessons/1/`,
+        answerable(REVIEWED),
+      )
+      const closing = await findClosing()
+      await waitFor(() => expect(nextLesson(closing).disabled).toEqual(false))
+      setClaudeCode('missing')
+      setPublished([])
+
+      // When
+      await user.click(nextLesson(closing))
+
+      // Then
+      await within(screen.getByRole('main')).findByText('Dojo needs Claude Code')
+      expect(location()).toEqual(`/dojos/${RUST}/lessons/1/`)
+    })
+  })
+
   describe('given lesson 1 with feedback, its conversation in the live chat', () => {
     it("should fold that conversation into one row in the new session's chat on Next lesson", async () => {
       // Given
@@ -4114,6 +4184,12 @@ function chipsOf(closing: HTMLElement) {
   return [...closing.querySelectorAll('[data-slot="verdict-chip"]')].map((chip) => chip.textContent)
 }
 
+async function confirmFinish(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard('{Meta>}{Enter}{/Meta}')
+  const dialog = await screen.findByRole('alertdialog')
+  await user.click(within(dialog).getByRole('button', { name: "I'm done" }))
+}
+
 function nextLesson(closing: HTMLElement) {
   return within(closing).getByRole('button', { name: 'Next lesson' }) as HTMLButtonElement
 }
@@ -4452,6 +4528,19 @@ function renderAt(
         Ref.set(store.unreadable, unreadable),
       ),
     )
+  const setClaudeCode = (status: ClaudeCode['status']) =>
+    runtime.runSync(
+      InMemoryConnectionRepository.InMemoryConnectionStore.use((store) =>
+        Ref.set(
+          store.claudeCode,
+          new ClaudeCode({
+            status,
+            installed: status === 'missing' ? null : '2.1.100',
+            required: '2.1.100',
+          }),
+        ),
+      ),
+    )
   const saved = () =>
     runtime.runSync(
       InMemoryLessonRepository.InMemoryLessonStore.use((store) => Ref.get(store.saved)),
@@ -4478,7 +4567,7 @@ function renderAt(
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     trailingSlash: 'always',
-    context: { runtime, queryClient: new QueryClient() },
+    context: { runtime, queryClient: createQueryClient() },
   })
   render(<RouterProvider router={router} />)
   const events = runtime.runSync(InMemoryServerEventRepository.InMemoryServerEventStore)
@@ -4503,6 +4592,8 @@ function renderAt(
     picks,
     saved,
     setUnreadable,
+    // Main finds this Claude Code the next time it looks.
+    setClaudeCode,
     savedAnswers,
     savedStates,
     finished,

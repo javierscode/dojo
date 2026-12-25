@@ -5,6 +5,7 @@ import type { SessionSupervisor } from '@/application/supervisors/session/sessio
 import { createDojo } from '@/application/use-cases/dojo/create-dojo.use-case'
 import type { ConnectionRepository } from '@/domain/repositories/connection.repository'
 import type { DojoRepository } from '@/domain/repositories/dojo.repository'
+import type { ProviderRepository } from '@/domain/repositories/provider.repository'
 
 import { toDojoDto } from './list-dojos.controller'
 
@@ -13,7 +14,7 @@ export const createDojoController = (
 ): Effect.Effect<
   { status: number; body: unknown },
   never,
-  ConnectionRepository | DojoRepository | SessionSupervisor
+  ConnectionRepository | DojoRepository | ProviderRepository | SessionSupervisor
 > =>
   decodeRequest(input).pipe(
     Effect.flatMap((request) =>
