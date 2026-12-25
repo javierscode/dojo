@@ -4,7 +4,7 @@ directories:
   output: dist
 files:
   - out/**
-  - '!out/third-party/**'
+  - '!out/*/licenses.json'
   - package.json
 afterPack: ./scripts/third-party-notices/after-pack.mjs
 mac:

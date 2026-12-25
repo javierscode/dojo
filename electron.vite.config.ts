@@ -6,37 +6,40 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 
-import { recordBundledFiles } from './scripts/third-party-notices/bundled-files.plugin'
 import { leaveOutGrammars } from './scripts/third-party-notices/leave-out-grammars.plugin'
 
 const server = resolve(import.meta.dirname, 'apps/server')
 const client = resolve(import.meta.dirname, 'apps/client')
 
+// Lists the packages in each bundle, for the third-party notices that packaging writes.
+const license = { fileName: 'licenses.json' }
+
 export default defineConfig({
   main: {
     resolve: { tsconfigPaths: true },
     build: {
+      license,
       rolldownOptions: {
         input: { index: resolve(server, 'src/main.ts') },
       },
     },
-    plugins: [recordBundledFiles(import.meta.dirname, 'main')],
   },
   preload: {
     resolve: { tsconfigPaths: true },
     build: {
+      license,
       // A sandboxed preload cannot require node_modules, so its dependencies are bundled.
       externalizeDeps: false,
       rolldownOptions: {
         input: { index: resolve(server, 'src/preload.ts') },
       },
     },
-    plugins: [recordBundledFiles(import.meta.dirname, 'preload')],
   },
   renderer: {
     root: client,
     resolve: { tsconfigPaths: true },
     build: {
+      license,
       rolldownOptions: {
         input: { index: resolve(client, 'index.html') },
       },
@@ -53,7 +56,6 @@ export default defineConfig({
       tailwindcss(),
       relaxCspForDevServer(),
       leaveOutGrammars(),
-      recordBundledFiles(import.meta.dirname, 'renderer'),
     ],
   },
 })

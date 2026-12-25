@@ -2,7 +2,7 @@ import type { Plugin } from 'vite'
 
 // Shiki's grammars come from many projects. Dojo leaves out those under the GPL or the LGPL, whose
 // terms could reach the app that includes them, and those whose authors state no license.
-const leftOut = new Set([
+export const leftOutGrammars = new Set([
   'ada',
   'ahk2',
   'dax',
@@ -24,7 +24,7 @@ export function leaveOutGrammars(): Plugin {
     enforce: 'pre',
     async resolveId(source, importer, options) {
       const name = /^(?:@shikijs\/langs|\.)\/([\w-]+)(?:\.mjs)?$/.exec(source)?.[1]
-      if (name === undefined || !leftOut.has(name)) return null
+      if (name === undefined || !leftOutGrammars.has(name)) return null
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
       return resolved?.id.includes('/@shikijs/langs/dist/') ? `${emptyGrammar}${name}` : null
     },

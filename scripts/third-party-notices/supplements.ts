@@ -1,23 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** The license facts that no installed package states, so they are written down here. */
+/** The license facts that no installed package or build states, so they are written down here. */
 export interface Supplements {
-  /** Code copied into Dojo's own source, or shipped by a package under another license. */
+  /** Code copied into Dojo's own files, or shipped by a package under another license. */
   readonly copied: readonly {
     readonly name: string
     readonly license: string
-    readonly source: string
-    /** The bundled file or folder that holds it. */
-    readonly within: string
     readonly notice: string
   }[]
+  /** Installed packages in the bundles that Vite doesn't list: stylesheets, and its own helpers. */
+  readonly unlisted: readonly string[]
   /** Notices of the packages published without a license file, by package name. */
   readonly packages: Readonly<Record<string, string>>
-  /**
-   * Licenses of the Shiki grammars that tm-grammars found none for, though their projects state
-   * one.
-   */
+  /** Licenses that tm-grammars didn't find, though the grammars' projects state them. */
   readonly grammars: readonly {
     readonly names: readonly string[]
     readonly license: string
@@ -27,47 +23,63 @@ export interface Supplements {
 
 const text = (file: string) =>
   readFileSync(join(import.meta.dirname, 'licenses', file), 'utf8').trim()
+const mit = (copyright: string) => `${copyright}\n\n${text('mit.txt')}`
+const apache = (copyright: string) =>
+  `${copyright}\n\nLicensed under the Apache License, Version 2.0, given in full elsewhere in this file.`
 
 export const supplements: Supplements = {
   copied: [
     {
-      name: "The tutor's prompt, adapted from the `teach` skill",
+      name: "The tutor's prompt, adapted from the `teach` skill: https://github.com/mattpocock/skills",
       license: 'MIT',
-      source: 'https://github.com/mattpocock/skills',
-      within: 'apps/server/src/application/supervisors/session/teach.prompt.md',
-      notice: text('teach.txt'),
+      notice: mit('Copyright (c) 2026 Matt Pocock'),
     },
     {
-      name: 'The interface components, adapted from shadcn/ui',
+      name: 'The interface components, adapted from shadcn/ui: https://github.com/shadcn-ui/ui',
       license: 'MIT',
-      source: 'https://github.com/shadcn-ui/ui',
-      within: 'packages/ui/src/components/',
-      notice: text('shadcn-ui.txt'),
+      notice: mit('Copyright (c) 2023 shadcn'),
     },
     {
-      name: 'The KaTeX fonts',
+      name: 'The Catppuccin themes for code: https://github.com/catppuccin/vscode',
+      license: 'MIT',
+      notice: mit('Copyright (c) 2021 Catppuccin'),
+    },
+    {
+      name: 'The KaTeX fonts: https://github.com/KaTeX/katex-fonts',
       license: 'OFL-1.1',
-      source: 'https://github.com/KaTeX/katex-fonts',
-      within: 'node_modules/katex/dist/fonts/',
       notice: text('katex-fonts.txt'),
     },
   ],
+  unlisted: ['shadcn', 'tailwindcss', 'tw-animate-css', 'vite', 'vite/node_modules/rolldown'],
   packages: {
-    format: text('format.txt'),
-    'rehype-katex': text('remark-math.txt'),
-    'remark-math': text('remark-math.txt'),
-    standardwebhooks: text('standardwebhooks.txt'),
+    format: mit('Copyright © 2010-2026 Sami Samhuri, https://samhuri.net <sami@samhuri.net>'),
+    'rehype-katex': mit('Copyright (c) Junyoung Choi <fluke8259@gmail.com>'),
+    'remark-math': mit('Copyright (c) Junyoung Choi <fluke8259@gmail.com>'),
+    standardwebhooks: mit('Copyright (c) 2023 Standard Webhooks'),
   },
   grammars: [
     {
       names: ['abap', 'applescript', 'erb', 'logo', 'mipsasm', 'po', 'toml', 'yaml'],
       license: 'TextMate bundle license',
-      notice: text('grammars/textmate-bundles.txt'),
+      notice: text('textmate-bundles.txt'),
     },
-    { names: ['hurl'], license: 'MIT', notice: text('grammars/hurl.txt') },
-    { names: ['kusto'], license: 'Apache-2.0', notice: text('grammars/kusto.txt') },
-    { names: ['matlab'], license: 'BSD-2-Clause', notice: text('grammars/matlab.txt') },
-    { names: ['rel'], license: 'MIT', notice: text('grammars/rel.txt') },
-    { names: ['sparql', 'turtle'], license: 'Apache-2.0', notice: text('grammars/stardog.txt') },
+    {
+      names: ['hurl'],
+      license: 'MIT',
+      notice:
+        'By Niklas Mollenhauer, who states the license in package.json and publishes no text.',
+    },
+    { names: ['kusto'], license: 'Apache-2.0', notice: apache('Copyright 2016 Josef Sin') },
+    { names: ['matlab'], license: 'BSD-2-Clause', notice: text('matlab-grammar.txt') },
+    {
+      names: ['rel'],
+      license: 'MIT',
+      notice: 'By RelationalAI, which states the license in the README and publishes no text.',
+    },
+    {
+      names: ['sparql', 'turtle'],
+      license: 'Apache-2.0',
+      notice: apache('Copyright 2017 Stardog Union.'),
+    },
   ],
 }

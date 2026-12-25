@@ -1,2 +1,0 @@
-By Niklas Mollenhauer. The project's package.json declares the MIT license
-(https://opensource.org/license/mit), and the project publishes no copyright line or license text.

@@ -1,3 +1,0 @@
-By RelationalAI. The project's README declares the MIT license
-(https://choosealicense.com/licenses/mit/), and the project publishes no copyright line or license
-text.
