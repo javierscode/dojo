@@ -110,6 +110,8 @@ These environment variables change how the app starts:
 
 Dojo's code is published under the [MIT License](LICENSE). The app also includes the Claude Agent SDK, which is Anthropic's proprietary software and is subject to [its own terms](https://code.claude.com/docs/en/legal-and-compliance).
 
+The packaged app lists all the third-party code it contains, with its licenses, in `Contents/Resources/THIRD-PARTY-NOTICES.txt`.
+
 ---
 
 Created in [T3 Code](https://t3.codes).

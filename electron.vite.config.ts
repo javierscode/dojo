@@ -6,6 +6,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 
+import { recordBundledFiles } from './scripts/third-party-notices/bundled-files.plugin'
+
 const server = resolve(import.meta.dirname, 'apps/server')
 const client = resolve(import.meta.dirname, 'apps/client')
 
@@ -17,6 +19,7 @@ export default defineConfig({
         input: { index: resolve(server, 'src/main.ts') },
       },
     },
+    plugins: [recordBundledFiles(import.meta.dirname, 'main')],
   },
   preload: {
     resolve: { tsconfigPaths: true },
@@ -27,6 +30,7 @@ export default defineConfig({
         input: { index: resolve(server, 'src/preload.ts') },
       },
     },
+    plugins: [recordBundledFiles(import.meta.dirname, 'preload')],
   },
   renderer: {
     root: client,
@@ -47,6 +51,7 @@ export default defineConfig({
       react(),
       tailwindcss(),
       relaxCspForDevServer(),
+      recordBundledFiles(import.meta.dirname, 'renderer'),
     ],
   },
 })
