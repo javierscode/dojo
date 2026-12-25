@@ -15,10 +15,12 @@ import { useRevealSolution } from '@/application/mutations/lesson/use-reveal-sol
 import { useSaveBlockAnswer } from '@/application/mutations/lesson/use-save-block-answer.mutation'
 import { useSaveBlockState } from '@/application/mutations/lesson/use-save-block-state.mutation'
 import { useStartNextLesson } from '@/application/mutations/lesson/use-start-next-lesson.mutation'
+import { useClaudeCode } from '@/application/queries/connection/use-claude-code.query'
 import { useDojo } from '@/application/queries/dojo/use-dojo.query'
 import type { CustomBlock, Lesson, LessonBlock } from '@/domain/entities/lesson.entity'
 import type { PassageSource } from '@/domain/value-objects/message.vo'
 import { AskAboutThis } from '@/ui/components/chat/AskAboutThis'
+import { ClaudeCodeNotice } from '@/ui/components/shared/ClaudeCodeNotice'
 import { ExternalLink } from '@/ui/components/shared/ExternalLink'
 
 import { BlockFooter } from './BlockFooter'
@@ -95,6 +97,7 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
   }
   const startNextLesson = useStartNextLesson()
   const navigate = useNavigate()
+  const withoutClaudeCode = useClaudeCode().data?.ready === false
   const startNext = startNextLesson.isPending
     ? undefined
     : () =>
@@ -192,10 +195,14 @@ export function LessonArticle({ dojoId, lesson }: LessonArticleProps) {
           number={lesson.number}
           answered={answered}
           total={answerHolding.length}
-          notFinished={finishLesson.isError}
+          notFinished={finishLesson.isError && !withoutClaudeCode}
           onFinish={askToFinish}
         />
       )}
+      {/* The chat says it too, but it may be hidden. */}
+      {finishLesson.isError || startNextLesson.isError ? (
+        <ClaudeCodeNotice className='mt-4' />
+      ) : null}
       <AskAboutThis within={article} sourceOf={sourceOf} />
       <FinishDialog
         open={confirming && !lesson.finished}

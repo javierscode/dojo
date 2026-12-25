@@ -3,20 +3,38 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
 
+import { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import { Connection } from '@/domain/entities/connection.entity'
 import { Model } from '@/domain/entities/model.entity'
 import { InvalidApiKeyException } from '@/domain/exceptions/invalid-api-key.exception'
 import { NoApiKeyException } from '@/domain/exceptions/no-api-key.exception'
 import { ConnectionRepository } from '@/domain/repositories/connection.repository'
-import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
+import {
+  decode,
+  type Invoke,
+  requireClaudeCode,
+  send,
+  unexpected,
+} from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
     ConnectionRepository,
     ConnectionRepository.of({
       get: send(invoke, 'connection.get', {}).pipe(Effect.flatMap(toConnection)),
+      // Main runs each `claude` it finds to read its version, and one may be slow to answer.
+      claudeCode: send(invoke, 'connection.getClaudeCode', {}, { timeout: '30 seconds' }).pipe(
+        Effect.flatMap((response) =>
+          response.status === 200
+            ? decode(Api.ClaudeCodeDto, response.body).pipe(
+                Effect.map((dto) => new ClaudeCode(dto)),
+              )
+            : Effect.fail(unexpected(response)),
+        ),
+      ),
       // The first list starts the Claude CLI, which can take main up to 20 s.
       listModels: send(invoke, 'connection.listModels', {}, { timeout: '30 seconds' }).pipe(
+        requireClaudeCode,
         Effect.flatMap((response) =>
           response.status === 200
             ? decode(Schema.Array(Api.ModelDto), response.body).pipe(
@@ -32,6 +50,7 @@ export const layer = (invoke: Invoke) =>
         {},
         { timeout: '30 seconds' },
       ).pipe(
+        requireClaudeCode,
         Effect.flatMap((response) =>
           response.status === 200
             ? decode(Api.ClaudeCodeLoginDto, response.body).pipe(Effect.map((dto) => dto.found))

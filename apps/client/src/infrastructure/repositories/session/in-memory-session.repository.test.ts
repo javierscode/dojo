@@ -11,6 +11,7 @@ sessionRepositoryConformance((main: MainState) =>
       Effect.all([
         Ref.set(store.transcripts, main.transcripts),
         Ref.set(store.sessions, main.sessions ?? new Map()),
+        Ref.set(store.claudeCodeUnavailable, main.claudeCodeUnavailable ?? false),
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),

@@ -8,7 +8,13 @@ import { MessageAlreadySentException } from '@/domain/exceptions/message-already
 import { NothingToRetryException } from '@/domain/exceptions/nothing-to-retry.exception'
 import { TutorNotWorkingException } from '@/domain/exceptions/tutor-not-working.exception'
 import { type SendOutcome, SessionRepository } from '@/domain/repositories/session.repository'
-import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
+import {
+  decode,
+  type Invoke,
+  requireClaudeCode,
+  send,
+  unexpected,
+} from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
@@ -35,7 +41,7 @@ export const layer = (invoke: Invoke) =>
           { dojoId: input.dojoId, segments: input.message } satisfies Api.SendMessageRequestDto,
           // Main may reopen the session first, on whichever Claude CLI it finds.
           { retry: false, timeout: '30 seconds' },
-        ).pipe(Effect.flatMap(toSendOutcome)),
+        ).pipe(requireClaudeCode, Effect.flatMap(toSendOutcome)),
       deleteQueued: (input) =>
         send(invoke, 'session.deleteQueued', {
           dojoId: input.dojoId,
@@ -64,6 +70,7 @@ export const layer = (invoke: Invoke) =>
         send(invoke, 'session.retry', { dojoId } satisfies Api.RetryTurnRequestDto, {
           retry: false,
         }).pipe(
+          requireClaudeCode,
           Effect.flatMap((response) =>
             response.status === 409
               ? decode(Api.NothingToRetryErrorDto, response.body).pipe(

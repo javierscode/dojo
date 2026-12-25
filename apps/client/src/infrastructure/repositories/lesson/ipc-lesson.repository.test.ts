@@ -60,6 +60,10 @@ function stubMain(main: MainState): Invoke {
       .get(dojoId)
       ?.find((lesson) => lesson.number === number)
       ?.blocks.find((block) => block._tag === 'Freeform' && block.id === blockId)
+  const claudeCodeUnavailable = {
+    status: 409,
+    body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
+  }
   return async (channel, body) => {
     switch (channel) {
       case 'lesson.list': {
@@ -191,6 +195,7 @@ function stubMain(main: MainState): Invoke {
             status: 409,
             body: { _tag: 'LessonFinished' } satisfies Api.LessonFinishedErrorDto,
           }
+        if (main.claudeCodeUnavailable === true) return claudeCodeUnavailable
         published = new Map(published).set(
           dojoId,
           (published.get(dojoId) ?? []).map((candidate) =>
@@ -207,6 +212,7 @@ function stubMain(main: MainState): Invoke {
             status: 409,
             body: { _tag: 'LessonNotReviewed' } satisfies Api.LessonNotReviewedErrorDto,
           }
+        if (main.claudeCodeUnavailable === true) return claudeCodeUnavailable
         const number = LessonNumber.make(last.number + 1)
         published = new Map(published).set(
           dojoId,

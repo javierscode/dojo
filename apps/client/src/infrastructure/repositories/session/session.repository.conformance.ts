@@ -8,10 +8,14 @@ import { Transcript } from '@/domain/entities/transcript.entity'
 import { SessionRepository } from '@/domain/repositories/session.repository'
 import type { Message } from '@/domain/value-objects/message.vo'
 
-/** What main holds: each Dojo's live transcript, and its earlier sessions' by id. */
+/**
+ * What main holds: each Dojo's live transcript, its earlier sessions' by id, and whether no Claude
+ * Code can run a tutor, with every session closed.
+ */
 export type MainState = {
   transcripts: ReadonlyMap<DojoId, Transcript>
   sessions?: ReadonlyMap<DojoId, ReadonlyMap<SessionId, Transcript>>
+  claudeCodeUnavailable?: boolean
 }
 
 const RUST = DojoId.make('0f8c2a6e-6a3b-4c1d-9e2f-3b4a5c6d7e8f')
@@ -331,6 +335,34 @@ export const sessionRepositoryConformance = (
           // Then
           expect(error._tag).toEqual('NothingToRetryException')
         }).pipe(Effect.provide(given({ transcripts: new Map([[RUST, ASKED]]) }))),
+      )
+    })
+
+    describe('given a turn that failed, and no Claude Code to run the tutor', () => {
+      it.effect('should fail for want of it to send and to retry', () =>
+        Effect.gen(function* () {
+          // Given
+          const sessions = yield* SessionRepository
+
+          // When
+          const sending = yield* Effect.flip(
+            sessions.send({ dojoId: RUST, message: [{ _tag: 'Text', text: '¿Sigues?' }] }),
+          )
+          const retrying = yield* Effect.flip(sessions.retry(RUST))
+
+          // Then
+          expect({
+            errors: [sending._tag, retrying._tag],
+            after: yield* sessions.transcript(RUST),
+          }).toEqual({
+            errors: ['ClaudeCodeUnavailableException', 'ClaudeCodeUnavailableException'],
+            after: FAILED,
+          })
+        }).pipe(
+          Effect.provide(
+            given({ transcripts: new Map([[RUST, FAILED]]), claudeCodeUnavailable: true }),
+          ),
+        ),
       )
     })
 

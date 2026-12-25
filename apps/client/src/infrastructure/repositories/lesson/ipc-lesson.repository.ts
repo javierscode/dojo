@@ -7,7 +7,13 @@ import type { Lesson } from '@/domain/entities/lesson.entity'
 import type { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import { LessonNotFoundException } from '@/domain/exceptions/lesson-not-found.exception'
 import { LessonRepository } from '@/domain/repositories/lesson.repository'
-import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
+import {
+  decode,
+  type Invoke,
+  requireClaudeCode,
+  send,
+  unexpected,
+} from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
@@ -76,6 +82,7 @@ export const layer = (invoke: Invoke) =>
         send(invoke, 'lesson.finish', input satisfies Api.FinishLessonRequestDto, {
           retry: false,
         }).pipe(
+          requireClaudeCode,
           Effect.flatMap((response) =>
             response.status === 200 ? Effect.void : Effect.fail(unexpected(response)),
           ),
@@ -85,6 +92,7 @@ export const layer = (invoke: Invoke) =>
         send(invoke, 'lesson.startNext', input satisfies Api.StartNextLessonRequestDto, {
           retry: false,
         }).pipe(
+          requireClaudeCode,
           Effect.flatMap((response) =>
             response.status === 200
               ? Effect.map(decode(Api.NextLessonDto, response.body), (body) => body.number)

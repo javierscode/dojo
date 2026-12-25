@@ -2,6 +2,7 @@ import type * as Api from '@dojo/api-schema'
 import { Button } from '@dojo/ui/components/button'
 import { RadioGroup } from '@dojo/ui/components/radio-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dojo/ui/components/tooltip'
+import { cn } from '@dojo/ui/lib/utils'
 import { useIsMutating, type DefaultError } from '@tanstack/react-query'
 import { CircleCheckIcon, KeyRoundIcon, TerminalIcon, XIcon } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
@@ -9,6 +10,7 @@ import { useEffect, useId, useState } from 'react'
 import { useSetSettingsPanel } from '@/application/contexts/settings/settings-panel.context'
 import { useApplyConnection } from '@/application/mutations/connection/use-apply-connection.mutation'
 import { useCheckClaudeCodeLogin } from '@/application/mutations/connection/use-check-claude-code-login.mutation'
+import { useClaudeCode } from '@/application/queries/connection/use-claude-code.query'
 import { useConnection } from '@/application/queries/connection/use-connection.query'
 import {
   canContinue,
@@ -22,6 +24,7 @@ import {
   checkPassed as closeOnceReconnected,
   type SettingsPanelMode,
 } from '@/domain/states/settings-panel.state'
+import { ClaudeCodeNotice } from '@/ui/components/shared/ClaudeCodeNotice'
 import { ConnectionMethodName } from '@/ui/components/shared/ConnectionMethodName'
 
 import { ApiKeyCard } from './ApiKeyCard'
@@ -37,6 +40,8 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
   const setPanel = useSetSettingsPanel()
   const connection = useConnection().data
   const inUse = connection?.inUse ?? null
+  // Every tutor runs on Claude Code, so without it no method can be checked or used.
+  const blocked = useClaudeCode().data?.ready === false
   // The first run preselects nothing; later the panel opens on the connection in use.
   const [selected, setSelected] = useState<Api.ConnectionMethod | null>(
     mode === 'first-run' ? null : inUse,
@@ -62,6 +67,9 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
         return setCheck(checkFailed(method, 'invalid-key'))
       case 'InfrastructureException':
         return setCheck(checkFailed(method, 'unreachable'))
+      // The notice says why. The method's own check never ran, so choosing it again runs it.
+      case 'ClaudeCodeUnavailableException':
+        return setSelected(mode === 'first-run' ? null : inUse)
       case 'NoApiKeyException':
         return undefined
     }
@@ -120,12 +128,13 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
           {copy.title}
         </h2>
         <p className='mt-1 mb-5 text-sm text-muted-foreground'>{copy.description}</p>
+        <ClaudeCodeNotice className='mb-5' />
         <RadioGroup
           aria-label='How your tutor connects to Claude'
           value={selected}
           onValueChange={(method: Api.ConnectionMethod) => select(method)}
-          disabled={checking}
-          className='gap-2.5'
+          disabled={checking || blocked}
+          className={cn('gap-2.5', blocked && 'opacity-60')}
         >
           <ConnectionCard
             method='claude-code'
@@ -135,15 +144,17 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             inUse={mode !== 'first-run' && inUse === 'claude-code'}
             selected={selected === 'claude-code'}
           >
-            <ClaudeCodeLoginCard
-              check={check}
-              expired={problem === 'claude-code'}
-              checking={
-                checkClaudeCodeLogin.isPending ||
-                (applyConnection.isPending && applyConnection.variables === 'claude-code')
-              }
-              onCheckAgain={lookForClaudeCodeLogin}
-            />
+            {blocked ? undefined : (
+              <ClaudeCodeLoginCard
+                check={check}
+                expired={problem === 'claude-code'}
+                checking={
+                  checkClaudeCodeLogin.isPending ||
+                  (applyConnection.isPending && applyConnection.variables === 'claude-code')
+                }
+                onCheckAgain={lookForClaudeCodeLogin}
+              />
+            )}
           </ConnectionCard>
           <ConnectionCard
             method='api-key'
@@ -153,12 +164,14 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
             inUse={mode !== 'first-run' && inUse === 'api-key'}
             selected={selected === 'api-key'}
           >
-            <ApiKeyCard
-              check={check}
-              rejected={problem === 'api-key'}
-              onSaved={() => passed('api-key')}
-              onFailed={failed('api-key')}
-            />
+            {blocked ? undefined : (
+              <ApiKeyCard
+                check={check}
+                rejected={problem === 'api-key'}
+                onSaved={() => passed('api-key')}
+                onFailed={failed('api-key')}
+              />
+            )}
           </ConnectionCard>
         </RadioGroup>
         {check.status === 'passed' && check.switched ? (
@@ -175,7 +188,7 @@ export function SettingsPanel({ mode }: SettingsPanelProps) {
           <p className='text-xs text-muted-foreground'>{copy.hint}</p>
           {mode === 'first-run' ? (
             <Button
-              disabled={!canContinue(check, selected)}
+              disabled={blocked || !canContinue(check, selected)}
               onClick={() => setPanel(finishFirstRun)}
             >
               Continue

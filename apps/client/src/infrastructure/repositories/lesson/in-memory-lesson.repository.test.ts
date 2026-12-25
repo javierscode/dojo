@@ -13,6 +13,7 @@ lessonRepositoryConformance((main: MainState) =>
         Ref.set(store.published, main.published ?? new Map()),
         Ref.set(store.quizKeys, main.quizKeys ?? new Map()),
         Ref.set(store.solutions, main.solutions ?? new Map()),
+        Ref.set(store.claudeCodeUnavailable, main.claudeCodeUnavailable ?? false),
       ]),
     ),
   ).pipe(Layer.provideMerge(layer)),

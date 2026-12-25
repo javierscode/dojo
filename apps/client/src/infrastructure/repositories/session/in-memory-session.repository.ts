@@ -5,6 +5,7 @@ import * as Layer from 'effect/Layer'
 import * as Ref from 'effect/Ref'
 
 import type { Transcript } from '@/domain/entities/transcript.entity'
+import { ClaudeCodeUnavailableException } from '@/domain/exceptions/claude-code-unavailable.exception'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import { MessageAlreadySentException } from '@/domain/exceptions/message-already-sent.exception'
 import { NothingToRetryException } from '@/domain/exceptions/nothing-to-retry.exception'
@@ -25,6 +26,8 @@ export class InMemorySessionStore extends Context.Service<
     readonly stops: Ref.Ref<ReadonlyArray<DojoId>>
     /** Each Dojo whose failed turn was retried, once per retry. */
     readonly retries: Ref.Ref<ReadonlyArray<DojoId>>
+    /** While set, no Claude Code on this Mac can run a tutor, and every session is closed. */
+    readonly claudeCodeUnavailable: Ref.Ref<boolean>
   }
 >()('client/infrastructure/repositories/session/InMemorySessionStore') {}
 
@@ -37,6 +40,7 @@ const storeLayer = Layer.effect(
       sent: yield* Ref.make<ReadonlyArray<SendMessageInput>>([]),
       stops: yield* Ref.make<ReadonlyArray<DojoId>>([]),
       retries: yield* Ref.make<ReadonlyArray<DojoId>>([]),
+      claudeCodeUnavailable: yield* Ref.make(false),
     })
   }),
 )
@@ -52,6 +56,10 @@ export const layer = Layer.effect(
       })
     const save = (dojoId: DojoId, transcript: Transcript) =>
       Ref.update(store.transcripts, (transcripts) => new Map(transcripts).set(dojoId, transcript))
+    const claudeCodeReady = Effect.gen(function* () {
+      if (yield* Ref.get(store.claudeCodeUnavailable))
+        return yield* new ClaudeCodeUnavailableException()
+    })
     return SessionRepository.of({
       transcript: (dojoId, sessionId) =>
         sessionId === undefined
@@ -63,6 +71,7 @@ export const layer = Layer.effect(
       send: (input) =>
         Effect.gen(function* () {
           const before = yield* transcript(input.dojoId)
+          yield* claudeCodeReady
           yield* Ref.update(store.sent, (sent) => [...sent, input])
           if (before.turn === 'tutor') {
             const id = QueuedMessageId.make(crypto.randomUUID())
@@ -115,6 +124,7 @@ export const layer = Layer.effect(
           const before = yield* transcript(dojoId)
           if (before.turn === 'tutor' || before.items.at(-1)?.kind !== 'failure')
             return yield* new NothingToRetryException()
+          yield* claudeCodeReady
           yield* Ref.update(store.retries, (retries) => [...retries, dojoId])
           yield* save(
             dojoId,

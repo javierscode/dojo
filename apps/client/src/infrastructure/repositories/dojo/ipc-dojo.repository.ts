@@ -6,7 +6,13 @@ import * as Schema from 'effect/Schema'
 import { Dojo } from '@/domain/entities/dojo.entity'
 import { EffortNotSupportedException } from '@/domain/exceptions/effort-not-supported.exception'
 import { DojoRepository } from '@/domain/repositories/dojo.repository'
-import { decode, type Invoke, send, unexpected } from '@/infrastructure/ipc-transport'
+import {
+  decode,
+  type Invoke,
+  requireClaudeCode,
+  send,
+  unexpected,
+} from '@/infrastructure/ipc-transport'
 
 export const layer = (invoke: Invoke) =>
   Layer.succeed(
@@ -33,6 +39,7 @@ export const layer = (invoke: Invoke) =>
           } satisfies Api.CreateDojoRequestDto,
           { retry: false },
         ).pipe(
+          requireClaudeCode,
           Effect.flatMap((response) =>
             response.status === 201
               ? decode(Api.DojoDto, response.body).pipe(Effect.map((dto) => new Dojo(dto)))
@@ -51,6 +58,7 @@ export const layer = (invoke: Invoke) =>
           // Main checks the choice against the models, which may start a Claude CLI to list them.
           { timeout: '30 seconds' },
         ).pipe(
+          requireClaudeCode,
           Effect.flatMap((response) => {
             switch (response.status) {
               case 200:

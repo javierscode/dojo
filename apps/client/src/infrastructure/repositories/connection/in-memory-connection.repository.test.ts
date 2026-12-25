@@ -14,6 +14,7 @@ connectionRepositoryConformance((main: MainState) =>
       Effect.all([
         Ref.set(store.connection, main.connection),
         Ref.set(store.workingApiKeys, main.workingApiKeys),
+        Ref.set(store.claudeCode, main.claudeCode),
         Ref.set(store.claudeCodeLogin, main.claudeCodeLogin),
         Ref.set(store.models, main.models),
       ]),
