@@ -24,7 +24,8 @@ interface PackagedApp {
 
 /**
  * Lists the third-party code in the app's bundles and in its asar, with the notices of each piece.
- * Throws when one has no license or is under the GPL, naming every such piece.
+ * Throws when one has no license or is under the GPL, or when the renderer holds a grammar that
+ * Dojo leaves out, naming every such piece.
  */
 export async function collectComponents(app: PackagedApp): Promise<readonly Component[]> {
   const { root, asar, supplements } = app
@@ -49,14 +50,33 @@ export async function collectComponents(app: PackagedApp): Promise<readonly Comp
     ...(await grammars(app)),
   ]
 
-  const problems = components.flatMap(({ name, license, notice }) => {
-    if (notice === '') return [`${name} has no license text`]
-    return /^(A|L)?GPL|^GNU/.test(license) ? [`${name} is under the ${license} license`] : []
-  })
+  const problems = [
+    ...components.filter(({ notice }) => notice === '').map(({ name }) => `${name} has no license`),
+    ...components.filter(isUnderGpl).map(({ name }) => `${name} is under a GPL license`),
+    ...leakedGrammars(asar).map((name) => `${name} is a grammar the app should leave out`),
+  ]
   if (problems.length > 0) {
     throw new Error(`Third-party code the app can't ship as it is:\n- ${problems.join('\n- ')}`)
   }
   return components
+}
+
+function isUnderGpl({ license, notice }: Component): boolean {
+  if (license === 'see below') {
+    return /^[ \t]*GNU ((LESSER|LIBRARY|AFFERO) )?GENERAL PUBLIC LICENSE[ \t]*$/m.test(notice)
+  }
+  return license.split(' OR ').every((option) => /\b[AL]?GPL|^GNU/.test(option))
+}
+
+function leakedGrammars(asar: string): readonly string[] {
+  const files = listPackage(asar, { isPack: false }).map((file) => file.slice(1))
+  return [...leftOutGrammars].filter((name) => {
+    const chunk = files.find((file) =>
+      new RegExp(`^out/renderer/assets/${name}-[\\w-]{8}\\.js$`).test(file),
+    )
+    // The empty grammars take under 300 bytes, and the smallest real one over 3,000.
+    return chunk === undefined || extractFile(asar, chunk).length > 1000
+  })
 }
 
 interface Package {
@@ -75,19 +95,21 @@ function bundledPackages(root: string): readonly Package[] {
       // Vite takes one license file, and leaves out the notices of the code a package copied.
       const thirdParty = installedFiles(root, name).filter((file) => /^third.?party/i.test(file))
       const notices = thirdParty.map((file) => readInstalled(root, `${name}/${file}`))
-      return { name, version, license: identifier, notice: joined([text, ...notices]) }
+      return { name, version, license: identifier, notice: text && joined([text, ...notices]) }
     })
   })
 }
 
 function installedPackage(root: string, folder: string): Package {
   const { name, version, license } = JSON.parse(readInstalled(root, `${folder}/package.json`))
-  const texts = installedFiles(root, folder)
-    .filter(isLicenseFile)
-    .map((file) => readInstalled(root, `${folder}/${file}`))
+  const notice = noticeOf(installedFiles(root, folder), (file) =>
     // Vite's file goes on with the licenses of what Vite itself bundles, which Dojo doesn't ship.
-    .map((text) => text.replace(/^# Licenses of bundled dependencies\n[\s\S]*/m, ''))
-  return { name, version, license, notice: joined(texts) }
+    readInstalled(root, `${folder}/${file}`).replace(
+      /^# Licenses of bundled dependencies\n[\s\S]*/m,
+      '',
+    ),
+  )
+  return { name, version, license, notice }
 }
 
 function asarPackages(asar: string): readonly Package[] {
@@ -98,10 +120,12 @@ function asarPackages(asar: string): readonly Package[] {
     .map((manifest) => {
       const { name, version, license } = JSON.parse(read(manifest))
       const folder = manifest.slice(0, -'package.json'.length)
-      const texts = files
-        .filter((file) => file.startsWith(folder) && isLicenseFile(file.slice(folder.length)))
-        .map(read)
-      return { name, version, license, notice: joined(texts) }
+      const own = files.filter((file) => file.startsWith(folder))
+      const notice = noticeOf(
+        own.map((file) => file.slice(folder.length)),
+        (file) => read(`${folder}${file}`),
+      )
+      return { name, version, license, notice }
     })
 }
 
@@ -149,6 +173,12 @@ const installedFiles = (root: string, name: string) => {
 
 const readInstalled = (root: string, file: string) =>
   readFileSync(join(root, 'node_modules', file), 'utf8').trim()
+
+/** The texts of a package's license files, or none when they only cover code it copied. */
+const noticeOf = (files: readonly string[], read: (file: string) => string) =>
+  files.some((file) => /^(un)?(licen[cs]e|copying)[^/]*$/i.test(file))
+    ? joined(files.filter(isLicenseFile).map(read))
+    : ''
 
 const isLicenseFile = (file: string) =>
   !file.includes('node_modules/') &&

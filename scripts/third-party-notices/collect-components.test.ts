@@ -6,6 +6,7 @@ import { createPackage } from '@electron/asar'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { collectComponents } from './collect-components.ts'
+import { leftOutGrammars } from './leave-out-grammars.plugin.ts'
 import type { Supplements } from './supplements.ts'
 
 const supplements: Supplements = { copied: [], unlisted: [], packages: {}, grammars: [] }
@@ -63,7 +64,24 @@ describe('collectComponents', () => {
       const collected = collectComponents({ ...app, supplements })
 
       // Then
-      await expect(collected).rejects.toThrow('- zod 4.0.0 has no license text')
+      await expect(collected).rejects.toThrow('- zod 4.0.0 has no license')
+    })
+
+    it('should fail when its only notices are of code it copied', async () => {
+      // Given
+      const app = await packagedApp(folder, {
+        bundled: [{ name: 'mermaid', version: '13.0.0', identifier: 'MIT', text: '' }],
+        installed: { 'mermaid/THIRD_PARTY_NOTICES': 'd3 license' },
+        packed: { 'zod/package.json': JSON.stringify(zod), 'zod/vendor/LICENSE': 'Vendor license' },
+      })
+
+      // When
+      const collected = collectComponents({ ...app, supplements })
+
+      // Then
+      await expect(collected).rejects.toThrow(
+        '- mermaid 13.0.0 has no license\n- zod 4.0.0 has no license',
+      )
     })
 
     it('should take the license from the supplements', async () => {
@@ -83,6 +101,64 @@ describe('collectComponents', () => {
     })
   })
 
+  describe('given a package and the license it states', () => {
+    it.each([
+      ['GPL-3.0-only', 'License'],
+      ['(LGPL-3.0-or-later)', 'License'],
+      ['MIT AND AGPL-3.0', 'License'],
+      ['GPL-2.0 OR GPL-3.0', 'License'],
+      ['SEE LICENSE IN LICENSE', '    GNU LESSER GENERAL PUBLIC LICENSE\n    Version 3'],
+      [undefined, 'GNU GENERAL PUBLIC LICENSE\nVersion 2'],
+    ])('should fail under %s', async (license, text) => {
+      // Given
+      const app = await packagedApp(folder, {
+        packed: { 'zod/package.json': JSON.stringify({ ...zod, license }), 'zod/LICENSE': text },
+      })
+
+      // When
+      const collected = collectComponents({ ...app, supplements })
+
+      // Then
+      await expect(collected).rejects.toThrow('- zod 4.0.0 is under a GPL license')
+    })
+
+    it('should take the other license when it offers one besides the GPL', async () => {
+      // Given
+      const license = '(MIT OR GPL-3.0-or-later)'
+      const app = await packagedApp(folder, {
+        packed: { 'zod/package.json': JSON.stringify({ ...zod, license }), 'zod/LICENSE': 'Text' },
+      })
+
+      // When
+      const components = await collectComponents({ ...app, supplements })
+
+      // Then
+      expect(components).toEqual([{ kind: 'package', name: 'zod 4.0.0', license, notice: 'Text' }])
+    })
+  })
+
+  describe('given the Claude Agent SDK', () => {
+    it('should list it as proprietary', async () => {
+      // Given
+      const sdk = '@anthropic-ai/claude-agent-sdk'
+      const manifest = { name: sdk, version: '1.0.0', license: 'SEE LICENSE IN README.md' }
+      const app = await packagedApp(folder, {
+        packed: {
+          [`${sdk}/package.json`]: JSON.stringify(manifest),
+          [`${sdk}/LICENSE.md`]: 'Terms',
+        },
+      })
+
+      // When
+      const components = await collectComponents({ ...app, supplements })
+
+      // Then
+      expect(components).toEqual([
+        { kind: 'proprietary', name: `${sdk} 1.0.0`, license: 'see below', notice: 'Terms' },
+      ])
+    })
+  })
+
   describe('given grammars from other projects', () => {
     it('should list them, without the ones Dojo leaves out', async () => {
       // Given
@@ -97,17 +173,32 @@ describe('collectComponents', () => {
       ])
     })
 
-    it('should fail when another one is under the GPL or states no license', async () => {
+    it('should fail when the renderer still holds one Dojo leaves out', async () => {
       // Given
-      const app = await packagedApp(folder, { grammars: { fortran: 'GPL-3.0', cobol: undefined } })
+      const app = await packagedApp(folder, {
+        chunks: { 'nginx-12345678.js': 'x'.repeat(3000), 'glsl-12345678.js': undefined },
+      })
 
       // When
       const collected = collectComponents({ ...app, supplements })
 
       // Then
       await expect(collected).rejects.toThrow(
-        '- fortran: https://fortran.dev is under the GPL-3.0 license\n' +
-          '- cobol: https://cobol.dev has no license text',
+        '- glsl is a grammar the app should leave out\n- nginx is a grammar the app should leave out',
+      )
+    })
+
+    it('should fail when another one is under the GPL or states no license', async () => {
+      // Given
+      const app = await packagedApp(folder, { grammars: { fortran: 'GNU', cobol: undefined } })
+
+      // When
+      const collected = collectComponents({ ...app, supplements })
+
+      // Then
+      await expect(collected).rejects.toThrow(
+        '- cobol: https://cobol.dev has no license\n' +
+          '- fortran: https://fortran.dev is under a GPL license',
       )
     })
 
@@ -126,7 +217,7 @@ describe('collectComponents', () => {
   })
 })
 
-type Files = Record<string, string>
+type Files = Record<string, string | undefined>
 
 async function packagedApp(
   folder: string,
@@ -136,6 +227,8 @@ async function packagedApp(
     installed?: Files
     /** Files in the asar's `node_modules`. */
     packed?: Files
+    /** Scripts in the renderer, besides an empty one for each grammar Dojo leaves out. */
+    chunks?: Files
     /** The license tm-grammars gives for each grammar. */
     grammars?: Record<string, string | undefined>
   },
@@ -167,12 +260,17 @@ async function packagedApp(
 
   write(folder, { 'packed/package.json': '{}' })
   write(join(folder, 'packed/node_modules'), app.packed ?? {})
+  write(join(folder, 'packed/out/renderer/assets'), {
+    ...Object.fromEntries([...leftOutGrammars].map((name) => [`${name}-12345678.js`, ''])),
+    ...app.chunks,
+  })
   await createPackage(join(folder, 'packed'), asar)
   return { root, asar }
 }
 
 function write(folder: string, files: Files) {
   for (const [file, content] of Object.entries(files)) {
+    if (content === undefined) continue
     mkdirSync(dirname(join(folder, file)), { recursive: true })
     writeFileSync(join(folder, file), content)
   }
