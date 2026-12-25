@@ -13,6 +13,11 @@ export const checkClaudeCodeLoginController = (
       body: { found } satisfies Api.ClaudeCodeLoginDto,
     })),
     Effect.catchTags({
+      ClaudeCodeUnavailableException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError('connection.checkClaudeCodeLogin failed', error.cause).pipe(
           Effect.as({

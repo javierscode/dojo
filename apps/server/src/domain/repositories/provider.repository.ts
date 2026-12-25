@@ -15,6 +15,7 @@ import {
   type Stream,
 } from 'effect'
 
+import type { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import type { ModelInfo } from '@/domain/entities/model-info.entity'
 import type { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import type { ConnectionCheck } from '@/domain/value-objects/connection-check.vo'
@@ -120,7 +121,7 @@ export interface ProviderSession {
   ) => Effect.Effect<void, InfrastructureException>
   /**
    * Whether a session opened now would run on another version of the provider, whose models may
-   * differ from this one's under the same id.
+   * differ from this one's under the same id. False when none could open now.
    */
   readonly outdated: Effect.Effect<boolean>
   /** Stops the turn in progress, which then ends with `TurnEnded("interrupted")`. */
@@ -130,6 +131,8 @@ export interface ProviderSession {
 export class ProviderRepository extends Context.Service<
   ProviderRepository,
   {
+    /** What the rest needs `ready`, except checking an API key. */
+    readonly claudeCode: Effect.Effect<ClaudeCode>
     /** The models the credentials can use, in the provider's order. */
     readonly listModels: (
       credentials: Credentials,

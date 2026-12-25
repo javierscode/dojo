@@ -7,6 +7,7 @@ import { TestClock } from 'effect/testing'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
 import teachPrompt from '@/application/supervisors/session/teach.prompt.md?raw'
+import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import { Dojo, LiveSession } from '@/domain/entities/dojo.entity'
 import { LearningRecord } from '@/domain/entities/learning-record.entity'
@@ -182,6 +183,31 @@ describe('createDojoController', () => {
         expect(response).toEqual({ status: 409, body: { _tag: 'NoConnection' } })
         const { dojos, sessions } = yield* sideEffects()
         expect({ dojos, sessions }).toEqual({ dojos: [], sessions: [] })
+      }).pipe(Effect.provide(fakes())),
+    )
+  })
+
+  describe.each([
+    { method: 'claude-code', apiKey: Option.none() },
+    { method: 'api-key', apiKey: Option.some(Redacted.make(ApiKey.make('sk-ant-good'))) },
+  ] as const)('given no Claude Code on this Mac, with $method in use', ({ method, apiKey }) => {
+    it.effect('should fail for want of it, creating nothing', () =>
+      Effect.gen(function* () {
+        // Given
+        yield* connect(new Connection({ inUse: Option.some(method), apiKey }))
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
+
+        // When
+        const response = yield* createDojoController({ topic: 'Rust para firmware' })
+
+        // Then
+        const { dojos, sessions } = yield* sideEffects()
+        expect({ response, dojos, sessions }).toEqual({
+          response: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
+          dojos: [],
+          sessions: [],
+        })
       }).pipe(Effect.provide(fakes())),
     )
   })

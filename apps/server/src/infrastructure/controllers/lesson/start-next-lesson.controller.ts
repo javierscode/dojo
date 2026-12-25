@@ -42,6 +42,11 @@ export const startNextLessonController = (
           status: 409,
           body: { _tag: 'TutorStillWorking' } satisfies Api.TutorStillWorkingErrorDto,
         }),
+      ClaudeCodeUnavailableException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError('lesson.startNext failed', error.cause).pipe(
           Effect.as({

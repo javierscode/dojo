@@ -4,6 +4,7 @@ import type { SessionSupervisor } from '@/application/supervisors/session/sessio
 import type { ConnectionRepository } from '@/domain/repositories/connection.repository'
 import type { ProviderRepository } from '@/domain/repositories/provider.repository'
 import { checkClaudeCodeLoginController } from '@/infrastructure/controllers/connection/check-claude-code-login.controller'
+import { getClaudeCodeController } from '@/infrastructure/controllers/connection/get-claude-code.controller'
 import { getConnectionController } from '@/infrastructure/controllers/connection/get-connection.controller'
 import { listModelsController } from '@/infrastructure/controllers/connection/list-models.controller'
 import { saveApiKeyController } from '@/infrastructure/controllers/connection/save-api-key.controller'
@@ -18,6 +19,9 @@ export const registerConnectionRoutes = (
   >,
 ): void => {
   registry.register('connection.get', (body) => runtime.runPromise(getConnectionController(body)))
+  registry.register('connection.getClaudeCode', (body) =>
+    runtime.runPromise(getClaudeCodeController(body)),
+  )
   registry.register('connection.checkClaudeCodeLogin', (body) =>
     runtime.runPromise(checkClaudeCodeLoginController(body)),
   )

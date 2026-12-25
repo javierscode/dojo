@@ -35,6 +35,11 @@ export const sendMessageController = (
           status: 409,
           body: { _tag: 'DojoArchived' } satisfies Api.DojoArchivedErrorDto,
         }),
+      ClaudeCodeUnavailableException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError('session.send failed', error.cause).pipe(
           Effect.as({

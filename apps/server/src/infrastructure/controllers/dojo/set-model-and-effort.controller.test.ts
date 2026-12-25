@@ -3,6 +3,7 @@ import { describe, expect, it } from '@effect/vitest'
 import { Deferred, Effect, Fiber, Layer, Option, Ref } from 'effect'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
+import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import { LiveSession } from '@/domain/entities/dojo.entity'
 import { ModelInfo } from '@/domain/entities/model-info.entity'
@@ -221,6 +222,31 @@ describe('setModelAndEffortController', () => {
           },
         })
       }).pipe(Effect.provide(fakes(namingWhileListing))),
+    )
+  })
+
+  describe('given a Claude Code removed since the session opened', () => {
+    it.effect('should fail for want of it, storing and applying nothing', () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* liveDojo()
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
+
+        // When
+        const response = yield* setModelAndEffortController({
+          dojoId,
+          model: 'haiku',
+          effort: null,
+        })
+
+        // Then
+        expect({ response, ...(yield* sideEffects(dojoId)) }).toEqual({
+          response: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
+          stored: { model: Option.none(), effort: Option.none() },
+          changes: [],
+        })
+      }).pipe(Effect.provide(fakes())),
     )
   })
 

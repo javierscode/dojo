@@ -32,6 +32,11 @@ export const retryTurnController = (
           status: 409,
           body: { _tag: 'NothingToRetry' } satisfies Api.NothingToRetryErrorDto,
         }),
+      ClaudeCodeUnavailableException: () =>
+        Effect.succeed({
+          status: 409,
+          body: { _tag: 'ClaudeCodeUnavailable' } satisfies Api.ClaudeCodeUnavailableErrorDto,
+        }),
       InfrastructureException: (error) =>
         Effect.logError('session.retry failed', error.cause).pipe(
           Effect.as({

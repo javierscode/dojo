@@ -12,6 +12,24 @@ export const providerRepositoryConformance = (
   layer: Layer.Layer<ProviderRepository, unknown>,
 ): void => {
   describe('ProviderRepository', () => {
+    describe('given a Claude Code installed', () => {
+      it.effect('should say it is ready, and its version', () =>
+        Effect.gen(function* () {
+          // Given
+          const provider = yield* ProviderRepository
+
+          // When
+          const { status, installed } = yield* provider.claudeCode
+
+          // Then
+          expect({ status, versioned: Option.isSome(installed) }).toEqual({
+            status: 'ready',
+            versioned: true,
+          })
+        }).pipe(Effect.provide(layer)),
+      )
+    })
+
     describe('given API key credentials', () => {
       it.effect('should check them to one of the connection checks', () =>
         Effect.gen(function* () {

@@ -17,6 +17,7 @@ import { DateTime, Effect, Layer, Option, Ref, SubscriptionRef } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
+import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import { TranscriptEntry } from '@/domain/entities/transcript-entry.entity'
 import { DojoRepository } from '@/domain/repositories/dojo.repository'
@@ -502,6 +503,37 @@ describe('sendMessageController', () => {
           sessions: [
             { resume: Option.none(), received: [KICKOFF], closed: true },
             { resume: Option.some('n1'), received: [{ text: 'Para un ESP32' }], closed: false },
+          ],
+        })
+      }).pipe(Effect.provide(fakes())),
+    )
+  })
+
+  describe('given a closed session and no Claude Code on this Mac', () => {
+    it.effect('should fail for want of it, and send once it is back', () =>
+      Effect.gen(function* () {
+        // Given
+        yield* TestClock.setTime(AT.epochMilliseconds)
+        yield* connect()
+        yield* script([{ _tag: 'SessionStarted', nativeId: SessionNativeId.make('n1') }, CRASHED])
+        const dojoId = yield* createDojo('Rust para firmware')
+        yield* InMemoryClientEventRepository.awaitPublished(3)
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
+        const request = { dojoId, segments: [{ _tag: 'Text', text: 'Para un ESP32' }] }
+
+        // When
+        const without = yield* sendMessageController(request)
+        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.create())
+        const back = yield* sendMessageController(request)
+
+        // Then
+        expect({ without, back, sessions: yield* sessionsOf(provider) }).toEqual({
+          without: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
+          back: { status: 200, body: { seq: 5 } },
+          sessions: [
+            { resume: Option.none(), sends: [[KICKOFF]], closed: true },
+            { resume: Option.some('n1'), sends: [[{ text: 'Para un ESP32' }]], closed: false },
           ],
         })
       }).pipe(Effect.provide(fakes())),

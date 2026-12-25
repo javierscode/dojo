@@ -16,6 +16,7 @@ import { DateTime, Effect, Layer, Option, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import * as SessionSupervisor from '@/application/supervisors/session/session.supervisor'
+import * as ClaudeCodeMother from '@/domain/entities/claude-code.mother'
 import { Connection } from '@/domain/entities/connection.entity'
 import { TranscriptEntry } from '@/domain/entities/transcript-entry.entity'
 import { DojoRepository } from '@/domain/repositories/dojo.repository'
@@ -100,6 +101,26 @@ describe('retryTurnController', () => {
             },
           ],
           last: entry(5, { _tag: 'TurnChanged', turn: 'tutor' }),
+        })
+      }).pipe(Effect.provide(fakes())),
+    )
+  })
+
+  describe("given the tutor's turn failed, and no Claude Code on this Mac", () => {
+    it.effect('should fail for want of it, opening no session', () =>
+      Effect.gen(function* () {
+        // Given
+        const dojoId = yield* dojoWhoseTurnFailed()
+        const provider = yield* InMemoryProviderRepository.InMemoryProviderStore
+        yield* Ref.set(provider.claudeCode, ClaudeCodeMother.missing())
+
+        // When
+        const response = yield* retryTurnController({ dojoId })
+
+        // Then
+        expect({ response, received: yield* received() }).toEqual({
+          response: { status: 409, body: { _tag: 'ClaudeCodeUnavailable' } },
+          received: [[KICKOFF]],
         })
       }).pipe(Effect.provide(fakes())),
     )

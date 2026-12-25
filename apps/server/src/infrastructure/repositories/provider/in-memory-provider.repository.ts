@@ -12,6 +12,7 @@ import {
   SubscriptionRef,
 } from 'effect'
 
+import { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import type { ModelInfo } from '@/domain/entities/model-info.entity'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import {
@@ -43,6 +44,8 @@ export class InMemoryProviderStore extends Context.Service<
   {
     readonly checks: Ref.Ref<ReadonlyArray<Credentials>>
     readonly answers: Readonly<Record<ConnectionMethod, Ref.Ref<ConnectionCheck>>>
+    /** What this Mac's Claude Code is; ready until a test changes it. */
+    readonly claudeCode: Ref.Ref<ClaudeCode>
     /** What listModels gives, whatever the credentials. */
     readonly models: Ref.Ref<ReadonlyArray<ModelInfo>>
     /** One entry per opened session, in the order they opened. */
@@ -84,6 +87,12 @@ const stateLayer = Layer.effect(
   SubscriptionRef.make<StoreState>({ scripts: [], sessions: [], outlets: [], outdated: 0 }),
 )
 
+const READY = new ClaudeCode({
+  status: 'ready',
+  installed: Option.some('2.1.100'),
+  required: '2.1.100',
+})
+
 const storeLayer = Layer.effect(
   InMemoryProviderStore,
   Effect.gen(function* () {
@@ -94,6 +103,7 @@ const storeLayer = Layer.effect(
         'api-key': yield* Ref.make<ConnectionCheck>('passed'),
         'claude-code': yield* Ref.make<ConnectionCheck>('passed'),
       },
+      claudeCode: yield* Ref.make(READY),
       models: yield* Ref.make<ReadonlyArray<ModelInfo>>([]),
       sessions: Effect.map(SubscriptionRef.get(state), (current) => current.sessions),
       awaitSessions: (reached) =>
@@ -189,6 +199,7 @@ export const layer = Layer.effect(
     const store = yield* InMemoryProviderStore
     const state = yield* InMemoryProviderState
     return ProviderRepository.of({
+      claudeCode: Ref.get(store.claudeCode),
       listModels: () => Ref.get(store.models),
       checkConnection: (credentials) =>
         Ref.update(store.checks, (checks) => [...checks, credentials]).pipe(
@@ -202,6 +213,7 @@ export const layer = Layer.effect(
 export const layerFailing = Layer.succeed(
   ProviderRepository,
   ProviderRepository.of({
+    claudeCode: Effect.succeed(READY),
     listModels: () => failing,
     checkConnection: () => failing,
     open: () => failing,

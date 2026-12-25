@@ -6,6 +6,7 @@ import { SessionSupervisor } from '@/application/supervisors/session/session.sup
 import { Dojo } from '@/domain/entities/dojo.entity'
 import { ConnectionRepository } from '@/domain/repositories/connection.repository'
 import { DojoRepository } from '@/domain/repositories/dojo.repository'
+import { ProviderRepository } from '@/domain/repositories/provider.repository'
 
 import type { ListedDojo } from './list-dojos.use-case'
 
@@ -15,9 +16,11 @@ export type CreateDojoRequest = {
   readonly effort: Option.Option<Effort>
 }
 
-// The Dojo is saved before its session opens, because the tutor works inside its folder.
+// The Dojo is saved before its session opens, because the tutor works inside its folder. So what
+// would keep the session from opening is checked first, or a Dojo with no tutor would stay behind.
 export const createDojo = Effect.fn('createDojo')(function* (request: CreateDojoRequest) {
   yield* requireConnection()
+  yield* (yield* (yield* ProviderRepository).claudeCode).requireReady()
   const dojos = yield* DojoRepository
   const supervisor = yield* SessionSupervisor
   const dojo = Dojo.create({

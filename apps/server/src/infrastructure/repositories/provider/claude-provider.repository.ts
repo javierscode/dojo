@@ -30,6 +30,7 @@ import {
   Stream,
 } from 'effect'
 
+import { ClaudeCode } from '@/domain/entities/claude-code.entity'
 import { ModelInfo } from '@/domain/entities/model-info.entity'
 import { InfrastructureException } from '@/domain/exceptions/infrastructure.exception'
 import {
@@ -65,10 +66,11 @@ export type StartQuery = (params: {
  * Claude through Anthropic's API and the Claude Agent SDK.
  *
  * The SDK's terms ask third-party products not to offer the claude.ai login without Anthropic's
- * approval. Dojo is personal and not distributed, so it keeps the Claude Code login.
+ * approval. Dojo offers it by its author's decision, and signs nobody in itself: it runs the Claude
+ * Code each learner installed and signed in to, and never reads its tokens.
  *
- * `claudeExecutable` finds the Claude CLI and runs at each start, since the learner's updates
- * itself while Dojo is open. `query` defaults to the SDK's.
+ * `claudeExecutable` finds that CLI and runs at each start, since it updates itself while Dojo is
+ * open. `query` defaults to the SDK's.
  */
 export const layer = (options: {
   claudeExecutable: Effect.Effect<ClaudeExecutable>
@@ -82,10 +84,20 @@ export const layer = (options: {
       const listed = yield* Ref.make<
         ReadonlyMap<`${ConnectionMethod} ${string}`, ReadonlyArray<ModelInfo>>
       >(new Map())
+      const readyExecutable = options.claudeExecutable.pipe(
+        Effect.filterOrFail(
+          (found) => found.status === 'ready',
+          ({ status }) =>
+            new InfrastructureException({
+              cause: new Error(`Dojo can't run on this Mac's Claude Code: it is ${status}.`),
+            }),
+        ),
+      )
       return ProviderRepository.of({
+        claudeCode: Effect.map(options.claudeExecutable, toClaudeCode),
         listModels: (credentials) =>
           Effect.gen(function* () {
-            const { path, version } = yield* options.claudeExecutable
+            const { path, version } = yield* readyExecutable
             const key = `${credentials.method} ${version}` as const
             const cached = (yield* Ref.get(listed)).get(key)
             if (cached !== undefined) return cached
@@ -96,18 +108,30 @@ export const layer = (options: {
         checkConnection: (credentials) =>
           credentials.method === 'api-key'
             ? checkApiKey(credentials.apiKey)
-            : Effect.flatMap(options.claudeExecutable, ({ path }) => checkClaudeCodeLogin(path)),
+            : Effect.flatMap(readyExecutable, ({ path }) => checkClaudeCodeLogin(path)),
         open: (spec) =>
           Effect.gen(function* () {
-            const { path, version } = yield* options.claudeExecutable
+            const { path, version } = yield* readyExecutable
             return {
               ...(yield* openSession(start, path, spec)),
-              outdated: Effect.map(options.claudeExecutable, (now) => now.version !== version),
+              // With none to open the next session on, this one goes on.
+              outdated: Effect.map(
+                options.claudeExecutable,
+                (now) => now.status === 'ready' && now.version !== version,
+              ),
             }
           }),
       })
     }),
   )
+
+function toClaudeCode(found: ClaudeExecutable): ClaudeCode {
+  return new ClaudeCode({
+    status: found.status,
+    installed: found.status === 'missing' ? Option.none() : Option.some(found.version),
+    required: found.required,
+  })
+}
 
 const tools = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch']
 
@@ -125,7 +149,7 @@ const fileWriters: ReadonlySet<string> = new Set(['Write', 'Edit'])
 // running whether or not anyone is reading the events yet.
 const openSession = (
   start: StartQuery,
-  claudeExecutable: string | undefined,
+  claudeExecutable: string,
   spec: SessionSpec,
 ): Effect.Effect<Omit<ProviderSession, 'outdated'>, InfrastructureException, Scope.Scope> =>
   Effect.gen(function* () {
@@ -196,10 +220,11 @@ function control(request: () => Promise<void>): Effect.Effect<void, Infrastructu
 
 function sessionOptions(
   spec: SessionSpec,
-  claudeExecutable: string | undefined,
+  claudeExecutable: string,
   validateWrite: (path: string, content: string) => Promise<ReadonlyArray<string>>,
 ): Options {
   return {
+    pathToClaudeCodeExecutable: claudeExecutable,
     cwd: spec.cwd,
     settingSources: [],
     // Without it, the Claude Code login brings the learner's claude.ai connectors in as tools,
@@ -228,7 +253,6 @@ function sessionOptions(
     ...Option.match(spec.model, { onNone: () => ({}), onSome: (model) => ({ model }) }),
     ...Option.match(spec.effort, { onNone: () => ({}), onSome: (effort) => ({ effort }) }),
     ...Option.match(spec.resume, { onNone: () => ({}), onSome: (resume) => ({ resume }) }),
-    ...(claudeExecutable === undefined ? {} : { pathToClaudeCodeExecutable: claudeExecutable }),
   }
 }
 
@@ -658,23 +682,17 @@ const checkApiKey = (apiKey: Redacted.Redacted<ApiKey>) =>
   })
 
 // Like the login check, the probe's prompt never yields, so no turn starts and nothing is billed.
-const probeModels = (
-  start: StartQuery,
-  claudeExecutable: string | undefined,
-  credentials: Credentials,
-) =>
+const probeModels = (start: StartQuery, claudeExecutable: string, credentials: Credentials) =>
   Effect.acquireUseRelease(
     Effect.try({
       try: () =>
         start({
           prompt: silentPrompt(),
           options: {
+            pathToClaudeCodeExecutable: claudeExecutable,
             settingSources: [],
             env: credentialsEnv(credentials),
             persistSession: false,
-            ...(claudeExecutable === undefined
-              ? {}
-              : { pathToClaudeCodeExecutable: claudeExecutable }),
           },
         }),
       catch: (cause) => new InfrastructureException({ cause }),
@@ -710,19 +728,17 @@ function toModelInfo(model: SdkModelInfo): ModelInfo {
 // The probe session only reads the account the CLI starts with: its prompt never yields, so no
 // turn starts and nothing is billed. It ignores the learner's settings and any key in the
 // environment, which would otherwise win over the login.
-const checkClaudeCodeLogin = (claudeExecutable: string | undefined) =>
+const checkClaudeCodeLogin = (claudeExecutable: string) =>
   Effect.acquireUseRelease(
     Effect.try({
       try: () =>
         query({
           prompt: silentPrompt(),
           options: {
+            pathToClaudeCodeExecutable: claudeExecutable,
             settingSources: [],
             env: withoutAnthropicCredentials(process.env),
             persistSession: false,
-            ...(claudeExecutable === undefined
-              ? {}
-              : { pathToClaudeCodeExecutable: claudeExecutable }),
           },
         }),
       catch: (cause) => new InfrastructureException({ cause }),
