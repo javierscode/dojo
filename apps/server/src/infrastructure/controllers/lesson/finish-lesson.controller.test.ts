@@ -453,7 +453,7 @@ describe('finishLessonController', () => {
           last: body.items.at(-1),
           queued: body.queued.map((message) => message.lessonFinished),
         }).toEqual({
-          last: { kind: 'failure', failure: 'claude-code', retryAt: null },
+          last: { kind: 'failure', failure: 'provider-unavailable', retryAt: null },
           queued: [1],
         })
       }),

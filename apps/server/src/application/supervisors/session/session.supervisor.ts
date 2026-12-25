@@ -544,7 +544,7 @@ export const layer = Layer.effect(
         Cause.findErrorOption(cause),
         (error) => error instanceof ClaudeCodeUnavailableException,
       )
-        ? 'claude-code'
+        ? 'provider-unavailable'
         : otherwise
       yield* Effect.logError(message, cause)
       const { open, turn } = yield* liveOf(id)

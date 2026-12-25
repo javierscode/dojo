@@ -1221,7 +1221,7 @@ describe('InterviewPage without Claude Code', () => {
       setClaudeCode('missing')
 
       // When
-      failWith(emit, 'claude-code', null)
+      failWith(emit, 'provider-unavailable', null)
 
       // Then
       await screen.findByText('Dojo needs Claude Code')

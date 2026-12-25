@@ -51,7 +51,7 @@ function headline({ failure, retryAt }: TranscriptFailure): string {
       return 'Lost connection'
     case 'crash':
       return 'Your tutor stopped unexpectedly'
-    case 'claude-code':
+    case 'provider-unavailable':
       return 'Your tutor needs Claude Code'
   }
 }

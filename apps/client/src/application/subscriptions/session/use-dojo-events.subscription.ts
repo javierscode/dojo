@@ -72,7 +72,7 @@ export function useDojoEvents(dojoId: DojoId | null) {
           // It may have started on an updated Claude CLI, where the same id names a newer model.
           if (event.value._tag === 'SessionStarted')
             void queryClient.invalidateQueries({ queryKey: ['models'] })
-          if (event.value._tag === 'TurnFailed' && event.value.failure === 'claude-code')
+          if (event.value._tag === 'TurnFailed' && event.value.failure === 'provider-unavailable')
             void queryClient.invalidateQueries({ queryKey: ['claude-code'] })
           if (event.value._tag === 'TurnChanged')
             pushTurn(event.value.dojoId, { seq: event.value.seq, turn: event.value.turn })
