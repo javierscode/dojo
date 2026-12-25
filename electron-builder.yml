@@ -2,8 +2,10 @@ appId: dev.dojo.app
 productName: Dojo
 directories:
   output: dist
+afterPack: ./scripts/third-party-notices/after-pack.mjs
 files:
   - out/**
+  - '!out/*/licenses.json'
   - package.json
 mac:
   target: dir
