@@ -2,8 +2,10 @@ appId: dev.dojo.app
 productName: Dojo
 directories:
   output: dist
+afterPack: ./scripts/third-party-notices/after-pack.mjs
 files:
   - out/**
+  - '!out/*/licenses.json'
   - package.json
   # The SDK's own copy of the Claude CLI: Dojo runs on the one the learner installed.
   - '!node_modules/@anthropic-ai/claude-agent-sdk-*/**'

@@ -2,9 +2,11 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM"],
-    "types": ["node"]
+    "types": ["node"],
+    // Node runs the scripts as they are, and it resolves only full file names.
+    "allowImportingTsExtensions": true
   },
-  "include": ["*.config.ts", "*.test.ts", "apps/client/vitest.setup.ts", "smoke"],
+  "include": ["*.config.ts", "*.test.ts", "apps/client/vitest.setup.ts", "scripts", "smoke"],
   "references": [
     { "path": "./apps/server" },
     { "path": "./apps/client" },
