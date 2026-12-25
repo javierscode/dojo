@@ -63,18 +63,20 @@ function load(): Promise<Shiki> {
   loading ??= Promise.all([
     import('shiki/core'),
     import('shiki/engine/javascript'),
-    import('shiki/themes'),
+    import('shiki/themes/catppuccin-latte.mjs'),
+    import('shiki/themes/catppuccin-mocha.mjs'),
     import('shiki/langs'),
   ]).then(
     async ([
       { createHighlighterCore },
       { createJavaScriptRegexEngine },
-      { bundledThemes },
+      { default: latte },
+      { default: mocha },
       { bundledLanguages },
     ]) => {
       shiki = {
         core: await createHighlighterCore({
-          themes: [bundledThemes[THEMES.light], bundledThemes[THEMES.dark]],
+          themes: [latte, mocha],
           langs: [],
           engine: createJavaScriptRegexEngine(),
         }),

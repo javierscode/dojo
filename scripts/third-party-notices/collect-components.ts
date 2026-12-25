@@ -8,7 +8,7 @@ import type { Supplements } from './supplements.ts'
 
 /** A piece of third-party code the app ships. */
 export interface Component {
-  readonly kind: 'proprietary' | 'copied' | 'package' | 'highlighting' | 'unlicensed'
+  readonly kind: 'proprietary' | 'copied' | 'package' | 'highlighting'
   readonly name: string
   readonly license: string
   readonly source?: string | undefined
@@ -24,7 +24,7 @@ interface PackagedApp {
 
 /**
  * Lists the third-party code in the app's bundles and in its asar, with the notices of each piece.
- * Throws when one has no license text, naming every such piece.
+ * Throws when one has no license or is under the GPL, naming every such piece.
  */
 export async function collectComponents(app: PackagedApp): Promise<readonly Component[]> {
   const problems: string[] = []
@@ -68,10 +68,15 @@ export async function collectComponents(app: PackagedApp): Promise<readonly Comp
     })),
   ]
 
-  if (problems.length > 0) {
-    throw new Error(`Third-party code without a license notice:\n- ${problems.join('\n- ')}`)
+  const components = [...copied, ...packages.values(), ...highlighting]
+  for (const { name, license } of components) {
+    if (/^(A|L)?GPL|^GNU/.test(license)) problems.push(`${name} is under the ${license} license`)
   }
-  return [...copied, ...packages.values(), ...highlighting]
+
+  if (problems.length > 0) {
+    throw new Error(`Third-party code the app can't ship as it is:\n- ${problems.join('\n- ')}`)
+  }
+  return components
 }
 
 function bundledFiles(root: string): readonly string[] {
@@ -227,7 +232,7 @@ async function shikiFiles(
     [...grammars, ...injections, ...themes].map(({ name, source }) => [name, source]),
   )
 
-  return names.map((file): Component => {
+  return names.flatMap((file): readonly Component[] => {
     const name = `Shiki ${kind} ${file}`
     const source = sources.get(file)
     const stated =
@@ -237,18 +242,15 @@ async function shikiFiles(
         : undefined)
     if (stated !== undefined) {
       const { license, notice } = stated
-      return { kind: 'highlighting', name, license, source, notice }
+      return [{ kind: 'highlighting', name, license, source, notice }]
     }
     // Without a source, it's a file that tm-grammars wrote itself.
     if (sources.has(file) && source === undefined) {
-      return {
-        kind: 'highlighting',
-        name,
-        license: 'MIT',
-        notice: read(`${origin}/LICENSE`).trim(),
-      }
+      const notice = read(`${origin}/LICENSE`).trim()
+      return [{ kind: 'highlighting', name, license: 'MIT', notice }]
     }
-    return { kind: 'unlicensed', name, license: 'not stated', source, notice: '' }
+    problems.push(`${name} states no license: ${source}`)
+    return []
   })
 }
 

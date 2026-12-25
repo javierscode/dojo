@@ -7,6 +7,7 @@ import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 
 import { recordBundledFiles } from './scripts/third-party-notices/bundled-files.plugin'
+import { leaveOutGrammars } from './scripts/third-party-notices/leave-out-grammars.plugin'
 
 const server = resolve(import.meta.dirname, 'apps/server')
 const client = resolve(import.meta.dirname, 'apps/client')
@@ -51,6 +52,7 @@ export default defineConfig({
       react(),
       tailwindcss(),
       relaxCspForDevServer(),
+      leaveOutGrammars(),
       recordBundledFiles(import.meta.dirname, 'renderer'),
     ],
   },

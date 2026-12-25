@@ -180,7 +180,6 @@ describe('collectComponents', () => {
         }),
         LICENSE: 'Copyright (c) Anthony Fu',
         'dist/ada.mjs': '',
-        'dist/tcl.mjs': '',
         'dist/yaml.mjs': '',
       },
     }
@@ -193,20 +192,19 @@ describe('collectComponents', () => {
         NOTICE: ['ada', 'css']
           .map(
             (name) =>
-              `=====\nFiles:   ${name}.json\nLicense: https://${name}.dev/LICENSE\nSPDX:    MIT\n-----\nCopyright ${name}\n`,
+              `=====\nFiles:   ${name}.json\nLicense: https://${name}.dev/LICENSE\nSPDX:    ${name === 'ada' ? 'GPL-3.0' : 'MIT'}\n-----\nCopyright ${name}\n`,
           )
           .join('\n'),
       },
     })
-    const bundled = ['ada', 'tcl', 'yaml'].map(
-      (name) => `node_modules/@shikijs/langs/dist/${name}.mjs`,
-    )
+    const module = (name: string) => `node_modules/@shikijs/langs/dist/${name}.mjs`
+    const bundled = [module('css'), module('yaml')]
     const supplements = {
       ...noSupplements,
       grammars: [{ names: ['yaml'], license: 'TextMate', notice: 'Copyright yaml' }],
     }
 
-    it('should list the bundled ones, and tell which state no license', async () => {
+    it('should list the bundled ones', async () => {
       // Given
       const app = await packagedApp(folder, {
         installed: { ...shiki, ...grammars('1.0.0') },
@@ -220,17 +218,10 @@ describe('collectComponents', () => {
       expect(components.filter(({ kind }) => kind !== 'package')).toEqual([
         {
           kind: 'highlighting',
-          name: 'Shiki grammar ada',
+          name: 'Shiki grammar css',
           license: 'MIT',
-          source: 'https://ada.dev',
-          notice: 'Copyright ada',
-        },
-        {
-          kind: 'unlicensed',
-          name: 'Shiki grammar tcl',
-          license: 'not stated',
-          source: 'https://tcl.dev',
-          notice: '',
+          source: 'https://css.dev',
+          notice: 'Copyright css',
         },
         {
           kind: 'highlighting',
@@ -240,6 +231,23 @@ describe('collectComponents', () => {
           notice: 'Copyright yaml',
         },
       ])
+    })
+
+    it('should fail when one is under the GPL or states no license', async () => {
+      // Given
+      const app = await packagedApp(folder, {
+        installed: { ...shiki, ...grammars('1.0.0') },
+        bundled: [module('ada'), module('tcl')],
+      })
+
+      // When
+      const collected = collectComponents({ ...app, supplements })
+
+      // Then
+      await expect(collected).rejects.toThrow(
+        '- Shiki grammar tcl states no license: https://tcl.dev\n' +
+          '- Shiki grammar ada is under the GPL-3.0 license',
+      )
     })
 
     it('should fail when the notices are of another version', async () => {

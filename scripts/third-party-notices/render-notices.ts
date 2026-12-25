@@ -19,11 +19,6 @@ const sections: readonly { kind: Component['kind']; heading: string; introductio
     heading: 'SYNTAX HIGHLIGHTING',
     introduction: 'The grammars and themes that Shiki, listed above, took from other projects.',
   },
-  {
-    kind: 'unlicensed',
-    heading: 'WITHOUT A STATED LICENSE',
-    introduction: 'Files whose own projects state no license.',
-  },
 ]
 
 const introduction = `THIRD-PARTY NOTICES

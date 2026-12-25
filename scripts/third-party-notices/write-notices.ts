@@ -19,9 +19,6 @@ const components = await collectComponents({
 writeFileSync(join(resources, 'THIRD-PARTY-NOTICES.txt'), renderNotices(components))
 
 console.log(`  • wrote THIRD-PARTY-NOTICES.txt  licenses=${countLicenses(components)}`)
-for (const { name, source } of components.filter(({ kind }) => kind === 'unlicensed')) {
-  console.warn(`  • no license identified  component=${name} source=${source}`)
-}
 
 function countLicenses(components: readonly Component[]): string {
   const counts = new Map<string, number>()

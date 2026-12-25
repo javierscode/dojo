@@ -24,7 +24,7 @@ export function recordBundledFiles(root: string, bundle: 'main' | 'preload' | 'r
           continue
         }
         for (const [id, { renderedLength }] of Object.entries(item.modules)) {
-          if (renderedLength > 0) files.add(withoutQuery(id))
+          if (renderedLength > 0 && !id.startsWith('\0dojo:')) files.add(withoutQuery(id))
         }
       }
       // A stylesheet renders no JavaScript, so its length above says nothing.
