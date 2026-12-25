@@ -157,29 +157,23 @@ function NoModelChip() {
   )
 }
 
+// The same drawing as assets/icon.svg. Its colours are fixed, so it matches the Dock in both themes.
 function DojoMark() {
+  const gradientId = useId()
   return (
-    <svg width='36' height='36' viewBox='0 0 22 22' aria-hidden='true'>
-      <rect width='22' height='22' rx='6' fill='var(--primary)' />
-      <rect x='5' y='5' width='5' height='12' rx='1.2' fill='var(--primary-foreground)' />
-      <rect
-        x='12'
-        y='5'
-        width='5'
-        height='5'
-        rx='1.2'
-        fill='var(--primary-foreground)'
-        opacity='.85'
-      />
-      <rect
-        x='12'
-        y='12'
-        width='5'
-        height='5'
-        rx='1.2'
-        fill='var(--primary-foreground)'
-        opacity='.6'
-      />
+    <svg width='48' height='48' viewBox='0 0 512 512' aria-hidden='true'>
+      <linearGradient id={gradientId} x2='0' y2='1'>
+        <stop stopColor='#796ae5' />
+        <stop offset='1' stopColor='#5138b7' />
+      </linearGradient>
+      <rect width='512' height='512' rx='115' fill={`url(#${gradientId})`} />
+      <g fill='#fcfaf6'>
+        <rect x='86' y='86' width='222' height='104' rx='15' />
+        <rect x='322' y='86' width='104' height='222' rx='15' />
+        <rect x='204' y='322' width='222' height='104' rx='15' />
+        <rect x='86' y='204' width='104' height='222' rx='15' />
+      </g>
+      <rect x='204' y='204' width='104' height='104' rx='15' fill='#f3bd5c' />
     </svg>
   )
 }
