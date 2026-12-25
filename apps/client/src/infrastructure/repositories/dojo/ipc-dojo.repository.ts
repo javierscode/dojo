@@ -31,7 +31,8 @@ export const layer = (invoke: Invoke) =>
             model: input.model,
             effort: input.effort,
           } satisfies Api.CreateDojoRequestDto,
-          { retry: false },
+          // Main looks for the Claude CLI and opens a session on it, and either may be slow.
+          { retry: false, timeout: '30 seconds' },
         ).pipe(
           Effect.flatMap((response) =>
             response.status === 201
