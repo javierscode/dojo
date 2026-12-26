@@ -1,6 +1,5 @@
 {
   "name": "dojo",
-  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -29,8 +28,6 @@
   },
   "devDependencies": {
     "@base-ui/react": "~1.10.0",
-    "@dojo/api-schema": "^0.1.0",
-    "@dojo/ui": "^0.1.0",
     "@effect/tsgo": "~0.79.0",
     "@effect/vitest": "^4.2.1",
     "@electron/asar": "^3.4.1",

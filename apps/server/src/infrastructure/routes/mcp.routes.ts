@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 
 import * as Api from '@dojo/api-schema'
 import type { DojoId } from '@dojo/api-schema'
+import { version } from '@dojo/server/package.json'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import {
@@ -192,7 +193,7 @@ function serverFor(
   tools: ReadonlyMap<string, Registered>,
   run: <A>(effect: Effect.Effect<A>) => Promise<A>,
 ): Server {
-  const server = new Server({ name: 'dojo', version: '0.1.0' }, { capabilities: { tools: {} } })
+  const server = new Server({ name: 'dojo', version }, { capabilities: { tools: {} } })
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: [...tools.values()].map((tool) => tool.definition),
   }))
