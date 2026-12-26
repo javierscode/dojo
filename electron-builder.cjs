@@ -4,9 +4,11 @@ const { version } = require('./apps/server/package.json')
 module.exports = {
   appId: 'dev.dojo.app',
   productName: 'Dojo',
-  // The root package, where electron-builder looks by default, has no version.
+  // Changesets can't version the root package, which is where electron-builder looks by default.
   extraMetadata: { version },
   directories: { output: 'dist' },
+  // With a GitHub token around, electron-builder would upload what it builds by itself.
+  publish: null,
   afterPack: './scripts/third-party-notices/after-pack.mjs',
   files: [
     'out/**',
