@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@base-ui/react": "~1.10.0",
+    "@changesets/cli": "^3.2.0",
     "@effect/tsgo": "~0.79.0",
     "@effect/vitest": "^4.2.1",
     "@electron/asar": "^3.4.1",
