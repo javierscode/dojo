@@ -2,7 +2,7 @@ const { version } = require('./apps/server/package.json')
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  appId: 'dev.dojo.app',
+  appId: 'io.github.javierscode.dojo',
   productName: 'Dojo',
   // Changesets can't version the root package, which is where electron-builder looks by default.
   extraMetadata: { version },
