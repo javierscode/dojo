@@ -39,6 +39,63 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run ${{ matrix.script }}
 
+  changeset:
+    name: Changeset
+    # The release pull request uses up the notes instead of adding one. A fork can name a branch like
+    # its own, so the repository counts too.
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.head_ref != 'changeset-release/main' ||
+      github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The pull request merged into main, and its parents: the first one is main.
+          fetch-depth: 2
+      - name: Look for a new note
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_URL: ${{ github.event.pull_request.head.repo.html_url }}
+          NOTE: .changeset/pr-${{ github.event.pull_request.number }}.md
+        run: |
+          git diff --name-only --diff-filter=A --no-renames HEAD^ HEAD -- \
+            ':(glob).changeset/*.md' ':!.changeset/README.md' | tee "$RUNNER_TEMP/notes"
+          if [ -s "$RUNNER_TEMP/notes" ]; then exit 0; fi
+
+          branch=$(jq -rn --arg ref "$HEAD_REF" '$ref | split("/") | map(@uri) | join("/")')
+          new_file="$HEAD_URL/new/$branch?filename=$NOTE&value="
+          tee "$GITHUB_STEP_SUMMARY" <<END
+          This pull request has no changeset, the note that sets Dojo's next version and tells its users what changed. Every pull request adds one:
+
+          - If whoever uses Dojo will notice the change, run \`npx changeset\`, choose patch for a fix or minor for something new, and write the note for them.
+          - If they won't, as in CI, tests, docs or a refactor, run \`npx changeset --empty\`.
+
+          Then commit the file it creates in \`.changeset/\`.
+
+          Without a checkout, as in a Dependabot pull request, create the file on GitHub:
+
+          - A note for users: <${new_file}---%0A%27%40dojo%2Fserver%27%3A%20patch%0A---%0A%0AWrite%20here%20what%20changes%20for%20whoever%20uses%20Dojo.%0A>
+          - An empty note: <${new_file}---%0A---%0A>
+          END
+          echo '::error title=No changeset::Run `npx changeset`, or `npx changeset --empty` when nobody using Dojo would notice the change, and commit the file it creates. The summary of this run says more.'
+          exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check that the note can be released
+        run: |
+          npx changeset status --since=HEAD^ --output "$RUNNER_TEMP/plan.json"
+          # Changesets accepts any package here, and then never releases a note for one with no version.
+          if ! jq --exit-status 'all(.changesets[].releases[]; .name == "@dojo/server")' "$RUNNER_TEMP/plan.json"; then
+            echo '::error title=Wrong package in the changeset::Name @dojo/server, which holds the version of Dojo, whatever part of the repository changed.'
+            exit 1
+          fi
+
   smoke:
     name: Smoke
     runs-on: macos-latest

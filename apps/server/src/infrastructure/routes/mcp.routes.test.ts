@@ -1,4 +1,5 @@
 import { DojoId, DojoTopic, LessonNumber, SessionId } from '@dojo/api-schema'
+import { version } from '@dojo/server/package.json'
 import { describe, expect, it } from '@effect/vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -71,6 +72,19 @@ const ANSWERED_MEANWHILE = { f1: { text: 's.len()', revealed: false } }
 
 describe('mcpRoutes', () => {
   describe("given a session's token", () => {
+    it.effect("should introduce itself with Dojo's version", () =>
+      Effect.gen(function* () {
+        // Given
+        const connection = yield* connect(RUST)
+
+        // When
+        const client = yield* clientOf(connection)
+
+        // Then
+        expect(client.getServerVersion()).toEqual({ name: 'dojo', version })
+      }).pipe(Effect.scoped, Effect.provide(fakes())),
+    )
+
     it.effect('should list the app tools with the schemas of their inputs', () =>
       Effect.gen(function* () {
         // Given
