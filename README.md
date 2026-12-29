@@ -6,6 +6,8 @@
 
 **Learn anything with a tutor that writes the next lesson for you.**
 
+**[Download for Apple Silicon Macs](https://github.com/javierscode/dojo/releases/latest)** · [What you need and how to install it](#getting-started)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
   <img src="assets/screenshot-light.png" alt="A Dojo called Learn Effect-TS, open on lesson 3, Errors in the types. The lesson shows a warm-up quiz answered correctly and a TypeScript example. Beside it, the tutor answers a question about a quoted passage.">
@@ -39,73 +41,49 @@ An AI chat explains anything, but you mostly read and nod along. Dojo makes you 
 - **[T3 Code](https://github.com/pingdotgg/t3code), by Theo.** It showed how good a desktop app around a coding agent can be, and it inspired how Dojo talks to Claude under the hood.
 
 > [!NOTE]
-> Dojo is a personal project at v0.1. It runs on macOS, with Claude as its only provider for now.
+> Dojo is a personal project, still at v0. It runs on macOS, with Claude as its only provider for now.
 
 ## Getting started
 
 You need:
 
-- macOS
-- Node.js 22.12 or later in the 22 line, 24, or 26 and later
+- A Mac with Apple Silicon and macOS 13 or later
 - [Claude Code](https://code.claude.com/docs/en/setup), kept up to date. Your tutor runs on it, and Dojo doesn't include it
-- A Claude Code login, or an Anthropic API key
+- A Claude Code login, which the free Claude plan doesn't include, or an Anthropic API key
 
-```sh
-npm install
-npm run dev
-```
+> [!TIP]
+> Claude Code's own installer keeps it up to date for you. Its stable channel and Homebrew's default cask run about a week behind, so Dojo may ask for a version they don't have yet. If that happens, Dojo shows you the command that fixes it.
+
+### Install
+
+1. Download the `.dmg` file from the [latest release](https://github.com/javierscode/dojo/releases/latest), under **Assets**.
+2. Open it and drag Dojo to Applications.
+3. Open Dojo. macOS blocks it, because Apple hasn't notarized it. Close the warning without moving Dojo to the Trash.
+4. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. The button is there for [about an hour](https://support.apple.com/guide/mac-help/mh40616/mac) after you try to open Dojo.
+5. Confirm that you want to open it. macOS may ask for your Mac's password.
+
+Do this only with a Dojo you downloaded from this repository. [Apple's guide](https://support.apple.com/en-us/102445) explains the steps and the risk of opening an app it hasn't checked.
 
 On first launch, Dojo asks whether to use the login or the key. You can switch later in Settings (<kbd>⌘,</kbd>).
 
-To install it as a regular app, build it and move the result to `/Applications`:
+### Update
 
-```sh
-npm run package   # creates Dojo.app under dist/
-```
+Dojo doesn't tell you when there is a new version, but GitHub can, if you have an account. In [this repository](https://github.com/javierscode/dojo), click **Watch → Custom**, choose **Releases** and apply.
 
-The build is signed ad hoc and not notarized, so it is meant for the Mac that built it.
+To update, quit Dojo, download the new `.dmg` and drag Dojo to Applications again, replacing the one you had. Your Dojos stay, because they live [outside the app](#your-data). If macOS blocks the new version too, allow it the same way.
+
+> [!IMPORTANT]
+> If you use an API key, macOS asks for your Mac's password after each update, so that Dojo can use "Dojo Safe Storage", the keychain item that unlocks the key. This is expected: Dojo isn't signed with an Apple developer account, so macOS takes each version for a different app. Choose **Always Allow**, or it will ask each time Dojo needs the key. If you chose it and macOS asks again without an update, don't enter your password, and see [what Apple advises](https://support.apple.com/guide/keychain-access/kyca1331/mac).
 
 ## Your data
 
-Everything the app saves about a Dojo lives in one folder on your Mac: the tutor's Markdown files, your answers and the chat transcripts. There is no database and no sync. The Claude CLI also keeps its own session history, outside that folder.
+Everything Dojo saves stays on your Mac: the tutor's Markdown files, your answers and the chat transcripts. There is no database and no sync. Your tutor is Claude, so your messages and answers are sent to Anthropic.
 
-| App           | Folder                                          |
-| ------------- | ----------------------------------------------- |
-| Installed     | `~/Library/Application Support/Dojo/dojos/`     |
-| `npm run dev` | `~/Library/Application Support/Dojo Dev/dojos/` |
+[SECURITY.md](SECURITY.md) says [what your tutor can do](SECURITY.md#what-your-tutor-can-do) and [where your data and your API key are kept](SECURITY.md#where-your-data-is-kept).
 
-The tutor runs through the Claude Agent SDK, so your messages and answers are sent to Anthropic. It can search and fetch web pages, but its file access is limited to its own Dojo folder and it has no shell. An API key is stored encrypted, and Dojo never reads your Claude Code login's tokens.
+## Contributing
 
-## Development
-
-Dojo is an npm workspace in TypeScript, with Effect on the backend and React, Tailwind and shadcn/ui on the frontend.
-
-| Path                  | What it holds                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `apps/server`         | Electron's main process: sessions, lesson validation, storage and the tutor's tools |
-| `apps/client`         | The renderer: the React interface                                                   |
-| `packages/api-schema` | The types both apps share                                                           |
-| `packages/ui`         | The shadcn/ui components and theme                                                  |
-| `smoke`               | End-to-end tests with Playwright                                                    |
-
-| Command                  | What it does                                                               |
-| ------------------------ | -------------------------------------------------------------------------- |
-| `npm run dev`            | Runs the app and reloads it on changes                                     |
-| `npm test`               | Runs the unit and page tests                                               |
-| `npm run typecheck`      | Checks types                                                               |
-| `npm run lint`           | Runs oxlint                                                                |
-| `npm run format:check`   | Checks formatting with oxfmt                                               |
-| `npm run smoke`          | Builds the app and runs the end-to-end tests                               |
-| `npm run package`        | Builds `Dojo.app`                                                          |
-| `npm run smoke:packaged` | Runs the end-to-end tests on the packaged app; run `npm run package` first |
-
-These environment variables change how the app starts:
-
-| Variable                  | Effect                                                                                         |
-| ------------------------- | ---------------------------------------------------------------------------------------------- |
-| `DOJO_HIDDEN=1`           | Runs without showing the window                                                                |
-| `DOJO_FAKE_PROVIDER=1`    | Replaces Claude with a scripted tutor, which needs no Claude Code; ignored in the packaged app |
-| `DOJO_USER_DATA=<folder>` | Keeps the app's data in another folder                                                         |
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Dojo from its code and send a change.
 
 ## License
 
