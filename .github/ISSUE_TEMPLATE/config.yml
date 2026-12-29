@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/javierscode/dojo/security/advisories/new
+    about: Tell the maintainer in private instead of opening a public issue.

@@ -1,0 +1,23 @@
+name: Idea or improvement
+description: Suggest something new or a way to improve Dojo
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do, and what gets in the way?
+      description: Tell the situation you were in rather than only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you change?
+      description: How you imagine it working. A sketch or a screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you manage today?
+      description: Another way of doing it in Dojo, or another app that solves it well.

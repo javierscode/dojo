@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in Dojo doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Anyone can read this issue.** Don't paste API keys or private content, such as your answers or your conversation with the tutor, and check that your screenshots don't show them.
+
+        **Is it a security flaw?** Don't report it here: [tell the maintainer in private](https://github.com/javierscode/dojo/security/advisories/new).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Say also what you expected instead. If Dojo showed an error, copy its text.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      description: Every step from opening Dojo. If it only happens sometimes, say how often.
+      placeholder: |
+        1. Open a Dojo with a lesson
+        2. Select a sentence and press ⌘L
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: dojo-version
+    attributes:
+      label: Dojo version
+      description: In the menu bar, Dojo → About Dojo. If you run it from the code, the commit.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: In the Apple menu, About This Mac.
+      placeholder: '26.1'
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: What `claude --version` prints in Terminal, or "none" if you don't have it.
+      placeholder: 2.1.358
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How does Dojo connect to Claude?
+      description: It's in Dojo's Settings (⌘,).
+      options:
+        - Claude Code login
+        - API key
+        - Not connected yet
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Screenshots or a recording, for example.
